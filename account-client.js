@@ -7,7 +7,7 @@ const read=k=>{try{return JSON.parse(localStorage.getItem(k)||'null');}catch{ret
 const write=(k,v)=>{try{v?localStorage.setItem(k,JSON.stringify(v)):localStorage.removeItem(k);}catch{throw Error('Разрешите сохранение данных сайта для входа.');}};
 const fmt=s=>s?new Date(s).toLocaleString('ru-RU'):'не назначен';
 const messages={session_expired:'Сессия истекла. Войдите через Telegram ещё раз.',login_expired:'Запрос входа истёк или отменён. Начните вход заново.',telegram_expired:'Откройте кабинет заново через кнопку в боте.',invalid_telegram:'Telegram не подтвердил вход. Откройте кабинет из бота.',invalid_name:'Введите имя до 80 символов.',invalid_age:'Возраст — целое число от 1 до 120.',invalid_email:'Проверьте адрес электронной почты.',forbidden:'Этот раздел доступен только владельцу.',consent_required:'Ознакомьтесь с актуальными документами и подтвердите согласие.',stale_expiry:'Срок уже изменён. Обновите профиль и повторите.',too_many_logins:'Слишком много запросов входа. Дождитесь окончания предыдущих.',account_unavailable:'Доступ требует проверки администратора.',registration_required:'Сначала заполните профиль.'};
-let state=read(STORE),pending=read(PENDING),config=null,root=null,options=null,error='',busy=false,timer=null,editing=false,adminMode=false,list=null,query='',page=0,proposal=null,ready=false,initializing=false;
+let state=read(STORE),pending=read(PENDING),config=null,root=null,options=null,error='',busy=false,timer=null,editing=false,adminMode=false,list=null,query='',page=0,proposal=null,ready=false,initializing=false,lastRefresh=0;
 const token=()=>state?.session?.token||'';
 const notify=()=>options?.onChange?.(state?.account||null);
 async function api(path,body={},auth=true){
@@ -72,7 +72,7 @@ function bind(){
  };
 }
 async function mount(el,opts){
- root=el;options=opts;render();if(ready||initializing){render();return;}initializing=true;
+ const moved=root!==el;root=el;options=opts;render();if(ready||initializing){render();if(ready&&moved&&!busy&&state?.session&&Date.now()-lastRefresh>10000){lastRefresh=Date.now();run(async()=>{const j=await api('me');save({...state,account:j.account});});}return;}initializing=true;
  try{
   config=await api('config',{},false);
   if(opts.mini&&window.Telegram?.WebApp?.initData){const j=await api('telegram',{init_data:window.Telegram.WebApp.initData},false);pending=null;write(PENDING,null);clearTimeout(timer);accept(j);}
@@ -83,5 +83,5 @@ async function mount(el,opts){
  }catch(e){ready=true;error=e.message;render();}finally{initializing=false;}
 }
 window.RacionAccount={mount,token:()=>token(),account:()=>state?.account||null};
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&pending)poll();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)return;if(pending)poll();else if(root?.isConnected&&state?.session&&!busy&&Date.now()-lastRefresh>10000){lastRefresh=Date.now();run(async()=>{const j=await api('me');save({...state,account:j.account});});}});
 })();
