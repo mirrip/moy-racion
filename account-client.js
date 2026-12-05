@@ -75,7 +75,7 @@ async function mount(el,opts){
  const moved=root!==el;root=el;options=opts;render();if(ready||initializing){render();if(ready&&moved&&!busy&&state?.session&&Date.now()-lastRefresh>10000){lastRefresh=Date.now();run(async()=>{const j=await api('me');save({...state,account:j.account});});}return;}initializing=true;
  try{
   config=await api('config',{},false);
-  if(opts.mini&&window.Telegram?.WebApp?.initData){const j=await api('telegram',{init_data:window.Telegram.WebApp.initData},false);pending=null;write(PENDING,null);clearTimeout(timer);accept(j);}
+  if(opts.mini&&window.Telegram?.WebApp?.initData){save(null);const j=await api('telegram',{init_data:window.Telegram.WebApp.initData},false);pending=null;write(PENDING,null);clearTimeout(timer);accept(j);}
   else if(state?.session){try{const j=await api('me');save({...state,account:j.account});}catch(e){if(e.code==='session_expired')save(null);else throw e;}}
   ready=true;
   if(opts.mini){const params=new URLSearchParams(location.search);adminMode=!!(params.has('admin')||params.has('user'))&&state?.account.role==='owner';query=params.get('user')||'';if(adminMode)await loadList();}
