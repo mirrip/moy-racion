@@ -10,6 +10,7 @@ let data=null,selected=null,proposal=null,form=null,page=0,search=new URLSearchP
 async function api(action,body={}){if(!proof)throw Error(errorText.invalid_telegram);const r=await fetch(ENDPOINT+'?p='+encodeURIComponent('/v1/bot-admin/'+action),{method:'POST',body:JSON.stringify({init_data:proof,...body}),signal:AbortSignal.timeout(25000)});const j=await r.json();if(!j.ok)throw Error(errorText[j.error]||'Действие не выполнено. Обновите данные и повторите.');return j;}
 const btn=(id,text,cls='')=>`<button type="button" id="${id}" class="${cls}"${busy?' disabled':''}>${text}</button>`;
 function render(){
+ if(web?.BackButton){if(selected||proposal||form)web.BackButton.show();else web.BackButton.hide();}
  let html=`<header class="hero"><p class="eyebrow">Мой рацион · администратор</p><h1>Ключи и подписки</h1><p>Доступ проверяется по вашему Telegram ID.</p></header>`;
  if(error)html+=`<p class="error" role="alert">${esc(error)}</p>`;
  if(!data){root.innerHTML=html+'<p class="status" role="status">'+(busy?'Загружаем данные…':'Откройте это окно из администраторского меню бота.')+'</p>';return;}
@@ -42,5 +43,6 @@ function bind(){
  const sf=document.getElementById('search-form');if(sf)sf.onsubmit=e=>{e.preventDefault();const q=new FormData(sf).get('query');run(async()=>{search=String(q);page=0;await load();});};
  const ef=document.getElementById('edit-form');if(ef)ef.onsubmit=e=>{e.preventDefault();const value=String(new FormData(ef).get('value'));run(async()=>{if(form==='name')propose({action:'name',name:value},'Новое имя: <strong>'+esc(value)+'</strong>');else{const expires=new Date(value+':00+03:00').toISOString();propose({action:'term',expected:selected.expires_at,expires_at:expires},'Новый срок: <strong>'+esc(date(expires))+'</strong>');}});};
 }
+web?.BackButton?.onClick(()=>run(async()=>{if(proposal||form){proposal=null;form=null;}else if(selected){selected=null;await load();}}));
 web?.ready();web?.expand();run(async()=>{await load();if(search&&data.keys.length===1)selected=data.keys[0];});
 })();

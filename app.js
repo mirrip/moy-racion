@@ -1056,7 +1056,7 @@ function bindOnboard() {
     const inp = $('#onb-key'), err = $('#onb-kerr'), btn = $('#onb-keygo');
     const run = async () => {
       if (!inp || btn.disabled) return; S.settings.accessKey = inp.value.trim(); save(); err.hidden = true; btn.disabled = true; btn.textContent = 'Проверяю…';
-      try { await checkKey(false); const n=$('#onb-sub-name')?.value.trim();if(n)try{await Server.call('/v1/key/profile',{name:n,request_id:crypto.randomUUID()});}catch{toast('Ключ действует. Имя можно сохранить позже в настройках.');}toast('Ключ действует'); S.onboarded = true; delete S.ui.onb; save(); render(); toast('Готово! Можно собирать рацион'); }
+      try { await checkKey(false); const n=$('#onb-sub-name')?.value.trim();if(n)try{const p=await Server.call('/v1/key/profile',{name:n,request_id:crypto.randomUUID()});S.access.display_name=p.display_name;}catch{toast('Ключ действует. Имя можно сохранить позже в настройках.');}toast('Ключ действует'); S.onboarded = true; delete S.ui.onb; save(); render(); toast('Готово! Можно собирать рацион'); }
       catch (e) { btn.disabled = false; btn.textContent = 'Подключить'; err.textContent = (e && e.message) || 'Не удалось проверить ключ'; err.hidden = false; }
     };
     if (btn) btn.onclick = run; if (inp) inp.onkeydown = e => { if (e.key === 'Enter') run(); };
