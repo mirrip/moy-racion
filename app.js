@@ -633,7 +633,7 @@ async function checkKey(silent) { // POST /v1/key — при вводе ключ
   if (!S.settings.accessKey) { S.access = {error: 'no_key', checkedAt: Date.now()}; save(); throw new ApiError('no_key'); }
   const identity=apiIdentity(),j = await Server.call('/v1/key', {});if(apiIdentity()!==identity)throw staleRequest();
   poolFill.deniedSig=null;
-  S.access = {plan: j.plan, until: j.until, days_left: j.days_left, expires_at: j.expires_at || null, portable:!!j.portable, ai_left: j.ai_limit === null ? null : j.ai_left_today, bound_now: !!j.bound_now, checkedAt: Date.now()};
+  S.access = {plan: j.plan, until: j.until, days_left: j.days_left, expires_at: j.expires_at || null, portable:!!j.portable, display_name:j.display_name||'', ai_left: j.ai_limit === null ? null : j.ai_left_today, bound_now: !!j.bound_now, checkedAt: Date.now()};
   if (j.tastes && Array.isArray(j.tastes.w) && !S.taste.pendingLvl) S.taste.lvl = j.tastes.w; // неотправленные вкусы уйдут с запасом
   save(); if (!silent && j.bound_now) toast(j.portable?'Ключ подключён':'Ключ привязан к этому устройству');
   return j;
@@ -1037,7 +1037,7 @@ function viewOnboard() {
   ${next('onb-tt', 'Пройти тест')}<button class="btn ghost wide" id="onb-ttskip">Пропустить</button></section>`;
   if (n === 4) return `<section class="onb">${top(4)}<h1 class="gt">Образ жизни</h1>
   <p class="lead">По работе и тренировкам приложение рассчитает калории — в том числе для спортсменов.</p>${lifeHtml(S.people)}${next('onb-next')}</section>`;
-  if (n === 6) return `<section class="onb">${top(6)}<h1 class="gt">Ключ доступа</h1><p class="lead">Последний шаг. Вставьте ключ — приложение подключится к базе блюд.</p>
+  if (n === 6) return `<section class="onb">${top(6)}<h1 class="gt">Ключ доступа</h1><p class="lead">Последний шаг. Вставьте ключ — приложение подключится к базе блюд.</p><label class="field col"><em>Имя для подписки · необязательно</em><input id="onb-sub-name" maxlength="80" value="${esc(S.people[0]?.name||'')}" placeholder="Имя или псевдоним"></label><p class="hint">Это имя будет видно администратору вашей подписки. Email не требуется.</p>
   <label class="field col"><input id="onb-key" type="password" autocomplete="off" placeholder="Ключ доступа" value="${esc(S.settings.accessKey || '')}"></label><p class="hint onb-err err" id="onb-kerr" hidden></p>
   ${next('onb-keygo', 'Подключить')}
   <div class="onb-muted"><span class="hint">Нажмите /start в Telegram-боте, скопируйте ключ и вставьте сюда. Новому пользователю — 14 дней один раз.</span><a class="btn ghost sm" href="${esc(S.settings.botUrl || 'https://t.me/Moy_racionnbot')}" target="_blank" rel="noopener">Открыть Telegram-бота</a></div></section>`;
@@ -1056,7 +1056,7 @@ function bindOnboard() {
     const inp = $('#onb-key'), err = $('#onb-kerr'), btn = $('#onb-keygo');
     const run = async () => {
       if (!inp || btn.disabled) return; S.settings.accessKey = inp.value.trim(); save(); err.hidden = true; btn.disabled = true; btn.textContent = 'Проверяю…';
-      try { await checkKey(false); toast('Ключ действует'); S.onboarded = true; delete S.ui.onb; save(); render(); toast('Готово! Можно собирать рацион'); }
+      try { await checkKey(false); const n=$('#onb-sub-name')?.value.trim();if(n)try{await Server.call('/v1/key/profile',{name:n,request_id:crypto.randomUUID()});}catch{toast('Ключ действует. Имя можно сохранить позже в настройках.');}toast('Ключ действует'); S.onboarded = true; delete S.ui.onb; save(); render(); toast('Готово! Можно собирать рацион'); }
       catch (e) { btn.disabled = false; btn.textContent = 'Подключить'; err.textContent = (e && e.message) || 'Не удалось проверить ключ'; err.hidden = false; }
     };
     if (btn) btn.onclick = run; if (inp) inp.onkeydown = e => { if (e.key === 'Enter') run(); };
@@ -2021,7 +2021,7 @@ function viewSettings() {
     v.innerHTML = `${appbar('Настройки', 'Профиль и приложение', {back: true})}
     <button class="profile" data-person="${me.id}"><span class="mono">${esc(me.name.slice(0, 1).toUpperCase())}</span><span><b>${esc(me.name)}</b><small>${r0(t.E)} ккал · белок ${r0(t.P)} г в день</small></span>${ic('chev', 'sm')}</button>
     <nav class="rows">${SET_PAGES.map(([k, t, s]) => `<button class="row" data-set="${k}"><span class="medal">${ic(SET_IC[k])}</span><span><b>${t}</b><small>${s}</small></span>${ic('chev', 'sm')}</button>`).join('')}</nav>
-    <p class="hint center">Мой рацион · версия 0.28.0</p>`;
+    <p class="hint center">Мой рацион · версия 0.29.0</p>`;
     v.querySelectorAll('[data-set]').forEach(b => b.onclick = () => { openSettingsPage(b.dataset.set); });
     v.querySelector('[data-person]').onclick = () => editPerson(me);
     return;
@@ -2079,6 +2079,7 @@ function viewSettings() {
     catch(error){if(apiIdentity()===identity&&error.code!=='stale_response')toast(error.message);}
     finally{if(apiIdentity()===identity){save();render();}}
   });
+  on('#st-sub-save','onclick',async e=>{const b=e.currentTarget,n=$('#st-sub-name')?.value.trim();if(!n){toast('Укажите имя');return;}b.disabled=true;try{const j=await Server.call('/v1/key/profile',{name:n,request_id:crypto.randomUUID()});S.access=Object.assign({},S.access||{},{display_name:j.display_name});save();toast('Имя сохранено');}catch(e){toast(e.message);}finally{b.disabled=false;}});
   on('#st-srv', 'onchange', e => { st.serverUrl = e.target.value.trim(); S.access = null; save(); render(); });
   on('#st-bot', 'onchange', e => { st.botUrl = e.target.value.trim(); save(); });
   if (pg === 'tastes') bindTastes(v);
@@ -2101,7 +2102,7 @@ function keyPageHtml() {
     <div class="panel"><label class="field"><span><em>Ключ доступа</em><input id="st-acc" type="password" autocomplete="off" value="${esc(st.accessKey)}" placeholder="MR-XXXXXXXX"></span></label><button class="btn primary wide" id="st-acc-check">Проверить ключ</button></div>
     <p class="hint">${A?.portable?'Этот ключ можно вводить в разных браузерах и в установленном приложении. Срок везде общий. Не передавайте ключ другим людям.':'Для старого ключа с привязкой к браузеру смену устройства выполняет администратор. Ключ из пользовательского бота работает в разных браузерах.'}</p>
     ${st.botUrl ? `<a class="btn ghost wide" href="${esc(st.botUrl)}" target="_blank" rel="noopener">Открыть Telegram-бота</a>` : ''}
-    <h4>Для разработчика</h4><div class="panel"><label class="field"><span><em>Адрес сервера</em><input id="st-srv" autocomplete="off" value="${esc(st.serverUrl)}" placeholder="https://….workers.dev"></span></label>
+    <div class="panel"><label class="field"><span><em>Имя для подписки</em><input id="st-sub-name" maxlength="80" value="${esc(A?.display_name||S.people[0]?.name||'')}" placeholder="Имя или псевдоним"></span></label><p class="hint">Имя будет видно администратору. Возраст и email не отправляются.</p><button class="btn ghost wide" id="st-sub-save">Сохранить имя</button></div><h4>Для разработчика</h4><div class="panel"><label class="field"><span><em>Адрес сервера</em><input id="st-srv" autocomplete="off" value="${esc(st.serverUrl)}" placeholder="https://….workers.dev"></span></label>
     <label class="field"><span><em>Ссылка на Telegram-бота</em><input id="st-bot" autocomplete="off" value="${esc(st.botUrl)}" placeholder="https://t.me/…"></span></label></div>`;
 }
 /* ---------- Мои вкусы: тест, круги, пометки, обмен ---------- */
