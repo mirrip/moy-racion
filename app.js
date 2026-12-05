@@ -574,10 +574,11 @@ function deviceId() { // id устройства: создаётся один р
   return id;
 }
 const API_MSG = {
-  no_key: 'Введите ключ доступа из Telegram-бота.',
+  session_expired:'Войдите через Telegram ещё раз.',registration_required:'Заполните профиль после входа через Telegram.',
+  no_key: 'Войдите через Telegram или используйте ранее выданный ключ.',
   key_not_found: 'Ключ не найден. Проверьте его или получите новый в Telegram-боте.',
   expired: 'Подписка закончилась. Продлите её в Telegram-боте — собранный рацион остаётся с вами.',
-  device_mismatch: 'Ключ привязан к другому устройству. Отвяжите его в Telegram-боте командой /device и повторите.',
+  device_mismatch: 'Ключ привязан к другому устройству. Обратитесь к администратору для отвязки и повторите.',
   blocked: 'Ключ заблокирован. Напишите в Telegram-бот.',
   exhausted: 'Подходящие блюда закончились — добавьте другое время готовки или смягчите запреты.',
   ai_invalid: 'Не удалось составить блюдо. Попробуйте сформулировать иначе.',
@@ -589,9 +590,11 @@ const API_MSG = {
   not_found: 'Ошибка приложения: неизвестный запрос.',
   net: 'Нет связи с сервером. Проверьте интернет.'
 };
-const KEY_ERRORS = ['no_key', 'key_not_found', 'expired', 'device_mismatch', 'blocked'];
+const KEY_ERRORS = ['no_key', 'key_not_found', 'expired', 'device_mismatch', 'blocked', 'session_expired', 'registration_required'];
 class ApiError extends Error { constructor(code, msg, data) { super(msg || API_MSG[code] || API_MSG.server_error); this.code = code; this.data = data || {}; } }
-const apiIdentity = () => S.settings.serverUrl.trim()+'\n'+S.settings.accessKey;
+const accountToken=()=>globalThis.RacionAccount?.token()||'';
+const hasAccess=()=>!!(accountToken()||S.settings.accessKey);
+const apiIdentity = () => S.settings.serverUrl.trim()+'\n'+(accountToken()||S.settings.accessKey);
 const staleRequest = () => new ApiError('stale_response','Параметры запроса изменились');
 const Server = {
   on: () => !!S.settings.serverUrl,
@@ -599,7 +602,7 @@ const Server = {
   relay: () => /^https:\/\/script\.google(usercontent)?\.com\/macros\//.test(Server.base()),
   async call(path, body, opts = {}) {
     const keyed = opts.keyed !== false, t0 = performance.now(), relay = this.relay(), owner=S, identity=apiIdentity(), current=()=>S===owner&&apiIdentity()===identity;
-    const req = keyed ? Object.assign({key: S.settings.accessKey, device: deviceId()}, body || {}) : body;
+    const req = keyed ? Object.assign(accountToken()?{session:accountToken(),device:deviceId()}:{key: S.settings.accessKey, device: deviceId()}, body || {}) : body;
     let res, j; const ac = new AbortController(), tm = setTimeout(() => ac.abort(), opts.timeout || 30000); // зависшее соединение не держит карточку (нейросеть на сервере — до 25 с)
     // Переходник: путь — в ?p=, тело — обычный текст (без Content-Type: Apps Script не отвечает на предварительный запрос CORS)
     const url = relay ? this.base() + '?p=' + encodeURIComponent(path) : this.base() + path;
@@ -620,7 +623,7 @@ const Server = {
   }
 };
 function logApi(path, req, res, t0, status) { // последний запрос и ответ — для страницы «Системный» (без ключа)
-  const r = Object.assign({}, req || {}); if (r.key) r.key = '••••' + String(r.key).slice(-4);
+  const r = Object.assign({}, req || {}); if (r.key) r.key = '••••' + String(r.key).slice(-4); if(r.session)r.session='[скрыто]';
   const cut = JSON.stringify(res || {}); S.apiLog = {at: Date.now(), path, status: status || 0, ms: r0(performance.now() - t0), req: r, res: cut.length > 6000 ? JSON.parse(JSON.stringify(res, (k, v) => Array.isArray(v) && v.length > 3 ? v.slice(0, 3).concat(['…']) : v)) : res};
 }
 function feedback(d, action) { // отзывы копятся и уходят вместе со следующим пополнением запаса (/v1/pool) // только блюда общей базы сервера
@@ -628,7 +631,7 @@ function feedback(d, action) { // отзывы копятся и уходят в
   S.fbq.push({dish: d.id, action}); if (S.fbq.length > 500) S.fbq.splice(0, S.fbq.length - 500);
 }
 async function checkKey(silent) { // POST /v1/key — при вводе ключа и перед сбором
-  if (!S.settings.accessKey) { S.access = {error: 'no_key', checkedAt: Date.now()}; save(); throw new ApiError('no_key'); }
+  if (!hasAccess()) { S.access = {error: 'no_key', checkedAt: Date.now()}; save(); throw new ApiError('no_key'); }
   const identity=apiIdentity(),j = await Server.call('/v1/key', {});if(apiIdentity()!==identity)throw staleRequest();
   poolFill.deniedSig=null;
   S.access = {plan: j.plan, until: j.until, days_left: j.days_left, expires_at: j.expires_at || null, ai_left: j.ai_limit === null ? null : j.ai_left_today, bound_now: !!j.bound_now, checkedAt: Date.now()};
@@ -699,7 +702,7 @@ function poolTarget(type) { const pat = pattern(); return Math.round(poolTotal()
 const poolSize = P => Object.values(P.q).reduce((s, q) => s + q.length, 0);
 function poolSig() {
   const st = S.settings, t = S.taste;
-  return JSON.stringify([st.serverUrl, st.accessKey, st.diet, [...(st.allergens || [])].sort(), [...(st.forbidden || [])].map(s => String(s).toLowerCase().trim()).sort(), secs(), !!S.collect.otherCuisines,
+  return JSON.stringify([st.serverUrl, accountToken()?(RacionAccount.account()?.id+':'+accountToken().slice(-8)):st.accessKey, st.diet, [...(st.allergens || [])].sort(), [...(st.forbidden || [])].map(s => String(s).toLowerCase().trim()).sort(), secs(), !!S.collect.otherCuisines,
     t.pendingLvl || t.lvl || t.w, S.collect.sectionsBySlot, pattern().length, S.settings.planLen, +S.collect.budget || 0, S.people.map(p => [p.sex, p.age, p.height, p.weight, effGoal(p), p.work, p.trN, p.trMin, p.sport])]);
 }
 function poolState() {
@@ -732,7 +735,7 @@ function poolReq(P, want) { // блюда «вообще»: нормы глав�
 }
 async function poolFill() { // один запрос на пополнение; параллельные вызовы ждут тот же запрос
   if (poolFill.p) return poolFill.p;
-  if (!Server.on() || !S.settings.accessKey || !S.people.length || !S.onboarded) return;
+  if (!Server.on() || !hasAccess() || !S.people.length || !S.onboarded) return;
   const P = poolState(), want = poolWant(P); if (!want || poolFill.deniedSig===P.sig) return;
   poolFill.p = (async () => {
     const req = poolReq(P, want); let j;
@@ -945,7 +948,7 @@ function render() {
   document.querySelectorAll('.tab').forEach(b => { b.setAttribute('aria-current', b.dataset.tab === S.ui.tab ? 'page' : 'false'); b.disabled = !!autoRun; });
   const v = $('#view');
   v.dataset.page = S.feed?.active ? 'feed' : !S.onboarded ? 'onboarding' : S.ui.tab;
-  if (!S.onboarded || !S.people.length) { v.innerHTML = viewOnboard(); bindOnboard(); $('#nav').hidden = true; return; }
+  if (!S.onboarded || !S.people.length) { v.innerHTML = viewOnboard(); bindOnboard(); mountAccount(); $('#nav').hidden = true; return; }
   $('#nav').hidden = false;
   const feeding = !!(S.feed && S.feed.active); document.body.classList.toggle('feeding', feeding);
   if (feeding) { const old = $('#feedwrap');
@@ -955,9 +958,17 @@ function render() {
   if (['settings','fridge','prices'].includes(S.ui.tab)) $('#nav').hidden = true;
   document.body.classList.toggle('empty-stream', S.ui.tab === 'stream');
   ({plan: viewPlan, stream: viewStream, analytics: viewAnalytics, collect: viewCollect, shop: viewShop, fridge: viewFridge, prices: viewPrices, settings: viewSettings}[S.ui.tab] || viewPlan)();
-  bindSurfaceLight();
+  bindSurfaceLight(); mountAccount();
 }
 
+function mountAccount(){
+ const root=document.querySelector('[data-account]');if(!root||!globalThis.RacionAccount)return;
+ RacionAccount.mount(root,{endpoint:Server.base(),device:deviceId(),onChange:a=>{
+  S.access=null;poolFill.deniedSig=null;
+  if(a?.registered_at&&!S.onboarded&&S.people.length&&S.ui.onb===6){S.onboarded=true;delete S.ui.onb;}
+  save();render();
+ }});
+}
 /* ---------- Онбординг / форма человека ---------- */
 function personForm(p = {}) {
   return `<div class="form">
@@ -1018,7 +1029,7 @@ function viewOnboard() {
   const top = k => `<div class="onb-top"><p class="eyebrow">Шаг ${k} из 6</p><button class="btn ghost sm" id="onb-back">Назад</button></div>`;
   const next = (id, t = 'Далее') => `<button class="btn primary wide" id="${id}">${t}</button>`;
   if (n === 0) return `<section class="onb"><div class="crest">${ic('leaf')}</div><p class="eyebrow">Мой рацион</p><h1 class="gt">Рацион на неделю под вашу семью</h1>
-  <p class="lead">Ответьте на несколько вопросов — соберём меню под ваши вкусы, нормы и бюджет.</p>${next('onb-start', 'Зарегистрировать аккаунт')}</section>`;
+  <p class="lead">Ответьте на несколько вопросов — соберём меню под ваши вкусы, нормы и бюджет.</p><div data-account></div>${next('onb-start', 'Настроить рацион')}</section>`;
   if (n === 1) {
     const st = S.settings, low = st.forbidden.map(w => String(w).toLowerCase()), custom = st.forbidden.filter(w => !ONB_DISLIKE.some(d => d.toLowerCase() === String(w).toLowerCase()));
     return `<section class="onb">${top(1)}<h1 class="gt">Что исключить?</h1>
@@ -1035,10 +1046,10 @@ function viewOnboard() {
   ${next('onb-tt', 'Пройти тест')}<button class="btn ghost wide" id="onb-ttskip">Пропустить</button></section>`;
   if (n === 4) return `<section class="onb">${top(4)}<h1 class="gt">Образ жизни</h1>
   <p class="lead">По работе и тренировкам приложение рассчитает калории — в том числе для спортсменов.</p>${lifeHtml(S.people)}${next('onb-next')}</section>`;
-  if (n === 6) return `<section class="onb">${top(6)}<h1 class="gt">Ключ доступа</h1><p class="lead">Последний шаг. Вставьте ключ — приложение подключится к базе блюд.</p>
+  if (n === 6) return `<section class="onb">${top(6)}<h1 class="gt">Ваш аккаунт</h1><p class="lead">Войдите через Telegram, чтобы подключить базу блюд.</p><div data-account></div>${globalThis.RacionAccount?.account()?.registered_at?next('onb-accountgo','Завершить настройку'):''}<details><summary>У меня есть старый ключ доступа</summary>
   <label class="field col"><input id="onb-key" type="password" autocomplete="off" placeholder="Ключ доступа" value="${esc(S.settings.accessKey || '')}"></label><p class="hint onb-err err" id="onb-kerr" hidden></p>
   ${next('onb-keygo', 'Подключить')}
-  <div class="onb-muted"><span class="hint">Нет ключа? Покупка прямо здесь появится скоро. Пока ключ можно получить в Telegram-боте.</span><a class="btn ghost sm" href="${esc(S.settings.botUrl || 'https://t.me/')}" target="_blank" rel="noopener">Открыть Telegram-бота</a></div></section>`;
+  <div class="onb-muted"><span class="hint">Нет ключа? Покупка прямо здесь появится скоро. Для новых аккаунтов доступен вход через Telegram выше.</span><a class="btn ghost sm" href="${esc(S.settings.botUrl || 'https://t.me/Moy_racionnbot')}" target="_blank" rel="noopener">Открыть Telegram-бота</a></div></details></section>`;
   const t = personTargets(S.people[0]);
   return `<section class="onb">${top(5)}<h1 class="gt">Ваша дневная норма</h1>
   <div class="onb-kcal">${r0(t.E)}<small>ккал в день</small></div>
@@ -1051,6 +1062,7 @@ function bindOnboard() {
   on('onb-back', () => go(Math.max(0, n - 1)));
   on('onb-start', () => go(1));
   if (n === 6) {
+    on('onb-accountgo',async()=>{try{await checkKey();S.onboarded=true;delete S.ui.onb;save();render();}catch(e){toast(e.message);}});
     const inp = $('#onb-key'), err = $('#onb-kerr'), btn = $('#onb-keygo');
     const run = async () => {
       if (!inp || btn.disabled) return; S.settings.accessKey = inp.value.trim(); save(); err.hidden = true; btn.disabled = true; btn.textContent = 'Проверяю…';
@@ -1600,13 +1612,14 @@ async function authorizeFeed(F, opening = Promise.resolve()) {
   }
 }
 function accessSheet(code, retry, msg) {
-  const st = S.settings, bot = st.botUrl || 'https://t.me/';
+  const st = S.settings, bot = st.botUrl || 'https://t.me/Moy_racionnbot';
   const title = {no_key: 'Ключ доступа', key_not_found: 'Ключ не найден', expired: 'Подписка закончилась', device_mismatch: 'Ключ на другом устройстве', blocked: 'Ключ заблокирован', net: 'Нет связи'}[code] || 'Нет доступа';
   const showInput = ['no_key', 'key_not_found', 'blocked'].includes(code);
-  sheet(`<div class="keyhead"><span class="medal big">${ic('key')}</span><div><p class="eyebrow">Перед сбором</p><h3>${title}</h3></div></div><p class="hint">${esc(msg || API_MSG[code] || '')}</p>
-   ${code === 'device_mismatch' ? '<div class="box">Откройте Telegram-бота → отправьте команду /device (можно раз в сутки) → вернитесь и нажмите «Повторить».</div>' : ''}
+  sheet(`<div class="keyhead"><span class="medal big">${ic('key')}</span><div><p class="eyebrow">Перед сбором</p><h3>${title}</h3></div></div><p class="hint">${esc(msg || API_MSG[code] || '')}</p><div data-account></div>
+   ${code === 'device_mismatch' ? '<div class="box">Попросите администратора отвязать прежнее устройство, затем нажмите «Повторить».</div>' : ''}
    ${showInput ? `<input id="k-key" type="password" autocomplete="off" value="${esc(st.accessKey)}" placeholder="Ключ из Telegram-бота" aria-label="Ключ доступа">` : ''}
    <div class="actions two"><a class="btn ghost" href="${esc(bot)}" target="_blank" rel="noopener">Telegram-бот</a><button class="btn primary" id="k-go">${showInput ? 'Проверить' : 'Повторить'}</button></div>`, b => {
+    mountAccount();
     $('#k-go', b).onclick = () => { const k = $('#k-key', b); if (k) st.accessKey = k.value.trim(); save(); closeSheet(); retry(); };
   });
 }
@@ -2010,7 +2023,7 @@ function cheapen() {
 }
 
 /* ---------- Настройки ---------- */
-const SET_PAGES = [['look','Оформление','Тема и акцент'],['family','Семья','Люди и их нормы'],['life','Образ жизни','Работа, тренировки, цель'],['tastes','Мои вкусы','Тест, круги блюд, пометки, обмен'],['diet','Рацион и питание','Приёмы, тип питания, аллергии'],['health','Здоровье','Важное предупреждение'],['key','Ключ доступа','Подписка'],['history','История','Прошедшие 7 дней'],['data','Данные','Удаление с устройства'],['system','Системный','Последний запрос к серверу']];
+const SET_PAGES = [['look','Оформление','Тема и акцент'],['family','Семья','Люди и их нормы'],['life','Образ жизни','Работа, тренировки, цель'],['tastes','Мои вкусы','Тест, круги блюд, пометки, обмен'],['diet','Рацион и питание','Приёмы, тип питания, аллергии'],['health','Здоровье','Важное предупреждение'],['key','Аккаунт и подписка','Telegram, профиль и срок доступа'],['history','История','Прошедшие 7 дней'],['data','Данные','Удаление с устройства'],['system','Системный','Последний запрос к серверу']];
 const SET_IC = {look:'look', family:'family', life:'leaf', diet:'dish', tastes:'heart', health:'shield', key:'key', history:'history', data:'data', system:'code'};
 function viewSettings() {
   const st = S.settings, M = S.marks, pg = S.ui.set, v = $('#view');
@@ -2019,7 +2032,7 @@ function viewSettings() {
     v.innerHTML = `${appbar('Настройки', 'Профиль и приложение', {back: true})}
     <button class="profile" data-person="${me.id}"><span class="mono">${esc(me.name.slice(0, 1).toUpperCase())}</span><span><b>${esc(me.name)}</b><small>${r0(t.E)} ккал · белок ${r0(t.P)} г в день</small></span>${ic('chev', 'sm')}</button>
     <nav class="rows">${SET_PAGES.map(([k, t, s]) => `<button class="row" data-set="${k}"><span class="medal">${ic(SET_IC[k])}</span><span><b>${t}</b><small>${s}</small></span>${ic('chev', 'sm')}</button>`).join('')}</nav>
-    <p class="hint center">Мой рацион · версия 0.25.0</p>`;
+    <p class="hint center">Мой рацион · версия 0.27.0</p>`;
     v.querySelectorAll('[data-set]').forEach(b => b.onclick = () => { openSettingsPage(b.dataset.set); });
     v.querySelector('[data-person]').onclick = () => editPerson(me);
     return;
@@ -2095,12 +2108,13 @@ function keyPageHtml() {
   else if (!A) card = `<div class="keycard"><p class="eyebrow">Ключ ещё не проверен</p><h3>${st.accessKey ? 'Нажмите «Проверить»' : 'Введите ключ'}</h3><p class="hint">Ключ доступа выдаёт администратор. Срок начинается сразу после его создания.</p></div>`;
   else if (A.error) card = `<div class="keycard bad"><p class="eyebrow">Доступ не активен</p><h3>${{no_key: 'Нет ключа', key_not_found: 'Ключ не найден', expired: 'Подписка закончилась', device_mismatch: 'Ключ на другом устройстве', blocked: 'Ключ заблокирован'}[A.error] || 'Ошибка'}</h3><p class="hint">${esc(API_MSG[A.error] || '')}</p></div>`;
   else card = `<div class="keycard ok"><p class="eyebrow">${A.plan === 'trial' ? 'Пробный доступ' : 'Подписка'}</p><h3 class="gt">до ${A.expires_at ? esc(new Date(A.expires_at).toLocaleString('ru-RU')) : fmtD(A.until)}</h3><p class="hint">Осталось ${A.days_left} ${ruDays(+A.days_left || 0)}</p></div>`;
-  return `${card}
+  return `<div data-account></div>${accountToken()?'':`<details><summary>Вход по ранее выданному ключу</summary>${card}
     <div class="panel"><label class="field"><span><em>Ключ доступа</em><input id="st-acc" type="password" autocomplete="off" value="${esc(st.accessKey)}" placeholder="MR-XXXXXXXX"></span></label><button class="btn primary wide" id="st-acc-check">Проверить ключ</button></div>
     <p class="hint">Ключ привязывается к этому устройству. Сменили телефон или очистили данные браузера — обратитесь к администратору, выдавшему ключ, чтобы отвязать прежнее устройство.</p>
     ${st.botUrl ? `<a class="btn ghost wide" href="${esc(st.botUrl)}" target="_blank" rel="noopener">Открыть Telegram-бота</a>` : ''}
-    <h4>Для разработчика</h4><div class="panel"><label class="field"><span><em>Адрес сервера</em><input id="st-srv" autocomplete="off" value="${esc(st.serverUrl)}" placeholder="https://….workers.dev"></span></label>
-    <label class="field"><span><em>Ссылка на Telegram-бота</em><input id="st-bot" autocomplete="off" value="${esc(st.botUrl)}" placeholder="https://t.me/…"></span></label></div>`;
+    </details>`}
+    <details><summary>Настройки подключения</summary><div class="panel"><label class="field"><span><em>Адрес сервера</em><input id="st-srv" autocomplete="off" value="${esc(st.serverUrl)}" placeholder="https://….workers.dev"></span></label>
+    <label class="field"><span><em>Ссылка на Telegram-бота</em><input id="st-bot" autocomplete="off" value="${esc(st.botUrl)}" placeholder="https://t.me/…"></span></label></div></details>`;
 }
 /* ---------- Мои вкусы: тест, круги, пометки, обмен ---------- */
 function tastesHtml() {
@@ -2213,7 +2227,7 @@ async function tasteTest(mode, onDone) {
     T.pendingLvl = P.lvl; // уйдёт на сервер с первым запросом подбора (или сразу ниже, если ключ есть)
     if (P.sections) S.collect.sections = P.sections;
     save(); ttResult(P, onDone);
-    if (Server.on() && S.settings.accessKey) Server.call('/v1/tastes', {set: {w: P.lvl}}).then(() => { T.lvl = P.lvl; delete T.pendingLvl; save(); }).catch(() => {});
+    if (Server.on() && hasAccess()) Server.call('/v1/tastes', {set: {w: P.lvl}}).then(() => { T.lvl = P.lvl; delete T.pendingLvl; save(); }).catch(() => {});
   };
   const onKey = e => {
     if (!root || !root.isConnected || $('#sheet').hidden) { cleanup(); return; }
