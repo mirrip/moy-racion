@@ -945,7 +945,7 @@ let lastView = '';
 function render() {
   if(!navSync())return;
   applyTheme(); rollWeek();
-  const vk = (S.feed && S.feed.active) ? 'feed' : S.ui.tab + (S.ui.set || ''); const changed = vk !== lastView; if (changed) { const sc = $('#scroller'); if (sc) sc.scrollTop = 0; window.scrollTo(0, 0); lastView = vk; }
+  const vk = (S.feed && S.feed.active) ? 'feed' : S.ui.tab + (S.ui.set || ''); const changed = vk !== lastView; if (changed) { if(vk==='analytics')S.ui.analyticsTrendOffset=0; const sc = $('#scroller'); if (sc) sc.scrollTop = 0; window.scrollTo(0, 0); lastView = vk; }
   document.querySelectorAll('.tab').forEach(b => { b.setAttribute('aria-current', b.dataset.tab === S.ui.tab ? 'page' : 'false'); b.disabled = !!autoRun; });
   const v = $('#view');
   v.dataset.page = S.feed?.active ? 'feed' : !S.onboarded ? 'onboarding' : S.ui.tab;
@@ -1351,7 +1351,6 @@ function viewAnalytics() {
   const partial = chosenDates.filter(date => Object.entries(menu[date].people || {}).some(([id, p]) => (selected === 'all' || id === selected) && Number.isInteger(p.filled) && p.filled < menu[date].meals)).length;
   const since = history.first ? new Date(history.first + 'T12:00:00').toLocaleDateString('ru-RU', {day: 'numeric', month: 'long', year: 'numeric'}) : null;
   const unit = {g: 'г', mg: 'мг', mcg: 'мкг', kcal: 'ккал'}, fmt = n => new Intl.NumberFormat('ru-RU', {maximumFractionDigits: n < 1 && n > 0 ? 3 : 1}).format(n);
-  const groups = [['vitamin', 'Витамины'], ['mineral', 'Минералы'], ['amino', 'Аминокислоты'], ['fat', 'Жирные кислоты'], ['macro', 'Белки, жиры и углеводы'], ['carb', 'Углеводы и клетчатка'], ['energy', 'Энергия'], ['other', 'Другие показатели']];
   const card = n => {
     const v = a.values[n.id] || 0, unknown = a.missing[n.id], range = a.ranges[n.id] || {};
     const r = RacionAnalytics.assess(v, range, unknown), u = unit[n.unit] || n.unit;
@@ -1374,20 +1373,17 @@ function viewAnalytics() {
   };
   $('#view').innerHTML = `${appbar('Аналитика', 'Питание в цифрах')}
     <div class="analytics-controls">
-      <div class="analytics-filter"><span class="filter-caption">Период</span><button class="filter-trigger" id="a-period-open" aria-expanded="false" aria-controls="a-period-menu"><span>${period === 'week' ? '7 дней' : period === 'month' ? '30 дней' : 'Всё время'}</span>${ic('down')}</button><div id="a-period-menu" class="filter-menu" hidden role="group" aria-label="Период аналитики">${[['week','7 дней рациона'],['month','30 дней рациона'],['all','За всё время']].map(([key,label]) => `<button data-period="${key}" aria-pressed="${period === key}">${label}<span aria-hidden="true">${period === key ? '✓' : ''}</span></button>`).join('')}</div></div>
       <div class="analytics-filter"><span class="filter-caption">Кто ест</span><button class="filter-trigger" id="a-person-open" aria-expanded="false" aria-controls="a-person-menu"><span>${selected === 'all' ? 'Вся семья' : esc(people[selected])}</span>${ic('down')}</button><div id="a-person-menu" class="filter-menu" hidden role="group" aria-label="Участник семьи">${[['all','Вся семья'],...Object.entries(people)].map(([id,name]) => `<button data-analytics-person="${esc(id)}" aria-pressed="${id === selected}">${esc(name)}<span aria-hidden="true">${id === selected ? '✓' : ''}</span></button>`).join('')}</div></div>
+      <div class="analytics-filter"><span class="filter-caption">Период</span><button class="filter-trigger" id="a-period-open" aria-expanded="false" aria-controls="a-period-menu"><span>${period === 'week' ? '7 дней' : period === 'month' ? '30 дней' : 'Всё время'}</span>${ic('down')}</button><div id="a-period-menu" class="filter-menu" hidden role="group" aria-label="Период аналитики">${[['week','7 дней рациона'],['month','30 дней рациона'],['all','За всё время']].map(([key,label]) => `<button data-period="${key}" aria-pressed="${period === key}">${label}<span aria-hidden="true">${period === key ? '✓' : ''}</span></button>`).join('')}</div></div>
     </div>
     ${RacionAtelier.overview(a,{dates:chosenDates,menu,selected,mode:S.ui.analyticsView||'overview',trendOffset:S.ui.analyticsTrendOffset||0})}
     <div class="analytics-history"><strong>${since ? 'Меню с ' + since : 'История ещё не началась'}</strong><span>${history.days} ${ruDays(history.days)} с записями${selected === 'all' ? ' · семья' : ' · ' + esc(people[selected])}${partial ? ` · неполных: ${partial}` : ''}</span></div>
     ${history.days < 30 ? `<aside class="analytics-caution" role="note"><div class="caution-heading"><strong>Предварительная сводка</strong><span class="history-counter">${history.days} / 30 дней</span></div><p>Менее 30 дней меню — пока недостаточно для устойчивой картины питания.</p><details><summary>Подробнее об оценке</summary><p>Учтено ${history.days} ${ruDays(history.days)} собранного рациона, включая будущие даты. Это состав меню, а не подтверждение съеденного. Даже 30 дней не подтверждают фактическое потребление.</p></details></aside>` : ''}
     <details class="analytics-method"><summary>Как считаются показатели</summary><p class="hint analytics-note">По дням собранного рациона, включая будущие даты и неотмеченные приёмы. Период выбирает последние 7 или 30 заполненных дат меню, а не прошедшие календарные дни. История хранится на этом устройстве; пустые дни исключены. Частично заполненный день учитывается, но его полный дневной ориентир не уменьшается — дополните меню перед оценкой. Пропущенные блюда исключены. Это состав меню, а не подтверждение съеденного. Границы суммируются за дни с данными, с учётом норм каждого человека. 100% потребности не означает верхний предел.</p></details>
-    <details class="analytics-details"${S.ui.analyticsDetails?' open':''}><summary><span>Все показатели<small>Витамины, минералы и другие компоненты</small></span>${ic('plus')}</summary>
-    ${!a.days ? `<div class="empty"><h3>${selected === 'all' ? 'Здесь появится ваша аналитика' : esc(people[selected]) + ': пока нет данных'}</h3><p>За выбранный период нет сохранённого рациона. Нули не считаются недостатком.</p></div>` : groups.map(([g, title]) => `<section class="nutrient-group" id="nutrient-group-${g}"><h3>${title}</h3>${RacionAnalytics.ordered(RacionAnalytics.data.nutrients.filter(n => n.group === g), a.ranges).map(card).join('')}</section>`).join('')}
-    </details>`;
-  const disclosure=$('.analytics-details');disclosure.ontoggle=()=>{S.ui.analyticsDetails=disclosure.open;save();};
-  document.querySelectorAll('[data-insight-view]').forEach(b=>b.onclick=()=>{S.ui.analyticsView=b.dataset.insightView;save();render();});
-  const openSet=(kind,value)=>{const titles={vitamin:'Витамины',mineral:'Минералы',amino:'Аминокислоты',fat:'Жирные кислоты',macro:'Белки, жиры и углеводы',carb:'Углеводы и клетчатка',energy:'Энергия',other:'Другие показатели',normal:'В диапазоне',low:'Ниже ориентира',high:'Выше границы'};
-   const ns=RacionAnalytics.data.nutrients.filter(n=>kind==='group'?n.group===value:RacionAtelier.stateFor(a,n)===value);
+    `;
+  document.querySelectorAll('[data-insight-view]').forEach(b=>b.onclick=()=>{S.ui.analyticsView=b.dataset.insightView;S.ui.analyticsTrendOffset=0;save();render();});
+  const openSet=(kind,value)=>{const titles={vitamin:'Витамины',mineral:'Минералы',amino:'Аминокислоты',fat:'Жирные кислоты',macro:'Энергия и БЖУ',carb:'Клетчатка и сахара',energy:'Энергия',other:'Другие показатели',normal:'В диапазоне',low:'Ниже ориентира',high:'Выше границы'};
+   const ns=RacionAnalytics.data.nutrients.filter(n=>kind==='group'?(RacionAtelier.categories.find(c=>c.id===value)?.groups||[value]).includes(n.group):RacionAtelier.stateFor(a,n)===value);
    sheet(`<p class="eyebrow">Аналитика · ${a.days} дн.</p><h2>${titles[value]}</h2><div class="nutrient-category-list">${a.days?RacionAnalytics.ordered(ns,a.ranges).map(card).join(''):'<p class="hint">Нет данных за выбранный период.</p>'}${a.days&&!ns.length?'<p class="hint">Таких показателей за выбранный период нет.</p>':''}</div>`,root=>root.querySelectorAll('[data-nutrient]').forEach(el=>{el.onclick=()=>nutrientCalendar(el.dataset.nutrient,selected);el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();el.click();}};}),{full:true,navKey:'nutrient-set:'+kind+':'+value});};
   document.querySelectorAll('[data-insight-group]').forEach(b=>b.onclick=()=>openSet('group',b.dataset.insightGroup));
   document.querySelectorAll('[data-insight-state]').forEach(b=>b.onclick=()=>openSet('state',b.dataset.insightState));
@@ -1396,6 +1392,8 @@ function viewAnalytics() {
     const open = () => nutrientCalendar(el.dataset.nutrient, selected);
     el.onclick = open; el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };
   });
+  const trend=$('.insight-trend');
+  if(trend){const columns=[...trend.querySelectorAll('[data-trend-date]')],anchor=columns.filter(el=>el.dataset.trendDate<=now).at(-1)||columns.at(-1);if(anchor)trend.scrollLeft=Math.max(0,anchor.offsetLeft-trend.clientWidth+anchor.offsetWidth);}
   const filters = [['a-period-open','a-period-menu'],['a-person-open','a-person-menu']];
   filters.forEach(([triggerId,menuId]) => {
     const trigger = $('#' + triggerId), menu = $('#' + menuId);
@@ -1403,8 +1401,8 @@ function viewAnalytics() {
     trigger.onkeydown = e => { if (e.key === 'ArrowDown') { e.preventDefault(); if (menu.hidden) trigger.click(); menu.querySelector('button')?.focus(); } };
     trigger.closest('.analytics-filter').onkeydown = e => { if (e.key === 'Escape') { menu.hidden = true; trigger.setAttribute('aria-expanded','false'); trigger.focus(); e.stopPropagation(); } };
   });
-  $('#view').querySelectorAll('[data-period]').forEach(button => button.onclick = () => { S.ui.analyticsPeriod = button.dataset.period; save(); render(); $('#a-period-open').focus({preventScroll:true}); });
-  $('#view').querySelectorAll('[data-analytics-person]').forEach(button => button.onclick = () => { S.ui.analyticsPerson = button.dataset.analyticsPerson; save(); render(); $('#a-person-open').focus({preventScroll:true}); });
+  $('#view').querySelectorAll('[data-period]').forEach(button => button.onclick = () => { S.ui.analyticsPeriod = button.dataset.period; S.ui.analyticsTrendOffset=0; save(); render(); $('#a-period-open').focus({preventScroll:true}); });
+  $('#view').querySelectorAll('[data-analytics-person]').forEach(button => button.onclick = () => { S.ui.analyticsPerson = button.dataset.analyticsPerson; S.ui.analyticsTrendOffset=0; save(); render(); $('#a-person-open').focus({preventScroll:true}); });
 }
 
 /* ---------- Сбор рациона ---------- */
@@ -1413,18 +1411,20 @@ function viewCollect() {
   const c = S.collect, st = S.settings, med = Object.values(st.medical).some(Boolean), busy = !!autoRun;
   const pat = pattern(), len = S.plan ? S.plan.len : st.planLen, start = S.plan ? S.plan.start : iso(new Date());
   const started = S.plan && S.plan.days.some(d => d.slots.some(Boolean));
+  const totalSlots=len*pat.length,filledSlots=S.plan?S.plan.days.reduce((n,d)=>n+d.slots.filter(Boolean).length,0):0;
   const wishes = allSlots().filter(sl => sl.fromDesired && !sl.leftover);
   const selectedDates = S.ui.wishDates || [];
   const mealOptions = [...new Set(pat.map(m => m[0]))].map(t => `<option value="${t}"${S.ui.wishType === t ? ' selected' : ''}>${pat.find(m => m[0] === t)[1]}</option>`).join('');
   const cooking = pat.map((m, slot) => `<div class="meal-difficulty"><span class="meal-difficulty-title">${m[1]}${m[0] === 's' && pat.filter(x => x[0] === 's').length > 1 ? ' ' + (pat.slice(0, slot + 1).filter(x => x[0] === 's').length) : ''}</span><div class="secgrid">${SECTIONS.map(([title], i) => `<button class="secbtn${secs(slot).includes(i) ? ' on' : ''}" data-slot="${slot}" data-sec="${i}" aria-pressed="${secs(slot).includes(i)}" aria-label="${m[1]}: ${title}"><b>${SEC_TIME[i][0]}</b><small>${SEC_TIME[i][1]}</small></button>`).join('')}</div></div>`).join('');
   const dates = Array.from({length: len}, (_, i) => { const date = addDays(start, i), dt = new Date(date + 'T12:00:00'); return `<button class="wish-day${selectedDates.includes(date) ? ' on' : ''}" data-wish-date="${date}" aria-label="${dt.toLocaleDateString('ru-RU', {day:'numeric',month:'long',weekday:'long'})}" aria-pressed="${selectedDates.includes(date)}"${date < iso(new Date()) ? ' disabled' : ''}><span>${DOW[dt.getDay()]}</span><b>${dt.getDate()}</b></button>`; }).join('');
-  $('#view').innerHTML = `${appbar('Сбор рациона', len + ' дней с сегодняшнего')}
+  $('#view').innerHTML = `${appbar('Сбор рациона', 'Настройки меню')}
+    <div class="collect-summary"><span><b>${len} дней</b><small>${pat.length} ${pat.length<5?'приёма':'приёмов'} в день</small></span><span class="collect-filled"><b>${filledSlots} / ${totalSlots}</b><small>блюд собрано</small></span></div>
     ${med ? '<div class="warn box collect-warning">Отмечено состояние здоровья, при котором автоматический рацион не подходит. Составьте питание вместе с врачом.</div>' : ''}
-    <div class="panel collect-main collect-budget"><label class="field"><span><em>Бюджет семьи на ${len} дней, ₽</em><input id="c-budget" name="budget" autocomplete="off" aria-describedby="budget-help" type="number" inputmode="numeric" min="0" step="100" value="${c.budget}"></span></label>
-    <p id="budget-help" class="budgetnote${lowBudget() ? ' low' : ''}">${lowBudget() ? 'Бюджет ниже ориентира полноценного рациона. Подберём самые экономные блюда.' : `≈ ${r0(baseBudget() / len * 7 / 10) * 10} ₽ в неделю на взрослого`}</p>
-    </div><div class="collect-main collect-cooking"><div class="cooking-head"><h3>Время готовки</h3><span>Для каждого приёма · можно несколько</span></div>${cooking}</div>
-    <div class="collect-actions"><button class="btn primary wide big" id="c-auto"${med || busy ? ' disabled' : ''}>${ic('analytics')}<span>Собрать рацион автоматически</span></button>
-    <button class="btn ghost wide" id="c-go"${med || busy ? ' disabled' : ''}>${ic('collect')}<span>${started ? 'Продолжить сбор' : 'Собрать рацион'}</span></button></div>
+    <section class="collect-setup" aria-label="Параметры сборки"><div class="panel collect-main collect-budget"><label class="field"><span><em>Бюджет на ${len} дней <small>Для всей семьи, ₽</small></em><input id="c-budget" name="budget" autocomplete="off" aria-describedby="budget-help" type="number" inputmode="numeric" min="0" step="100" value="${c.budget}"></span></label>
+    <p id="budget-help" class="budgetnote${lowBudget() ? ' low' : ''}">${lowBudget() ? 'Бюджет ниже ориентира полноценного рациона. Подберём самые экономные блюда.' : `≈ ${r0(c.budget / len)} ₽ в день на семью`}</p>
+    </div><div class="collect-main collect-cooking"><div class="cooking-head"><h3>Время готовки</h3><span>Можно выбрать несколько</span></div>${cooking}</div>
+    <div class="collect-actions"><button class="btn primary wide big" id="c-auto"${med || busy ? ' disabled' : ''}>${ic('analytics')}<span>Собрать автоматически</span></button>
+    <button class="btn ghost wide" id="c-go"${med || busy ? ' disabled' : ''}>${ic('collect')}<span>${started ? 'Продолжить вручную' : 'Собрать вручную'}</span></button></div></section>
     ${busy ? `<div class="auto-progress" role="status" aria-live="polite">${esc(S.ui.autoProgress || 'Подбираем блюда…')}<button class="linkbtn" id="c-auto-stop">Остановить</button></div>` : ''}
     ${S.ui.autoResult ? `<p class="hint auto-result" role="status">${esc(S.ui.autoResult)}</p>` : ''}
     <details class="panel gap collect-options"${S.ui.collectAdvanced?' open':''}><summary>Дополнительные настройки ${ic('down')}</summary>
@@ -1446,7 +1446,7 @@ function viewCollect() {
     if (arr.includes(sec)) { if (arr.length === 1) return toast('Оставьте хотя бы одно время готовки'); arr.splice(arr.indexOf(sec), 1); } else arr.push(sec);
     c.sectionsBySlot[pat.length + ':' + slot] = arr.sort(); save(); render(); });
   $('.collect-options').ontoggle=()=>{S.ui.collectAdvanced=$('.collect-options').open;save();};
-  $('#c-budget').onchange = e => { c.budget = Math.max(0, +e.target.value || 0); save(); render(); };
+  $('#c-budget').oninput = e => { c.budget = Math.max(0, +e.target.value || 0); save(); const note=$('#budget-help');note.classList.toggle('low',lowBudget());note.textContent=lowBudget()?'Бюджет ниже ориентира полноценного рациона. Подберём самые экономные блюда.':`≈ ${r0(c.budget / len)} ₽ в день на семью`; };
   $('#c-wish').oninput = e => { S.ui.wishName = e.target.value; };
   $('#c-wish-slot').onchange = e => { S.ui.wishType = e.target.value; save(); };
   v.querySelectorAll('[data-wish-date]').forEach(b => b.onclick = () => { const date = b.dataset.wishDate, position = $('.wish-calendar').scrollLeft; S.ui.wishDates = selectedDates.includes(date) ? selectedDates.filter(x => x !== date) : [...selectedDates, date].sort(); save(); render(); $('.wish-calendar').scrollLeft = position; $(`[data-wish-date="${date}"]`).focus({preventScroll:true}); });

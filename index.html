@@ -1965,6 +1965,67 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 .fb .art-icon {width:34px;height:34px;flex-basis:34px;border-radius:11px}.fb>span:not(.art-icon) {color:inherit}
 @media(max-width:350px){.insight-group>.art-icon{width:37px;height:37px;flex-basis:37px}.insight-group{font-size:11px;padding:11px 8px;gap:7px}.meal-facts{gap:5px;padding-inline:12px}.meal-facts>span{font-size:12px}.meal-time>.art-icon{display:none}.meal-facts>.meal-time{grid-template-columns:1fr}.meal-time>small{grid-column:1}.trend-nav{gap:5px}.trend-nav button{padding-inline:6px}.price-actions{gap:5px;grid-template-columns:40px minmax(0,1fr) 40px}.price-side{width:40px}}
 
+/* 0.39 — unified quiet surfaces, compact setup and recent-first dynamics. */
+:root[data-theme="garden"] .appbar .iconbtn {background:#123d30;border-color:#94b69b38;box-shadow:inset 0 1px 0 #e1efdb10;color:#d9e8d5}
+:root[data-theme="garden"] .meal {border-color:#bba16c66;box-shadow:inset 0 1px 0 #d9e9cf0a,0 12px 30px -24px #000b;background:var(--paper-fill)}
+:root[data-theme="garden"] .meal:has(.meal-photo) .mname {font:500 19px/1.35 var(--body);letter-spacing:-.02em;background:linear-gradient(140deg,#183e32,#10352b);padding:16px}
+:root[data-theme="garden"] .meal .meal-photo {box-shadow:none;margin:0}
+:root[data-theme="garden"] .meal-facts {background:#0d302760;color:#dce7d7;padding-top:13px}
+:root[data-theme="garden"] .meal-facts>.meal-time {color:#dae8d2}
+:root[data-theme="garden"] .meal-status-actions>button:last-child {color:#d9e8d2;background:#90ba970c;border-color:#92b59b28}
+:root[data-theme="garden"] .daychip.on,:root[data-theme="garden"] .strip .daychip.on {border-color:#b8cba0;box-shadow:inset 0 1px 0 #e8f4ce1a,0 0 0 1px #b8cba014}
+.collect-summary {display:flex;align-items:center;justify-content:space-between;margin:0 3px 12px;padding:0 0 4px;gap:12px;color:#dce7d4}
+.collect-summary>span {display:flex;align-items:baseline;gap:9px;min-width:0}.collect-summary b {font:500 14px var(--body);white-space:nowrap}.collect-summary small {font-size:11px;color:#b1c6b7}.collect-summary .collect-filled {text-align:right}
+:root[data-theme="garden"] .collect-setup {border:1px solid #a7bf9c30;border-radius:23px;background:linear-gradient(145deg,#173e31ee,#0c3028f5);padding:16px;box-shadow:inset 0 1px 0 #e5f0d409;overflow:hidden}
+:root[data-theme="garden"] .collect-setup .collect-main {border:0;background:none;box-shadow:none;border-radius:0;padding:0;margin:0;overflow:visible}
+:root[data-theme="garden"] .collect-budget>.field {padding:0 0 6px;border:0;border-radius:0;background:none;box-shadow:none;min-height:0}
+:root[data-theme="garden"] .collect-budget>.field>span {gap:12px}
+:root[data-theme="garden"] .collect-budget>.field em {font:500 13px/1.4 var(--body);max-width:none;color:#dae6d4}
+:root[data-theme="garden"] .collect-budget em small {display:block;font:400 11px/1.6 var(--body);color:#afc3b4}
+:root[data-theme="garden"] #c-budget {max-width:118px;min-height:46px;font:500 24px/1.2 var(--body);border:1px solid #98b69d40;box-shadow:inset 0 1px 6px #0002;background:#082a22}
+:root[data-theme="garden"] .collect-budget .budgetnote {font-size:11px;margin:2px 0 14px;min-height:18px}
+:root[data-theme="garden"] .collect-setup .cooking-head {border-top:1px solid #99b79e20;padding-top:12px;margin:0 0 8px}
+:root[data-theme="garden"] .collect-setup .cooking-head h3 {font:500 14px/1.4 var(--body);letter-spacing:0}
+:root[data-theme="garden"] .collect-setup .cooking-head>span {font-size:10px;max-width:none}
+:root[data-theme="garden"] .collect-setup .meal-difficulty {padding:5px 0;margin:0;border:0;background:none;box-shadow:none;border-radius:0;grid-template-columns:64px minmax(0,1fr);gap:8px}
+:root[data-theme="garden"] .collect-setup .meal-difficulty-title {font:400 11px/1.3 var(--body);color:#c8d8ca}
+:root[data-theme="garden"] .collect-setup .secgrid .secbtn {min-height:44px;background:#082c23;border:1px solid #86a99025;border-radius:11px;box-shadow:none;color:#aec6b3}
+:root[data-theme="garden"] .collect-setup .secgrid .secbtn.on {color:#e0edd6;background:linear-gradient(145deg,#2c5740,#1d4433);border-color:#a6c59670;box-shadow:inset 0 1px 0 #d9ebbf14}
+:root[data-theme="garden"] .collect-setup .secbtn b {font-size:15px}.collect-setup .secbtn small {font-size:9px}
+:root[data-theme="garden"] .collect-setup .collect-actions {display:grid;gap:8px;margin:14px 0 0}
+:root[data-theme="garden"] .collect-setup .collect-actions .btn {min-height:46px;font-size:13px;box-shadow:inset 0 1px 0 #dcebc010;border:1px solid #91b39740;border-radius:13px}
+:root[data-theme="garden"] .collect-setup .collect-actions .btn.primary {color:#eef2de;background:linear-gradient(125deg,#346149,#204834);border-color:#b0c89d6b;box-shadow:inset 0 1px 0 #e4edcc20,0 5px 13px -10px #000}
+:root[data-theme="garden"] .collect-setup .collect-actions .btn.primary:hover:not(:disabled) {background:linear-gradient(125deg,#3b6b50,#28543d);color:#f3f5e8}
+:root[data-theme="garden"] .collect-setup .collect-actions .btn.ghost {background:#092c2355;color:#cbdcc9;box-shadow:none;border-color:#8eac922f}
+:root[data-theme="garden"] .collect-options {margin-top:12px;background:#103329;border-color:#a7bf9c30;border-radius:23px}
+:root[data-theme="garden"] .insight-card {padding:20px;border-color:#9cba9635;background:linear-gradient(145deg,#1b4434eb,#0c3028f5),url('images/atelier/botanical-depth-v1.webp') center/cover}
+:root[data-theme="garden"] .insight-card h2 {font:500 27px/1.2 var(--body);letter-spacing:-.035em;margin:10px 0 18px;max-width:none}
+.insight-total {font-size:11px;color:#bdd1b7;white-space:nowrap}.insight-top {gap:10px}.insight-top .eyebrow {font-size:9px}
+:root[data-theme="garden"] .insight-tabs button[aria-pressed="true"] {background:#2c523b;border-color:#a4bf9445;color:#e3edd8;box-shadow:none}
+.insight-trend {height:158px;min-height:158px;margin-top:18px;scroll-snap-type:none;position:relative}
+.trend-column {flex:1 0 30px}.trend-column>b {line-height:1.2}.trend-column>b small {display:block;font-size:8px;color:#9eb9a3;margin-top:4px;white-space:nowrap}
+:root[data-theme="garden"] .insight-groups {gap:9px;margin:12px 0 16px}.insight-group small {font-size:10px}
+@media(max-width:350px){.collect-summary>span{display:block}.collect-summary small{display:block;margin-top:3px}.collect-summary{margin-bottom:10px}:root[data-theme="garden"] .collect-setup{padding:13px}:root[data-theme="garden"] .collect-setup .meal-difficulty{grid-template-columns:54px minmax(0,1fr);gap:5px}:root[data-theme="garden"] .insight-card{padding:18px 14px}:root[data-theme="garden"] .insight-card h2{font-size:25px}}
+@media(min-width:700px){:root[data-theme="garden"] #view:has(.collect-setup){display:block}:root[data-theme="garden"] .collect-setup{max-width:720px;margin:auto;padding:22px}:root[data-theme="garden"] .collect-summary{max-width:720px;margin:0 auto 14px}:root[data-theme="garden"] .collect-options{max-width:720px;margin:14px auto}:root[data-theme="garden"] .collect-setup .meal-difficulty{grid-template-columns:130px minmax(0,1fr)}:root[data-theme="garden"] .collect-setup .secbtn{min-height:48px}:root[data-theme="garden"] .collect-setup .collect-actions{grid-template-columns:1fr 1fr}.collect-summary small{font-size:12px}:root[data-theme="garden"] .insight-card h2{font-size:32px}}
+
+.art-navigation {background-image:url('images/atelier/navigation-v1.webp')}
+.insight-group>.art-icon:last-child {width:14px;height:14px;flex-basis:14px;margin-left:auto;border-radius:4px}
+.filter-trigger>.art-icon {width:22px;height:22px;flex-basis:22px;border-radius:7px}.collect-options>summary>.art-icon{width:24px;height:24px;border-radius:7px}.report-emblem>.art-icon{width:36px;height:36px;border-radius:10px}
+
+:root[data-theme="garden"] .meal.meal {border:1.5px solid #bba16c80;box-shadow:inset 0 1px 0 #d9e9cf0a,0 12px 30px -24px #000b}
+:root[data-theme="garden"] .collect-setup .collect-main::after,:root[data-theme="garden"] .collect-setup .collect-main::before {content:none}
+:root[data-theme="garden"] .strip .daychip.day-unplanned {background:linear-gradient(140deg,#283d32,#173027);border-color:#adba9b30;color:#d4decd}
+
+:root[data-theme="garden"] .collect-setup .collect-main .meal-difficulty .secgrid .secbtn.on {color:#e0edd9;background:linear-gradient(145deg,#305840,#204332);border-color:#9bbf8c70;box-shadow:inset 0 1px 0 #e5f0cf0f}
+.insight-daily {margin-top:17px;border-top:1px solid #a2bc9c24;padding-top:12px}.insight-daily>p {font-size:10px;color:#b1c6b3;margin:0 0 9px}.insight-daily>div {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}.insight-daily span {min-width:0}.insight-daily small {display:block;font:400 10px/1.5 var(--body);color:#afc5b2}.insight-daily b {font:500 17px/1.6 var(--body);color:#e4eedb;white-space:nowrap;letter-spacing:-.03em}.insight-daily em {font:400 9px/1.3 var(--body);letter-spacing:0;margin-left:3px;color:#afc5b2}
+
+.insight-daily em {display:block;margin-left:0;line-height:1.2}
+
+.insight-group>.art-icon:last-child {display:none}.trend-value {font:400 9px/1.2 var(--body);color:#c3d6ba;min-height:11px;white-space:nowrap}@media(max-width:699px){.insight-group:last-child:nth-child(odd){grid-column:1/-1}}
+
+:root[data-theme="garden"] .collect-options::after,:root[data-theme="garden"] .collect-options::before {content:none}
+:root[data-theme="garden"] .strip .daychip.day-unplanned.on {background:linear-gradient(145deg,#30543b,#19392c);border-color:#b4c89e8f;box-shadow:inset 0 1px 0 #e5edcc16}
+
 </style>
 </head><body>
 <a class="skip-link" href="#view">К содержимому</a>
@@ -1972,12 +2033,12 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 <nav id="nav" aria-label="Разделы"><div></div></nav>
 <div id="sheet" hidden><div class="sheet-card" role="dialog" aria-modal="true" tabindex="-1"><div class="sheet-grip"><button class="btn ghost sm" id="sheet-close">Закрыть</button></div><div id="sheet-body"></div></div></div>
 <div id="toast" role="status" hidden></div>
-<script src="data.js?v=1796748524"></script>
-<script src="nutrition-data.js?v=1796748524"></script>
-<script src="analytics.js?v=1796748524"></script>
-<script src="packaging-data.js?v=1796748524"></script>
-<script src="pantry.js?v=1796748524"></script>
-<script src="atelier.js?v=1796748524"></script>
-<script src="app.js?v=1796748524"></script>
+<script src="data.js?v=1796750080"></script>
+<script src="nutrition-data.js?v=1796750080"></script>
+<script src="analytics.js?v=1796750080"></script>
+<script src="packaging-data.js?v=1796750080"></script>
+<script src="pantry.js?v=1796750080"></script>
+<script src="atelier.js?v=1796750080"></script>
+<script src="app.js?v=1796750080"></script>
 </body>
 </html>
