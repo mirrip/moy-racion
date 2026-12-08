@@ -1907,6 +1907,64 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 }
 @media(prefers-reduced-motion:reduce) { .insight-card,.reports-hero,.trend-track i {animation:none!important;transition:none!important} }
 
+/* 0.38 — tactile image glyphs and focused task pages. */
+.art-icon {display:inline-block;flex:0 0 25px;width:25px;height:25px;background-size:400% 400%;background-position:var(--sx) var(--sy);background-repeat:no-repeat;border-radius:8px;vertical-align:middle;pointer-events:none}
+.art-controls {background-image:url('images/atelier/controls-v1.webp')}
+.art-components {background-image:url('images/atelier/nutrients-cooking-v1.webp')}
+.iconbtn>.art-icon {width:29px;height:29px;flex-basis:29px;border-radius:10px}
+.tab-ic>.art-icon {width:28px;height:28px;flex-basis:28px;border-radius:9px}
+.btn>.art-icon {margin-right:5px}
+.insight-group>.art-icon {width:48px;height:48px;flex-basis:48px;border-radius:15px}
+.component-symbol>.art-icon {position:absolute;inset:0;width:46px;height:46px;border-radius:15px}
+.component-symbol>strong {align-self:end;justify-self:end;padding:3px 4px;margin:0 1px 1px 0;background:#08241fdf;border:1px solid #d5c28a30;border-radius:6px;font-size:10px}
+.insight-legend .insight-state {display:grid;grid-template-columns:6px minmax(0,1fr) auto;gap:8px;align-items:center;width:100%;min-height:44px;padding:8px 6px;text-align:left;border:1px solid #bcc78b20;border-radius:11px;background:#a5bf8105;color:#d9e3ce;font:400 11px/1.35 var(--body);cursor:pointer}
+.insight-state b {font-size:17px;color:#eee0bc}.insight-state:hover {border-color:#d6c68b66;background:#c1cd9110}
+.insight-legend {gap:6px}
+.insight-trend {overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;scrollbar-width:thin;min-width:0;padding-bottom:5px;max-width:100%}
+.trend-column {flex:1 0 25px;scroll-snap-align:start}
+.trend-nav {display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;margin-top:12px}
+.trend-nav button {font:inherit;font-size:11px;color:#dfd3a6;background:#a5bc830b;border:1px solid #b1c48f30;border-radius:10px;min-height:40px;padding:5px 9px;cursor:pointer}
+.trend-nav button:disabled {opacity:.35;cursor:default}.trend-nav>span {font-size:10px;line-height:1.5;text-align:center;color:#b8cdb5}
+.nutrient-category-list {display:grid;gap:11px;margin-top:18px}
+.meal-status-actions {display:grid;grid-template-columns:1fr 1fr;gap:0;border-top:1px solid #b5c2932b;padding:8px}
+.meal-status-actions>button {display:flex;align-items:center;justify-content:center;gap:7px;min-height:46px;border:1px solid transparent;border-radius:13px;font:400 12px var(--body);background:transparent;color:#c5d2ba;cursor:pointer}
+.meal-status-actions>button:last-child {color:#ebdbad;background:#9cbb7d0e;border-color:#acc58e25}
+.meal-status-actions>button[aria-pressed="true"] {background:#9ebb7e2e;border-color:#d9d19366;color:#f0e2b9}
+.meal-status-actions .art-icon {width:26px;height:26px;flex-basis:26px}
+.meal-facts {display:grid;grid-template-columns:1.25fr 1fr 1fr .9fr;gap:9px;align-items:center;padding:16px 16px 13px;color:#e3e5cd;line-height:1.15}
+.meal-facts>span {display:flex;flex-direction:column;gap:5px;font:500 14px/1.2 var(--body);min-width:0}
+.meal-facts small {font-size:10px;font-weight:400;color:#b6c8ad;white-space:nowrap}
+.meal-facts>.meal-time {display:grid;grid-template-columns:25px auto;grid-template-rows:auto auto;column-gap:5px;row-gap:0;justify-content:start}
+.meal-time>.art-icon {grid-row:1/3;align-self:center}.meal-time>b {font-size:22px;font-weight:500;line-height:1.2;color:#efdfb6}.meal-time>small {grid-column:2}
+:root[data-theme="garden"] .strip .daychip.day-archive {background:linear-gradient(140deg,#2a4540,#15352e);border-color:#b4c6a050;color:#d2dfc5}
+.day-archive .art-icon {width:20px;height:20px;flex-basis:20px;border-radius:7px}
+.completed-meals {margin-top:20px}.completed-meals .meal {opacity:.94}
+.step-content {min-width:0}.step-content>p {margin:0;line-height:1.65}
+.step-cue {display:inline-flex;align-items:center;gap:7px;max-width:100%;margin-bottom:8px;padding:5px 9px 5px 5px;background:#abc78b0c;border:1px solid #b1c38a25;border-radius:12px;color:#dcca9c}
+.step-cue b {font-size:11px;letter-spacing:.01em;font-weight:500}.step-cue .art-icon {width:30px;height:30px;flex-basis:30px;border-radius:9px}
+.product-budget {position:relative;padding:23px;border:1px solid #c9c28e44;border-radius:24px;background:linear-gradient(100deg,#123a2deb,#0a2c25b8),url('images/atelier/culinary-light-v1.webp') right center/cover;box-shadow:inset 0 1px 0 #f1e0a815;margin-top:18px}
+.product-budget>div {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:10px;margin-top:15px}
+.product-budget strong {font:600 36px/1 var(--display);color:#f2e4be}.product-budget span {font:400 12px var(--body);color:#becfb6}
+.shopping-entry {display:flex;align-items:center;gap:16px;width:100%;min-height:100px;margin-top:16px;padding:22px;background:linear-gradient(135deg,#214b36,#0c3327);border:1px solid #bcc28d4d;border-radius:23px;color:#e4d4a3;text-align:left;cursor:pointer;box-shadow:inset 0 1px 0 #eddea719}
+.shopping-entry>.art-icon:first-child {width:49px;height:49px;flex-basis:49px;border-radius:15px}.shopping-entry>span:nth-child(2) {flex:1;min-width:0}.shopping-entry strong {display:block;font:600 25px/1.2 var(--display);color:#f0e9ce}.shopping-entry small {display:block;margin-top:6px;font:400 11px/1.5 var(--body);color:#b4c8ad}
+.price-actions {grid-column:1/-1;display:grid;grid-template-columns:43px minmax(0,1fr) 43px;gap:8px;width:100%;align-items:center}
+:root[data-theme="garden"] .price-meals .price-meal .price-actions>.price-replace {grid-column:auto;width:100%;margin:0;min-height:46px}
+.price-side {display:grid;place-items:center;min-height:44px;width:43px;border:1px solid #b2c18a32;border-radius:13px;background:#a1bd7c08;color:#d6d6b3;cursor:pointer}.price-side .art-icon {width:28px;height:28px;flex-basis:28px;border-radius:9px}
+.price-side:disabled {opacity:.3;cursor:default}.price-heart[aria-pressed="false"] .art-icon {opacity:.55}.price-heart[aria-pressed="true"] {background:#c9b97926;border-color:#dbc68f80}
+.price-intro {margin:0 3px 17px;font-size:12px}
+:root[data-theme="garden"] .collect-main.collect-cooking {padding:0;background:none;border:0;box-shadow:none;border-radius:0;overflow:visible}
+:root[data-theme="garden"] .collect-cooking .cooking-head {margin:19px 3px 11px}
+:root[data-theme="garden"] .collect-cooking .meal-difficulty {padding:12px;margin:8px 0;border:1px solid #acc28e2f;border-radius:18px;background:linear-gradient(135deg,#204735,#0d3226);box-shadow:inset 0 1px 0 #e7dfa50b}
+:root[data-theme="garden"] .collect-options .wish-panel {margin-top:20px;padding:16px;background:#0b3025;border-color:#b4c88e24;border-radius:18px}
+:root[data-theme="garden"] .collect-options .wish-panel h3 {font-size:24px}
+:root[data-theme="garden"] .dcard .dc-body .grid4.kb>div,:root[data-theme="garden"] .tt-card .grid4>div {background:#214935!important;border:1px solid #a9bf8d35;color:#f1e5c4;box-shadow:inset 0 1px 0 #e1ddb013}
+:root[data-theme="garden"] .dcard .dc-body .grid4.kb b,:root[data-theme="garden"] .dcard .dc-body .grid4.kb span,:root[data-theme="garden"] .dcard .facts :is(b,em),:root[data-theme="garden"] .tt-card .grid4 :is(b,span) {color:#f1e6c6!important;background:none;-webkit-text-fill-color:currentColor}
+:root[data-theme="garden"] .dcard .dc-body .grid4.kb span,:root[data-theme="garden"] .dcard .facts em {color:#bed0b1!important}
+:root[data-theme="garden"] .fb {background:#123d2e!important;color:#e9dfbc!important;border:1px solid #adc18f40!important;border-radius:15px;box-shadow:inset 0 1px 0 #e8dfaa14}
+:root[data-theme="garden"] .fb.fb-take {background:#405b38!important;border-color:#dbd09780!important;color:#f2e4b7!important}
+.fb .art-icon {width:34px;height:34px;flex-basis:34px;border-radius:11px}.fb>span:not(.art-icon) {color:inherit}
+@media(max-width:350px){.insight-group>.art-icon{width:37px;height:37px;flex-basis:37px}.insight-group{font-size:11px;padding:11px 8px;gap:7px}.meal-facts{gap:5px;padding-inline:12px}.meal-facts>span{font-size:12px}.meal-time>.art-icon{display:none}.meal-facts>.meal-time{grid-template-columns:1fr}.meal-time>small{grid-column:1}.trend-nav{gap:5px}.trend-nav button{padding-inline:6px}.price-actions{gap:5px;grid-template-columns:40px minmax(0,1fr) 40px}.price-side{width:40px}}
+
 </style>
 </head><body>
 <a class="skip-link" href="#view">К содержимому</a>
@@ -1914,12 +1972,12 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 <nav id="nav" aria-label="Разделы"><div></div></nav>
 <div id="sheet" hidden><div class="sheet-card" role="dialog" aria-modal="true" tabindex="-1"><div class="sheet-grip"><button class="btn ghost sm" id="sheet-close">Закрыть</button></div><div id="sheet-body"></div></div></div>
 <div id="toast" role="status" hidden></div>
-<script src="data.js?v=1796743512"></script>
-<script src="nutrition-data.js?v=1796743512"></script>
-<script src="analytics.js?v=1796743512"></script>
-<script src="packaging-data.js?v=1796743512"></script>
-<script src="pantry.js?v=1796743512"></script>
-<script src="atelier.js?v=1796743512"></script>
-<script src="app.js?v=1796743512"></script>
+<script src="data.js?v=1796748524"></script>
+<script src="nutrition-data.js?v=1796748524"></script>
+<script src="analytics.js?v=1796748524"></script>
+<script src="packaging-data.js?v=1796748524"></script>
+<script src="pantry.js?v=1796748524"></script>
+<script src="atelier.js?v=1796748524"></script>
+<script src="app.js?v=1796748524"></script>
 </body>
 </html>
