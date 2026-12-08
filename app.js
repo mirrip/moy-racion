@@ -898,7 +898,8 @@ function applyTheme() {
 }
 /* Lucide SVG subset (ISC/MIT) plus original navigation glyphs; see site/licenses/lucide.txt. */
 const IC = {"plan":"<rect x=\"3\" y=\"5\" width=\"18\" height=\"16\" rx=\"4\" fill=\"currentColor\" fill-opacity=\".09\"/><path d=\"M7 3v4m10-4v4M3 10h18\"/><path d=\"m8 15 2.5 2.5L16 12\"/>","stream":"<path d=\"M15 18h-5\" /><path d=\"M18 14h-8\" /><path d=\"M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-4 0v-9a2 2 0 0 1 2-2h2\" /><rect width=\"8\" height=\"4\" x=\"10\" y=\"6\" rx=\"1\" />","shop":"<path d=\"M4 9h16l-1.5 10a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2z\" fill=\"currentColor\" fill-opacity=\".1\"/><path d=\"M8 9V6a4 4 0 0 1 8 0v3M9 14h6\"/>","collect":"<path d=\"M5 10h14v7a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4z\" fill=\"currentColor\" fill-opacity=\".1\"/><path d=\"M3 10h18M2 13h3m14 0h3M9 7c-2-2 2-3 0-5m6 5c-2-2 2-3 0-5\"/>","analytics":"<path d=\"M4 20h16M6 16v-4m6 4V8m6 8V4\"/><circle cx=\"6\" cy=\"9\" r=\"1\" fill=\"currentColor\"/><circle cx=\"12\" cy=\"5\" r=\"1\" fill=\"currentColor\"/><circle cx=\"18\" cy=\"2\" r=\"1\" fill=\"currentColor\"/>","gear":"<path d=\"M14 17H5\" />\n  <path d=\"M19 7h-9\" />\n  <circle cx=\"17\" cy=\"17\" r=\"3\" />\n  <circle cx=\"7\" cy=\"7\" r=\"3\" />","look":"<path d=\"M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z\" /><circle cx=\"13.5\" cy=\"6.5\" r=\".5\" fill=\"currentColor\" /><circle cx=\"17.5\" cy=\"10.5\" r=\".5\" fill=\"currentColor\" /><circle cx=\"6.5\" cy=\"12.5\" r=\".5\" fill=\"currentColor\" /><circle cx=\"8.5\" cy=\"7.5\" r=\".5\" fill=\"currentColor\" />","family":"<path d=\"M18 21a8 8 0 0 0-16 0\" /><circle cx=\"10\" cy=\"8\" r=\"5\" /><path d=\"M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3\" />","dish":"<path d=\"m16 2-2.3 2.3a3 3 0 0 0 0 4.2l1.8 1.8a3 3 0 0 0 4.2 0L22 8\" /><path d=\"M15 15 3.3 3.3a4.2 4.2 0 0 0 0 6l7.3 7.3c.7.7 2 .7 2.8 0L15 15Zm0 0 7 7\" /><path d=\"m2.1 21.8 6.4-6.3\" /><path d=\"m19 5-7 7\" />","heart":"<path d=\"M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5\" />","shield":"<path d=\"M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z\" /><path d=\"M9 12h6\" /><path d=\"M12 9v6\" />","key":"<path d=\"M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z\" /><circle cx=\"16.5\" cy=\"7.5\" r=\".5\" fill=\"currentColor\" />","history":"<path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\" /><path d=\"M3 3v5h5\" />","data":"<ellipse cx=\"12\" cy=\"5\" rx=\"9\" ry=\"3\" /><path d=\"M3 5V19A9 3 0 0 0 21 19V5\" /><path d=\"M3 12A9 3 0 0 0 21 12\" />","code":"<path d=\"m18 16 4-4-4-4\" /><path d=\"m6 8-4 4 4 4\" /><path d=\"m14.5 4-5 16\" />","chev":"<path d=\"m9 18 6-6-6-6\" />","back":"<path d=\"m15 18-6-6 6-6\" />","leaf":"<path d=\"M11 20a10 10 0 0010-10 25.9 25.9 0 00-1.04-7.281 1 1 0 00-1.755-.325C15.833 5.5 13 5.5 9.8 6.1A7 7 0 0011 20\" /><path d=\"M2 21a5 5 0 012.911-4.544C7.613 15.212 8.351 15.24 11 13\" />","plus":"<path d=\"M5 12h14\" /><path d=\"M12 5v14\" />","down":"<path d=\"m6 9 6 6 6-6\" />","fridge":"<path d=\"M5 6a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6Z\" /><path d=\"M5 10h14\" /><path d=\"M15 7v6\" />"};
-const ic = (n, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n]}</svg>`;
+if(typeof RacionAtelier!=='undefined')Object.assign(IC,RacionAtelier.icons);
+const ic = (n, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n]||IC.leaf}</svg>`;
 function appbar(title, sub, opts = {}) {
   return `<header class="appbar">${opts.back ? `<button class="iconbtn" data-back aria-label="Назад">${ic('back')}</button>` : ''}<div class="ab-t"><p class="eyebrow">${sub || 'Мой рацион'}</p><h1 class="gt">${title}</h1></div>${opts.back ? '' : `<button class="iconbtn" data-gear aria-label="Настройки">${ic('gear')}</button>`}</header>`;
 }
@@ -955,7 +956,7 @@ function render() {
     else v.innerHTML = viewFeed();
     bindFeed(); $('#nav').hidden = true; return; }
   if (['settings','fridge','prices'].includes(S.ui.tab)) $('#nav').hidden = true;
-  document.body.classList.toggle('empty-stream', S.ui.tab === 'stream');
+  document.body.classList.remove('empty-stream');
   ({plan: viewPlan, stream: viewStream, analytics: viewAnalytics, collect: viewCollect, shop: viewShop, fridge: viewFridge, prices: viewPrices, settings: viewSettings}[S.ui.tab] || viewPlan)();
   bindSurfaceLight();
 }
@@ -1094,8 +1095,10 @@ function viewPlan() {
   const past = []; for (let j = -7; j < 0; j++) { const p = pastDay(j); if (p && p.d.slots.some(Boolean)) { past.push(j); } else if (past.length) past.push(j); }
   const chip = j => { const ds = addDays(iso(new Date()), j), dt = new Date(ds + 'T12:00:00');
     const d = j < 0 ? (pastDay(j) || {}).d : inPlan(ti + j) ? S.plan.days[ti + j] : null, filled = d ? d.slots.filter(Boolean).length : 0;
-    const cls = (j === off ? ' on' : '') + (j === 0 ? ' today' : '') + (j < 0 ? ' past' : '') + (d && filled === d.slots.length ? '' : ' blank');
-    return `<button class="daychip${cls}" data-off="${j}"><span>${DOW[dt.getDay()]}</span><b>${dt.getDate()}</b><i>${filled ? filled + '/' + d.slots.length : '—'}</i></button>`; };
+    const ready=!!d&&d.slots.length>0&&d.slots.every(sl=>sl&&!sl.unsafe&&sl.status!=='skipped'),bought=!!S.shop.bought[ds];
+    const state=ready?(bought?'ready':'shopping'):'unplanned',stateLabel=ready?(bought?'Меню и покупки готовы':'Меню готово, остались покупки'):(filled?'Меню заполнено не полностью':'Меню не собрано');
+    const cls = (j === off ? ' on' : '') + (j === 0 ? ' today' : '') + (j < 0 ? ' past' : '')+' day-'+state;
+    return `<button class="daychip${cls}" data-off="${j}" aria-pressed="${j===off}" aria-label="${DOW[dt.getDay()]} ${dt.getDate()} ${MON[dt.getMonth()]}: ${stateLabel}"><span>${DOW[dt.getDay()]}</span><b>${dt.getDate()}</b><i class="day-state" aria-hidden="true">${ready&&bought?ic('shield'):ready?ic('shop'):'<span></span>'}</i></button>`; };
   const strip = past.concat([0, 1, 2, 3, 4, 5, 6]).map(chip).join('');
   const placeStrip = () => { const st = v.querySelector('.strip'); if (!st) return;
     if (stripKeep != null) st.scrollLeft = stripKeep; else { const t = st.querySelector('.daychip.today'); if (t) st.scrollLeft = t.offsetLeft - st.offsetLeft - 3; }
@@ -1316,12 +1319,12 @@ function nutrientCalendar(id, pid = 'all') {
     root.querySelector(`[data-calendar-date="${selectedDate}"]`)?.focus({preventScroll: true});
   }, {full: true, onClose: () => { if (trigger?.isConnected) trigger.focus({preventScroll: true}); }});
 }
-function viewStream() { $('#view').innerHTML = '<section class="stream-blank" aria-label="Лента"></section>'; }
+function viewStream() { $('#view').innerHTML=appbar('Отчёты','Персональные разборы')+RacionAtelier.reports();$('#reports-analytics').onclick=()=>{S.ui.tab='analytics';save();render();}; }
 function nutrientIdentity(n) {
   const groups = {vitamin:'Витамины',mineral:'Минералы',amino:'Аминокислоты',fat:'Липиды',macro:'Основные нутриенты',carb:'Углеводы',energy:'Энергия',other:'Другие компоненты'};
   const symbols = {ret:'A',va:'A',car:'β',vd:'D',ve:'E',vk:'K',vc:'C',b1:'B₁',b2:'B₂',b3:'B₃',b5:'B₅',b6:'B₆',b7:'B₇',fol:'B₉',b12:'B₁₂',choline:'Х',ca:'Ca',ph:'P',mg:'Mg',k:'K',na:'Na',cl:'Cl',s:'S',fe:'Fe',zn:'Zn',cu:'Cu',mn:'Mn',se:'Se',iod:'I',fl:'F',cr:'Cr',mo:'Mo',salt:'NaCl',n3:'ω₃',n6:'ω₆',kcal:'E',p:'Б',f:'Ж',c:'У',water:'H₂O'};
   const symbol = symbols[n.id] || (n.group === 'amino' ? 'AA' : n.group === 'fat' ? 'Ж' : 'У');
-  return `<div class="nutrient-identity"><span class="component-symbol" aria-hidden="true">${symbol}</span><div class="component-name"><small>${groups[n.group] || 'Компонент'}</small><h4>${esc(n.name)}</h4></div></div>`;
+  return `<div class="nutrient-identity"><span class="component-symbol" aria-hidden="true">${RacionAtelier.componentMark(n,symbol)}</span><div class="component-name"><small>${groups[n.group] || 'Компонент'}</small><h4>${esc(n.name)}</h4></div></div>`;
 }
 function viewAnalytics() {
   syncAnalytics();
@@ -1364,12 +1367,16 @@ function viewAnalytics() {
       <div class="analytics-filter"><span class="filter-caption">Период</span><button class="filter-trigger" id="a-period-open" aria-expanded="false" aria-controls="a-period-menu"><span>${period === 'week' ? '7 дней' : period === 'month' ? '30 дней' : 'Всё время'}</span>${ic('down')}</button><div id="a-period-menu" class="filter-menu" hidden role="group" aria-label="Период аналитики">${[['week','7 дней рациона'],['month','30 дней рациона'],['all','За всё время']].map(([key,label]) => `<button data-period="${key}" aria-pressed="${period === key}">${label}<span aria-hidden="true">${period === key ? '✓' : ''}</span></button>`).join('')}</div></div>
       <div class="analytics-filter"><span class="filter-caption">Кто ест</span><button class="filter-trigger" id="a-person-open" aria-expanded="false" aria-controls="a-person-menu"><span>${selected === 'all' ? 'Вся семья' : esc(people[selected])}</span>${ic('down')}</button><div id="a-person-menu" class="filter-menu" hidden role="group" aria-label="Участник семьи">${[['all','Вся семья'],...Object.entries(people)].map(([id,name]) => `<button data-analytics-person="${esc(id)}" aria-pressed="${id === selected}">${esc(name)}<span aria-hidden="true">${id === selected ? '✓' : ''}</span></button>`).join('')}</div></div>
     </div>
-    <section class="analytics-summary"><b>${a.days}</b><div>${ruDays(a.days)} собранного рациона<p>${period === 'all' ? 'За всё время использования' : period === 'week' ? 'Последние 7 дней рациона' : 'Последние 30 дней рациона'}</p></div></section>
+    ${RacionAtelier.overview(a,{dates:chosenDates,menu,selected,mode:S.ui.analyticsView||'overview'})}
     <div class="analytics-history"><strong>${since ? 'Меню с ' + since : 'История ещё не началась'}</strong><span>${history.days} ${ruDays(history.days)} с записями${selected === 'all' ? ' · семья' : ' · ' + esc(people[selected])}${partial ? ` · неполных: ${partial}` : ''}</span></div>
     ${history.days < 30 ? `<aside class="analytics-caution" role="note"><div class="caution-heading"><strong>Предварительная сводка</strong><span class="history-counter">${history.days} / 30 дней</span></div><p>Менее 30 дней меню — пока недостаточно для устойчивой картины питания.</p><details><summary>Подробнее об оценке</summary><p>Учтено ${history.days} ${ruDays(history.days)} собранного рациона, включая будущие даты. Это состав меню, а не подтверждение съеденного. Даже 30 дней не подтверждают фактическое потребление.</p></details></aside>` : ''}
     <details class="analytics-method"><summary>Как считаются показатели</summary><p class="hint analytics-note">По дням собранного рациона, включая будущие даты и неотмеченные приёмы. Период выбирает последние 7 или 30 заполненных дат меню, а не прошедшие календарные дни. История хранится на этом устройстве; пустые дни исключены. Частично заполненный день учитывается, но его полный дневной ориентир не уменьшается — дополните меню перед оценкой. Пропущенные блюда исключены. Это состав меню, а не подтверждение съеденного. Границы суммируются за дни с данными, с учётом норм каждого человека. 100% потребности не означает верхний предел.</p></details>
-    ${!a.days ? `<div class="empty"><h3>${selected === 'all' ? 'Здесь появится ваша аналитика' : esc(people[selected]) + ': пока нет данных'}</h3><p>За выбранный период нет сохранённого рациона. Нули не считаются недостатком.</p></div>` : groups.map(([g, title]) => `<section class="nutrient-group"><h3>${title}</h3>${RacionAnalytics.ordered(RacionAnalytics.data.nutrients.filter(n => n.group === g), a.ranges).map(card).join('')}</section>`).join('')}
-    `;
+    <details class="analytics-details"${S.ui.analyticsDetails?' open':''}><summary><span>Все показатели<small>Витамины, минералы и другие компоненты</small></span>${ic('plus')}</summary>
+    ${!a.days ? `<div class="empty"><h3>${selected === 'all' ? 'Здесь появится ваша аналитика' : esc(people[selected]) + ': пока нет данных'}</h3><p>За выбранный период нет сохранённого рациона. Нули не считаются недостатком.</p></div>` : groups.map(([g, title]) => `<section class="nutrient-group" id="nutrient-group-${g}"><h3>${title}</h3>${RacionAnalytics.ordered(RacionAnalytics.data.nutrients.filter(n => n.group === g), a.ranges).map(card).join('')}</section>`).join('')}
+    </details>`;
+  const disclosure=$('.analytics-details');disclosure.ontoggle=()=>{S.ui.analyticsDetails=disclosure.open;save();};
+  document.querySelectorAll('[data-insight-view]').forEach(b=>b.onclick=()=>{S.ui.analyticsView=b.dataset.insightView;save();render();});
+  document.querySelectorAll('[data-insight-group]').forEach(b=>b.onclick=()=>{disclosure.open=true;document.getElementById('nutrient-group-'+b.dataset.insightGroup)?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});});
   $('#view').querySelectorAll('[data-nutrient]').forEach(el => {
     const open = () => nutrientCalendar(el.dataset.nutrient, selected);
     el.onclick = open; el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };
@@ -1413,15 +1420,16 @@ function viewCollect() {
     <div class="wish-calendar-head"><span>Даты · можно несколько</span><button class="linkbtn" id="wish-clear">Ближайший день</button></div><div class="wish-calendar" aria-label="Даты желаемого блюда">${dates}</div>
     <p class="hint wish-help">${selectedDates.length ? 'Выбрано дат: ' + selectedDates.length + '. Блюдо встанет в свободный приём каждой даты.' : 'Без выбранных дат — ближайший свободный приём.'}</p>
     ${wishes.length ? `<div class="chips">${[...new Set(wishes.map(x => x.dish.name))].map(n => `<span class="chip">${esc(n)}</span>`).join('')}</div>` : ''}</div>
-    <div class="panel gap collect-options"><div class="field switch">${ic('shop')}<span><em>Есть продукты дома</em><small>Блюда из них — в ближайшие дни</small></span><button class="tog${c.homeOn ? ' on' : ''}" id="c-home-tog" role="switch" aria-checked="${c.homeOn}" aria-label="Есть продукты дома"><i></i></button></div>
+    <details class="panel gap collect-options"${S.ui.collectAdvanced?' open':''}><summary>Дополнительные настройки ${ic('down')}</summary><div class="field switch">${ic('shop')}<span><em>Есть продукты дома</em><small>Блюда из них — в ближайшие дни</small></span><button class="tog${c.homeOn ? ' on' : ''}" id="c-home-tog" role="switch" aria-checked="${c.homeOn}" aria-label="Есть продукты дома"><i></i></button></div>
     ${c.homeOn ? `<button class="btn ghost wide" id="c-fridge">${ic('fridge')} Мой холодильник · ${homeNames().length}</button>` : ''}
     <div class="field switch">${ic('dish')}<span><em>Готовить на 2 дня</em><small>Обед и ужин — одной готовкой</small></span><button class="tog${c.cook2 ? ' on' : ''}" id="c-cook2" role="switch" aria-checked="${c.cook2}" aria-label="Готовить на 2 дня"><i></i></button></div>
-    </div>`;
+    </details>`;
   const v = $('#view');
   if (busy) { v.querySelectorAll('input, select, button').forEach(b => b.disabled = b.id !== 'c-auto-stop'); $('#c-auto-stop').onclick = () => { autoRun.cancelled = true; $('#c-auto-stop').disabled = true; }; return; }
   v.querySelectorAll('[data-sec]').forEach(b => b.onclick = () => { const slot = +b.dataset.slot, sec = +b.dataset.sec, arr = secs(slot);
     if (arr.includes(sec)) { if (arr.length === 1) return toast('Оставьте хотя бы одно время готовки'); arr.splice(arr.indexOf(sec), 1); } else arr.push(sec);
     c.sectionsBySlot[pat.length + ':' + slot] = arr.sort(); save(); render(); });
+  $('.collect-options').ontoggle=()=>{S.ui.collectAdvanced=$('.collect-options').open;save();};
   $('#c-budget').onchange = e => { c.budget = Math.max(0, +e.target.value || 0); save(); render(); };
   $('#c-wish').oninput = e => { S.ui.wishName = e.target.value; };
   $('#c-wish-slot').onchange = e => { S.ui.wishType = e.target.value; save(); };
@@ -2361,7 +2369,7 @@ function historyHtml() {
 }
 
 /* ---------- Запуск ---------- */
-$('#nav div').innerHTML = [['plan','Рацион'],['stream','Лента'],['shop','Продукты'],['analytics','Аналитика'],['collect','Сбор']].map(([k, t]) => `<button class="tab" data-tab="${k}"><span class="tab-ic">${ic(k)}</span>${t}</button>`).join('');
+$('#nav div').innerHTML = [['plan','Рацион'],['stream','Отчёты'],['shop','Продукты'],['analytics','Аналитика'],['collect','Сбор']].map(([k, t]) => `<button class="tab" data-tab="${k}"><span class="tab-ic">${ic(k)}</span>${t}</button>`).join('');
 document.querySelectorAll('.tab').forEach(b => b.onclick = () => { if(b.dataset.tab==='plan'&&navReady){navGoRoot();return;}S.ui.tab = b.dataset.tab; S.ui.set = null; save(); render(); });
 window.addEventListener('popstate',e=>navPop(e.state));
 
