@@ -2026,6 +2026,40 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 :root[data-theme="garden"] .collect-options::after,:root[data-theme="garden"] .collect-options::before {content:none}
 :root[data-theme="garden"] .strip .daychip.day-unplanned.on {background:linear-gradient(145deg,#30543b,#19392c);border-color:#b4c89e8f;box-shadow:inset 0 1px 0 #e5edcc16}
 
+/* 0.40 — individual nutrient illustrations and shared section imagery. */
+.art-vitamins {background-image:url('images/atelier/vitamins-v1.webp')}
+.art-minerals {background-image:url('images/atelier/minerals-v1.webp')}
+.art-macros-lipids {background-image:url('images/atelier/macros-lipids-v1.webp')}
+.art-amino {background-image:url('images/atelier/amino-v1.webp')}
+.art-details-features {background-image:url('images/atelier/details-features-v1.webp')}
+.appbar .eyebrow {display:flex;align-items:center;gap:6px}.appbar .eyebrow>.art-icon.section-mark {width:20px;height:20px;flex-basis:20px;border-radius:6px}
+.form-label-art,.field-label-art {display:flex;align-items:center;gap:7px}.form-label-art>.art-icon,.field-label-art>.art-icon {width:25px;height:25px;flex:0 0 25px;border-radius:8px}.form-label-art{margin-bottom:3px}
+:root[data-theme="garden"] .collect-setup .meal-difficulty-title {display:flex;align-items:center;gap:5px;font-size:10px}:root[data-theme="garden"] .collect-setup .meal-difficulty-title>.art-icon {width:23px;height:23px;flex:0 0 23px;border-radius:7px}
+:root[data-theme="garden"] .collect-setup .meal-difficulty {grid-template-columns:78px minmax(0,1fr);gap:7px}
+.cooking-head h3,.recipe-block h4,.analytics-caution strong,.analytics-method>summary,.product-budget>.eyebrow {display:flex;align-items:center;gap:7px}.cooking-head h3>.art-icon,.recipe-block h4>.art-icon,.analytics-caution strong>.art-icon,.analytics-method>summary>.art-icon,.product-budget>.eyebrow>.art-icon {width:25px;height:25px;flex:0 0 25px;border-radius:8px}
+.insight-daily small>.art-icon {width:18px;height:18px;vertical-align:middle;border-radius:5px;margin-right:3px}.insight-daily small{white-space:nowrap}.component-calendar-title {display:flex;align-items:center;gap:14px;margin:12px 0}.component-calendar-title>.art-icon{width:66px;height:66px;flex:0 0 66px;border-radius:20px}.component-calendar-title .pg-title {margin:0;min-width:0}
+.component-sources {margin:18px 0;padding:16px;border:1px solid #a6bf9a30;border-radius:20px;background:#1a3e302e}.source-heading {display:flex;align-items:center;gap:12px}.source-heading>.art-icon{width:50px;height:50px;flex:0 0 50px;border-radius:15px}.source-heading h3{margin:0;font:500 16px/1.4 var(--body);color:var(--fg)}.source-heading p,.source-caption{font:400 11px/1.6 var(--body);color:var(--muted);margin:3px 0 0}.component-sources ul{display:flex;flex-wrap:wrap;gap:6px;list-style:none;padding:0;margin:13px 0}.component-sources li{border:1px solid #a5bb8c30;border-radius:11px;padding:7px 10px;font:400 12px/1.4 var(--body);background:#8caa7a0a;color:var(--fg)}
+@media(max-width:350px){:root[data-theme="garden"] .collect-setup .meal-difficulty{grid-template-columns:65px minmax(0,1fr);gap:5px}:root[data-theme="garden"] .collect-setup .meal-difficulty-title{gap:3px;font-size:9px}:root[data-theme="garden"] .collect-setup .meal-difficulty-title>.art-icon{width:17px;height:17px;flex-basis:17px}.insight-daily small>.art-icon{display:block;margin:0 0 3px}.component-calendar-title>.art-icon{width:52px;height:52px;flex-basis:52px}.component-calendar-title{gap:9px}}
+@media(min-width:700px){:root[data-theme="garden"] .collect-setup .meal-difficulty{grid-template-columns:130px minmax(0,1fr)}:root[data-theme="garden"] .collect-setup .meal-difficulty-title{font-size:12px}.component-calendar-title>.art-icon{width:76px;height:76px;flex-basis:76px}}
+
+/* Nutrient detail surfaces must win over the original light-theme selectors. */
+:root[data-theme="garden"] .nutrient .component-name h4 {color:#f2efdd;font:500 17px/1.35 var(--body);letter-spacing:-.02em;overflow-wrap:normal}
+:root[data-theme="garden"] .nutrient .nutrient-head {grid-template-columns:1fr;gap:8px}
+:root[data-theme="garden"] .nutrient .range-state {justify-self:start;margin-left:58px;max-width:none;white-space:nowrap;overflow-wrap:normal;border-radius:8px;padding:4px 8px;font-size:10px;font-weight:400}
+:root[data-theme="garden"] .nutrient.state-normal .range-state {background:#9abd8914;color:#c0d8b3;border-color:#a1bb8f30}
+:root[data-theme="garden"] .nutrient.state-low .range-state {background:#d2b57812;color:#e0c58e;border-color:#d2b57830}
+:root[data-theme="garden"] .nutrient.state-high .range-state {background:#cd9b8812;color:#e7b5a6;border-color:#cd9b8830}
+:root[data-theme="garden"] .nutrient.state-low {border-color:#d2b57840}:root[data-theme="garden"] .nutrient.state-high {border-color:#cd9b8840}
+:root[data-theme="garden"] .range-labels>span:first-child {color:#d8bc86}:root[data-theme="garden"] .range-labels>span:nth-child(2) {color:#adcfa6}:root[data-theme="garden"] .range-labels>span:last-child {color:#e7aa9c}
+:root[data-theme="garden"] #nutrient-calendar .calendar-detail {background:linear-gradient(145deg,#204333,#12352a);color:#e9efdf;border-color:#9cbb9438;border-radius:20px;box-shadow:inset 0 1px 0 #e5edd414}
+:root[data-theme="garden"] #nutrient-calendar .calendar-detail :is(h3,b) {color:#eef2e5}
+:root[data-theme="garden"] #nutrient-calendar .calendar-detail .calendar-people span {color:#d4e2cb}
+:root[data-theme="garden"] #nutrient-calendar .calendar-caution {background:linear-gradient(135deg,#3b412a,#263a29);color:#e2d2a6;border:1px solid #c6b37f30;border-radius:17px;padding:14px 16px}
+
+:root[data-theme="garden"] .life-choice[aria-pressed="true"] {background:linear-gradient(140deg,#315a41,#1b4230);color:#edf2df;border-color:#acc58e8c;box-shadow:inset 0 1px 0 #e5edd42b}
+
+.energy-note {display:flex;align-items:center;gap:7px}.energy-note>.art-icon {width:23px;height:23px;border-radius:7px}
+
 </style>
 </head><body>
 <a class="skip-link" href="#view">К содержимому</a>
@@ -2033,12 +2067,12 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 <nav id="nav" aria-label="Разделы"><div></div></nav>
 <div id="sheet" hidden><div class="sheet-card" role="dialog" aria-modal="true" tabindex="-1"><div class="sheet-grip"><button class="btn ghost sm" id="sheet-close">Закрыть</button></div><div id="sheet-body"></div></div></div>
 <div id="toast" role="status" hidden></div>
-<script src="data.js?v=1796750080"></script>
-<script src="nutrition-data.js?v=1796750080"></script>
-<script src="analytics.js?v=1796750080"></script>
-<script src="packaging-data.js?v=1796750080"></script>
-<script src="pantry.js?v=1796750080"></script>
-<script src="atelier.js?v=1796750080"></script>
-<script src="app.js?v=1796750080"></script>
+<script src="data.js?v=1796751186"></script>
+<script src="nutrition-data.js?v=1796751186"></script>
+<script src="analytics.js?v=1796751186"></script>
+<script src="packaging-data.js?v=1796751186"></script>
+<script src="pantry.js?v=1796751186"></script>
+<script src="atelier.js?v=1796751186"></script>
+<script src="app.js?v=1796751186"></script>
 </body>
 </html>

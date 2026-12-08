@@ -902,7 +902,7 @@ const IC = {"plan":"<rect x=\"3\" y=\"5\" width=\"18\" height=\"16\" rx=\"4\" fi
 if(typeof RacionAtelier!=='undefined')Object.assign(IC,RacionAtelier.icons);
 const ic = (n, cls = '') => typeof RacionAtelier!=='undefined'?RacionAtelier.art(n,cls):`<svg class="ic ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n]||IC.leaf}</svg>`;
 function appbar(title, sub, opts = {}) {
-  return `<header class="appbar">${opts.back ? `<button class="iconbtn" data-back aria-label="Назад">${ic('back')}</button>` : ''}<div class="ab-t"><p class="eyebrow">${sub || 'Мой рацион'}</p><h1 class="gt">${title}</h1></div>${opts.back ? '' : `<button class="iconbtn" data-gear aria-label="Настройки">${ic('gear')}</button>`}</header>`;
+  return `<header class="appbar">${opts.back ? `<button class="iconbtn" data-back aria-label="Назад">${ic('back')}</button>` : ''}<div class="ab-t"><p class="eyebrow">${ic(({plan:'plan',analytics:'analytics',collect:'collect',stream:'stream',shop:'shop',fridge:'fridge',prices:'price','shopping-list':'shop',settings:'gear'})[S.ui.tab]||'leaf','section-mark')}${sub || 'Мой рацион'}</p><h1 class="gt">${title}</h1></div>${opts.back ? '' : `<button class="iconbtn" data-gear aria-label="Настройки">${ic('gear')}</button>`}</header>`;
 }
 const kbju = n => `<span class="k"><b>${r0(n.kcal)}</b> ккал</span><span>Б ${r0(n.p)}</span><span>Ж ${r0(n.f)}</span><span>У ${r0(n.c)}</span>`;
 function bindSurfaceLight() {
@@ -967,9 +967,9 @@ function personForm(p = {}) {
   return `<div class="form">
   <label>Имя<input id="pf-name" value="${esc(p.name || '')}" placeholder="Например, Ярослав"></label>
   <div class="row2"><label>Пол<select id="pf-sex"><option value="m"${p.sex === 'm' ? ' selected' : ''}>Мужской</option><option value="f"${p.sex === 'f' ? ' selected' : ''}>Женский</option></select></label>
-  <label>Возраст<input id="pf-age" type="number" inputmode="numeric" min="1" max="100" value="${p.age || 30}"></label></div>
-  <div class="row2"><label>Рост, см<input id="pf-height" type="number" inputmode="numeric" min="20" max="230" value="${p.height || 175}"></label>
-  <label>Вес, кг<input id="pf-weight" type="number" inputmode="decimal" min="1" max="250" value="${p.weight || 75}"></label></div>
+  <label><span class="form-label-art">${ic('age')}Возраст</span><input id="pf-age" type="number" inputmode="numeric" min="1" max="100" value="${p.age || 30}"></label></div>
+  <div class="row2"><label><span class="form-label-art">${ic('height')}Рост, см</span><input id="pf-height" type="number" inputmode="numeric" min="20" max="230" value="${p.height || 175}"></label>
+  <label><span class="form-label-art">${ic('weight')}Вес, кг</span><input id="pf-weight" type="number" inputmode="decimal" min="1" max="250" value="${p.weight || 75}"></label></div>
   </div>`;
 }
 function readPerson(id) {
@@ -987,12 +987,12 @@ function readPersonMerged(p) { // данные человека + сохранё
 function lifeHtml(people) { // «Образ жизни»: работа, тренировки, цель — у каждого человека своя
   const opt = (arr, cur) => arr.map(([v, t, dis]) => `<option value="${v}"${String(cur) === String(v) ? ' selected' : ''}${dis ? ' disabled' : ''}>${t}</option>`).join('');
   return people.map(p => `${people.length > 1 ? `<h4>${esc(p.name)}</h4>` : ''}<div class="panel" data-life="${p.id}">
-    <label class="field"><span><em>Работа</em><select data-k="work">${opt(Object.entries(WORK).map(([k, v]) => [k, v[1]]), p.work)}</select></span></label>
-    <label class="field"><span><em>Тренировок в неделю</em><select data-k="trN">${opt(Array.from({length: 15}, (_, i) => [i, i ? String(i) : 'Нет']), p.trN || 0)}</select></span></label>
-    ${+p.trN ? `<label class="field"><span><em>Длительность, мин</em><select data-k="trMin">${opt([20, 30, 45, 60, 75, 90, 120, 150, 180].map(m => [m, String(m)]), p.trMin || 45)}</select></span></label>
-    <label class="field"><span><em>Вид спорта</em><select data-k="sport">${opt(Object.entries(SPORT).map(([k, v]) => [k, v[1]]), p.sport || 'light')}</select></span></label>` : ''}
-    <label class="field"><span><em>Цель</em><select data-k="goal">${opt([['gain', 'Набор', !gainOk(p.height, p.weight)], ['keep', 'Поддержание'], ['loss', 'Снижение', !lossOk(p.height, p.weight)]], safeGoal(p, p.goal))}</select></span></label>
-    <p class="hint">${r0(personTargets(p).E)} ккал в день</p></div>`).join('') + '<p class="hint">Указывайте честно: иначе расчёт даст недобор или перебор, это может навредить.</p>';
+    <label class="field"><span><em class="field-label-art">${ic('work')}Работа</em><select data-k="work">${opt(Object.entries(WORK).map(([k, v]) => [k, v[1]]), p.work)}</select></span></label>
+    <label class="field"><span><em class="field-label-art">${ic('training')}Тренировок в неделю</em><select data-k="trN">${opt(Array.from({length: 15}, (_, i) => [i, i ? String(i) : 'Нет']), p.trN || 0)}</select></span></label>
+    ${+p.trN ? `<label class="field"><span><em class="field-label-art">${ic('time')}Длительность, мин</em><select data-k="trMin">${opt([20, 30, 45, 60, 75, 90, 120, 150, 180].map(m => [m, String(m)]), p.trMin || 45)}</select></span></label>
+    <label class="field"><span><em class="field-label-art">${ic('training')}Вид спорта</em><select data-k="sport">${opt(Object.entries(SPORT).map(([k, v]) => [k, v[1]]), p.sport || 'light')}</select></span></label>` : ''}
+    <label class="field"><span><em class="field-label-art">${ic('goal')}Цель</em><select data-k="goal">${opt([['gain', 'Набор', !gainOk(p.height, p.weight)], ['keep', 'Поддержание'], ['loss', 'Снижение', !lossOk(p.height, p.weight)]], safeGoal(p, p.goal))}</select></span></label>
+    <p class="hint energy-note">${ic('energy')}${r0(personTargets(p).E)} ккал в день</p></div>`).join('') + '<p class="hint">Указывайте честно: иначе расчёт даст недобор или перебор, это может навредить.</p>';
 }
 function bindLife(root, after) {
   root.querySelectorAll('[data-life] select').forEach(sel => sel.onchange = () => {
@@ -1204,8 +1204,8 @@ function mealPage(day, i) { // блюдо — отдельное полноэк�
    <div class="grid4"><div><b>${r0(n.kcal)}</b><span>ккал</span></div><div><b>${r0(n.p)}</b><span>белки, г</span></div><div><b>${r0(n.f)}</b><span>жиры, г</span></div><div><b>${r0(n.c)}</b><span>углеводы, г</span></div></div>
    <div class="facts"><div><em>Готовка</em><b>${d.time} мин</b></div><div><em>Стоимость</em><b>≈ ${r0(famCost(d) / 10) * 10} ₽</b></div></div>
    ${S.marks.notes[d.id] ? `<p class="note">${ic('heart', 'sm')} ${esc(S.marks.notes[d.id])}</p>` : ''}
-   <section class="recipe-block recipe-ingredients"><h4>Ингредиенты на всех · ${r0(n.g)} г</h4><ul class="ing">${d.ing.map(x => `<li><span>${esc(x.name)}</span><b>${fmtAmt(x, x.g * ff)}</b></li>`).join('')}${d.salt || d.saltOrig ? '<li><span>Соль</span><b>по вкусу</b></li>' : ''}</ul></section>
-   ${stepsOf(d).length ? `<section class="recipe-block recipe-method"><h4>Как готовить</h4><ol class="steps">${stepsOf(d).map(t => `<li>${recipeStep(t)}</li>`).join('')}</ol></section>` : ''}
+   <section class="recipe-block recipe-ingredients"><h4>${ic('pantry')}Ингредиенты на всех · ${r0(n.g)} г</h4><ul class="ing">${d.ing.map(x => `<li><span>${esc(x.name)}</span><b>${fmtAmt(x, x.g * ff)}</b></li>`).join('')}${d.salt || d.saltOrig ? '<li><span>Соль</span><b>по вкусу</b></li>' : ''}</ul></section>
+   ${stepsOf(d).length ? `<section class="recipe-block recipe-method"><h4>${ic('cooking')}Как готовить</h4><ol class="steps">${stepsOf(d).map(t => `<li>${recipeStep(t)}</li>`).join('')}</ol></section>` : ''}
    ${S.people.length > 1 ? `<h4>Порции по людям</h4><ul class="ing">${S.people.map((p, k) => `<li><span>${esc(p.name)}</span><b>${r0(base.g * fs[k])} г · ${r0(base.kcal * fs[k])} ккал</b></li>`).join('')}</ul>` : ''}
    ${day <= ti ? `<div class="actions two"><button class="btn${sl.status === 'skipped' ? ' primary' : ' ghost'}" data-st="skipped">${ic('skip')} Пропущено</button><button class="btn${sl.status === 'eaten' ? ' primary' : ' ghost'}" data-st="eaten">${ic('take')} Съедено</button></div>` : ''}
    <button class="btn ghost wide" id="mp-replace"${sl.status||S.shop.bought[dayDate(day)]?' disabled':''}>Заменить блюдо</button>`, b => {
@@ -1304,7 +1304,7 @@ function nutrientCalendar(id, pid = 'all') {
         : `<div class="calendar-day-summary"><span class="day-badge day-${chosen.state}">${chosen.label}</span><b>${chosen.missing ? 'Не менее ' : ''}${fmt(chosen.value)} ${unit}</b></div>
           <ul class="calendar-people">${chosen.cases.map(personRow).join('')}</ul>
           ${pid === 'all' ? '<p class="hint">Цвет дня учитывает каждого участника: избыток у одного или недостаток у другого не скрываются общей суммой.</p>' : ''}`;
-      root.innerHTML = `<p class="eyebrow">История показателя · ${esc(who)}</p><h2 class="pg-title">${esc(n.name)}</h2>
+      root.innerHTML = `<p class="eyebrow">История показателя · ${esc(who)}</p><div class="component-calendar-title">${RacionAtelier.componentArt(n)}<h2 class="pg-title">${esc(n.name)}</h2></div>
         <p class="calendar-history">${history.first ? `Записи с ${dateLabel(history.first)} · ${history.days} ${ruDays(history.days)} с данными` : 'Записей по этому участнику пока нет'}</p>
         ${history.days < 30 ? '<div class="calendar-caution">Менее 30 дней данных — только предварительная сводка, не устойчивая картина питания.</div>' : ''}
         <div class="calendar-month-head"><button class="iconbtn" id="nut-month-prev" aria-label="Предыдущий месяц"${month <= firstMonth ? ' disabled' : ''}>${ic('back')}</button><h3>${title}</h3><button class="iconbtn" id="nut-month-next" aria-label="Следующий месяц"${month >= currentMonth ? ' disabled' : ''}>${ic('chev')}</button></div>
@@ -1312,7 +1312,7 @@ function nutrientCalendar(id, pid = 'all') {
         <div class="nutrient-calendar-grid" aria-label="Дни месяца">${cells}</div>
         <div class="calendar-legend"><span><i class="day-normal"></i>Норма</span><span><i class="day-low"></i>Недостаток</span><span><i class="day-high"></i>Избыток</span><span><i class="day-empty"></i>Нет данных / оценки</span></div>
         <section class="calendar-detail" aria-live="polite"><h3>${dateLabel(selectedDate)}</h3>${selectedDate > today ? '<p class="hint">Запланированный рацион · будущий день</p>' : ''}${detail}</section>
-        <details class="nutrient-notes"><summary>О показателе и границах нормы</summary><p>Ориентиры учитывают выбранного человека или каждого участника семьи. Нижняя и верхняя границы имеют разный смысл; отсутствие верхней границы не означает, что любое количество полезно.</p>${notes.map(note => `<p>${esc(note)}</p>`).join('')}<p>Ориентиры взяты из отчётов проекта. Пределы только для добавок не применяются к обычной пище; для старой истории сохраняются прежние ориентиры. Это справочная оценка меню, а не диагноз.</p></details>
+        ${RacionAtelier.foodSources(n)}<details class="nutrient-notes"><summary>О показателе и границах нормы</summary><p>Ориентиры учитывают выбранного человека или каждого участника семьи. Нижняя и верхняя границы имеют разный смысл; отсутствие верхней границы не означает, что любое количество полезно.</p>${notes.map(note => `<p>${esc(note)}</p>`).join('')}<p>Ориентиры взяты из отчётов проекта. Пределы только для добавок не применяются к обычной пище; для старой истории сохраняются прежние ориентиры. Это справочная оценка меню, а не диагноз.</p></details>
         <p class="hint calendar-footnote">Это состав сохранённого меню, а не подтверждение съеденного. Серые дни — нет записей, полной информации или отдельной нормы. История хранится на этом устройстве.</p>`;
       const move = offset => {
         const date = new Date(month + '-01T12:00:00'); date.setMonth(date.getMonth() + offset); month = iso(date).slice(0, 7);
@@ -1378,8 +1378,8 @@ function viewAnalytics() {
     </div>
     ${RacionAtelier.overview(a,{dates:chosenDates,menu,selected,mode:S.ui.analyticsView||'overview',trendOffset:S.ui.analyticsTrendOffset||0})}
     <div class="analytics-history"><strong>${since ? 'Меню с ' + since : 'История ещё не началась'}</strong><span>${history.days} ${ruDays(history.days)} с записями${selected === 'all' ? ' · семья' : ' · ' + esc(people[selected])}${partial ? ` · неполных: ${partial}` : ''}</span></div>
-    ${history.days < 30 ? `<aside class="analytics-caution" role="note"><div class="caution-heading"><strong>Предварительная сводка</strong><span class="history-counter">${history.days} / 30 дней</span></div><p>Менее 30 дней меню — пока недостаточно для устойчивой картины питания.</p><details><summary>Подробнее об оценке</summary><p>Учтено ${history.days} ${ruDays(history.days)} собранного рациона, включая будущие даты. Это состав меню, а не подтверждение съеденного. Даже 30 дней не подтверждают фактическое потребление.</p></details></aside>` : ''}
-    <details class="analytics-method"><summary>Как считаются показатели</summary><p class="hint analytics-note">По дням собранного рациона, включая будущие даты и неотмеченные приёмы. Период выбирает последние 7 или 30 заполненных дат меню, а не прошедшие календарные дни. История хранится на этом устройстве; пустые дни исключены. Частично заполненный день учитывается, но его полный дневной ориентир не уменьшается — дополните меню перед оценкой. Пропущенные блюда исключены. Это состав меню, а не подтверждение съеденного. Границы суммируются за дни с данными, с учётом норм каждого человека. 100% потребности не означает верхний предел.</p></details>
+    ${history.days < 30 ? `<aside class="analytics-caution" role="note"><div class="caution-heading"><strong>${ic('bell')}Предварительная сводка</strong><span class="history-counter">${history.days} / 30 дней</span></div><p>Менее 30 дней меню — пока недостаточно для устойчивой картины питания.</p><details><summary>Подробнее об оценке</summary><p>Учтено ${history.days} ${ruDays(history.days)} собранного рациона, включая будущие даты. Это состав меню, а не подтверждение съеденного. Даже 30 дней не подтверждают фактическое потребление.</p></details></aside>` : ''}
+    <details class="analytics-method"><summary>${ic('help')}Как считаются показатели</summary><p class="hint analytics-note">По дням собранного рациона, включая будущие даты и неотмеченные приёмы. Период выбирает последние 7 или 30 заполненных дат меню, а не прошедшие календарные дни. История хранится на этом устройстве; пустые дни исключены. Частично заполненный день учитывается, но его полный дневной ориентир не уменьшается — дополните меню перед оценкой. Пропущенные блюда исключены. Это состав меню, а не подтверждение съеденного. Границы суммируются за дни с данными, с учётом норм каждого человека. 100% потребности не означает верхний предел.</p></details>
     `;
   document.querySelectorAll('[data-insight-view]').forEach(b=>b.onclick=()=>{S.ui.analyticsView=b.dataset.insightView;S.ui.analyticsTrendOffset=0;save();render();});
   const openSet=(kind,value)=>{const titles={vitamin:'Витамины',mineral:'Минералы',amino:'Аминокислоты',fat:'Жирные кислоты',macro:'Энергия и БЖУ',carb:'Клетчатка и сахара',energy:'Энергия',other:'Другие показатели',normal:'В диапазоне',low:'Ниже ориентира',high:'Выше границы'};
@@ -1415,14 +1415,14 @@ function viewCollect() {
   const wishes = allSlots().filter(sl => sl.fromDesired && !sl.leftover);
   const selectedDates = S.ui.wishDates || [];
   const mealOptions = [...new Set(pat.map(m => m[0]))].map(t => `<option value="${t}"${S.ui.wishType === t ? ' selected' : ''}>${pat.find(m => m[0] === t)[1]}</option>`).join('');
-  const cooking = pat.map((m, slot) => `<div class="meal-difficulty"><span class="meal-difficulty-title">${m[1]}${m[0] === 's' && pat.filter(x => x[0] === 's').length > 1 ? ' ' + (pat.slice(0, slot + 1).filter(x => x[0] === 's').length) : ''}</span><div class="secgrid">${SECTIONS.map(([title], i) => `<button class="secbtn${secs(slot).includes(i) ? ' on' : ''}" data-slot="${slot}" data-sec="${i}" aria-pressed="${secs(slot).includes(i)}" aria-label="${m[1]}: ${title}"><b>${SEC_TIME[i][0]}</b><small>${SEC_TIME[i][1]}</small></button>`).join('')}</div></div>`).join('');
+  const cooking = pat.map((m, slot) => `<div class="meal-difficulty"><span class="meal-difficulty-title">${ic(({b:'breakfast',l:'lunch',d:'dinner',s:'snack'})[m[0]])}<span>${m[1]}${m[0] === 's' && pat.filter(x => x[0] === 's').length > 1 ? ' ' + (pat.slice(0, slot + 1).filter(x => x[0] === 's').length) : ''}</span></span><div class="secgrid">${SECTIONS.map(([title], i) => `<button class="secbtn${secs(slot).includes(i) ? ' on' : ''}" data-slot="${slot}" data-sec="${i}" aria-pressed="${secs(slot).includes(i)}" aria-label="${m[1]}: ${title}"><b>${SEC_TIME[i][0]}</b><small>${SEC_TIME[i][1]}</small></button>`).join('')}</div></div>`).join('');
   const dates = Array.from({length: len}, (_, i) => { const date = addDays(start, i), dt = new Date(date + 'T12:00:00'); return `<button class="wish-day${selectedDates.includes(date) ? ' on' : ''}" data-wish-date="${date}" aria-label="${dt.toLocaleDateString('ru-RU', {day:'numeric',month:'long',weekday:'long'})}" aria-pressed="${selectedDates.includes(date)}"${date < iso(new Date()) ? ' disabled' : ''}><span>${DOW[dt.getDay()]}</span><b>${dt.getDate()}</b></button>`; }).join('');
   $('#view').innerHTML = `${appbar('Сбор рациона', 'Настройки меню')}
     <div class="collect-summary"><span><b>${len} дней</b><small>${pat.length} ${pat.length<5?'приёма':'приёмов'} в день</small></span><span class="collect-filled"><b>${filledSlots} / ${totalSlots}</b><small>блюд собрано</small></span></div>
     ${med ? '<div class="warn box collect-warning">Отмечено состояние здоровья, при котором автоматический рацион не подходит. Составьте питание вместе с врачом.</div>' : ''}
     <section class="collect-setup" aria-label="Параметры сборки"><div class="panel collect-main collect-budget"><label class="field"><span><em>Бюджет на ${len} дней <small>Для всей семьи, ₽</small></em><input id="c-budget" name="budget" autocomplete="off" aria-describedby="budget-help" type="number" inputmode="numeric" min="0" step="100" value="${c.budget}"></span></label>
     <p id="budget-help" class="budgetnote${lowBudget() ? ' low' : ''}">${lowBudget() ? 'Бюджет ниже ориентира полноценного рациона. Подберём самые экономные блюда.' : `≈ ${r0(c.budget / len)} ₽ в день на семью`}</p>
-    </div><div class="collect-main collect-cooking"><div class="cooking-head"><h3>Время готовки</h3><span>Можно выбрать несколько</span></div>${cooking}</div>
+    </div><div class="collect-main collect-cooking"><div class="cooking-head"><h3>${ic('cooking')}Время готовки</h3><span>Можно выбрать несколько</span></div>${cooking}</div>
     <div class="collect-actions"><button class="btn primary wide big" id="c-auto"${med || busy ? ' disabled' : ''}>${ic('analytics')}<span>Собрать автоматически</span></button>
     <button class="btn ghost wide" id="c-go"${med || busy ? ' disabled' : ''}>${ic('collect')}<span>${started ? 'Продолжить вручную' : 'Собрать вручную'}</span></button></div></section>
     ${busy ? `<div class="auto-progress" role="status" aria-live="polite">${esc(S.ui.autoProgress || 'Подбираем блюда…')}<button class="linkbtn" id="c-auto-stop">Остановить</button></div>` : ''}
@@ -1974,7 +1974,7 @@ function viewPrices() {
 }
 function viewShop(){
  const days=S.plan?shopDays().sel:[],list=S.plan?shopList(days):[],total=list.reduce((sum,x)=>sum+(x.has?0:x.price||0),0),budget=S.collect.budget;
- $('#view').innerHTML=`${appbar('Продукты','Всё для вашей недели')}${fridgeHtml()}${shopTools(total,budget)}<section class="product-budget"><p class="eyebrow">Бюджет рациона</p><div><strong>${r0(budget)} ₽</strong><span>Покупки ≈ ${r0(total)} ₽</span></div></section><button class="shopping-entry" id="open-shopping-list">${ic('shop')}<span><strong>Список покупок</strong><small>${list.length?list.length+' поз. · по вашему меню':'Добавьте блюда в рацион'}</small></span>${ic('chev')}</button>`;
+ $('#view').innerHTML=`${appbar('Продукты','Всё для вашей недели')}${fridgeHtml()}${shopTools(total,budget)}<section class="product-budget"><p class="eyebrow">${ic('budget')}Бюджет рациона</p><div><strong>${r0(budget)} ₽</strong><span>Покупки ≈ ${r0(total)} ₽</span></div></section><button class="shopping-entry" id="open-shopping-list">${ic('shop')}<span><strong>Список покупок</strong><small>${list.length?list.length+' поз. · по вашему меню':'Добавьте блюда в рацион'}</small></span>${ic('chev')}</button>`;
  bindFridge();$('#open-shopping-list').onclick=()=>{S.ui.tab='shopping-list';save();render();};
 }
 function viewShoppingList() {
