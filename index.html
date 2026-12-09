@@ -2060,6 +2060,34 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 
 .energy-note {display:flex;align-items:center;gap:7px}.energy-note>.art-icon {width:23px;height:23px;border-radius:7px}
 
+/* 0.41 — status days, edge-to-edge recipe, compact products and guided cooking. */
+:root[data-theme="garden"] .strip .daychip.day-unplanned {background:radial-gradient(ellipse at 30% 0%,#a65d4859,transparent 90%),linear-gradient(140deg,#49362f,#2b3026);border-color:#ce948251;color:#ead2c8;box-shadow:inset 0 1px 0 #f0c3b117,inset 0 -12px 24px -24px #d47e5e}
+:root[data-theme="garden"] .strip .daychip.day-unplanned.on {background:radial-gradient(ellipse at 30% 0%,#a65d486e,transparent 90%),linear-gradient(140deg,#503930,#302c26);border-color:#d1a493b3;color:#f0d7ca;box-shadow:inset 0 1px 0 #f0c3b126,0 0 12px -8px #cc8e74}
+:root[data-theme="garden"] .strip .daychip.day-shopping {background:radial-gradient(ellipse at 30% 0%,#c9a44f59,transparent 90%),linear-gradient(140deg,#4c492a,#333a24);border-color:#d6bb726b;color:#eddfae;box-shadow:inset 0 1px 0 #f5e2a41a}
+:root[data-theme="garden"] .strip .daychip.day-shopping.on {border-color:#e1c98eb3;box-shadow:inset 0 1px 0 #ffefbf20,0 0 12px -8px #d5bd79}
+#sheet.full #sheet-body:has(>.recipe-hero) {--recipe-bleed:20px;padding-inline:var(--recipe-bleed);overflow-x:hidden}
+:root[data-theme="garden"] #sheet.full #sheet-body>.recipe-hero {width:calc(100% + var(--recipe-bleed)*2);max-width:none;margin-inline:calc(-1*var(--recipe-bleed));border:0;border-top:1px solid #c5b07a80;border-bottom:1px solid #c5b07a80;border-radius:0;box-shadow:none}
+:root[data-theme="garden"] .recipe-hero .recipe-photo {border-radius:0;aspect-ratio:4/3}
+:root[data-theme="garden"] .recipe-hero .pg-title {font:500 24px/1.3 var(--body);padding:17px 20px;margin:0;background:#143b2e}
+.cooking-map {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0 20px}.cooking-tile {position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;padding:17px 9px 13px;border:1px solid #a7bd9133;border-radius:18px;background:linear-gradient(145deg,#244634,#123429);min-width:0;min-height:145px}
+.cooking-number {position:absolute;top:8px;left:9px;font:500 11px/1.5 var(--body);color:#e5dab4;border:1px solid #aabd8e35;border-radius:7px;min-width:21px;padding:1px 4px;background:#082a2070}
+.cooking-tile>.art-icon {width:70px;height:70px;flex:0 0 70px;border-radius:19px;margin:3px 0 8px}.cooking-tile h5 {font:500 13px/1.35 var(--body);color:#edf0dc;margin:0}.cooking-tile p {font:400 10px/1.5 var(--body);color:#b4c8ae;margin:5px 0 0;overflow-wrap:anywhere}.cooking-detail-title{font:500 14px/1.4 var(--body);color:var(--fg);margin:18px 0 12px}.cooking-instructions li p{margin:0}.cooking-instructions{margin-bottom:0}
+
+:root[data-theme="garden"] .price-review-btn {justify-content:center;min-height:46px;padding:8px 10px;text-align:center;box-shadow:none}
+:root[data-theme="garden"] .price-review-btn>span {display:block;min-width:0;font-size:12px;line-height:1.45}.price-review-btn small {display:block;font-size:10px;margin-top:3px;color:#dfc58e}
+:root[data-theme="garden"] .product-budget {width:100%;font:inherit;text-align:left;cursor:pointer;color:var(--fg)}
+.store-options {display:grid;gap:8px;margin-top:18px}.store-options button {font:500 14px var(--body);min-height:48px;text-align:left;padding:12px 15px;border:1px solid #a5bb8c30;border-radius:14px;background:#173c2e;color:#dfe9d5;cursor:pointer}.store-options button[aria-pressed="true"]{border-color:#b8c79388;background:#2c5037}
+.price-open {grid-column:1/-1;display:grid;grid-template-columns:minmax(0,44%) minmax(0,1fr);gap:10px;padding:0;border:0;background:none;color:inherit;text-align:left;font:inherit;cursor:pointer;min-width:0}.price-open .price-info {display:flex;flex-direction:column;min-width:0}.price-open .price-info h2{overflow-wrap:anywhere}
+.budget-preview {font:500 28px/1.3 var(--body);color:var(--fg);margin:18px 0}.budget-stats {display:grid;grid-template-columns:1fr 1fr;gap:12px}.budget-stats>span {font-size:11px;color:var(--muted)}.budget-stats b {display:block;margin-top:6px;color:var(--fg);font-size:16px}.budget-days {display:grid;gap:13px;margin:23px 0}.budget-days>div{display:grid;grid-template-columns:65px minmax(0,1fr) 70px;gap:9px;align-items:center;font-size:11px;color:var(--muted)}.budget-days i{height:6px;position:relative;background:#a5bb8c16;border-radius:8px}.budget-days i::after{content:'';position:absolute;inset:0 auto 0 0;width:var(--bar);background:#9abd8b;border-radius:8px}.budget-days b{text-align:right;font-size:12px;color:var(--fg)}
+.insight-mode-tabs {display:grid;grid-template-columns:1fr 1fr;width:100%;margin:0 0 15px;padding:4px;box-sizing:border-box}.insight-mode-tabs button,.insight-scope-tabs button{min-height:42px}.insight-scope-tabs{display:grid;grid-template-columns:1fr 1fr;max-width:280px}.insight-top h2{margin:0!important}.insight-top{margin:0 0 15px;align-items:center}.insight-scope-tabs{margin-top:0}
+:root[data-theme="garden"] .insight-group {display:grid;grid-template-columns:36px minmax(0,1fr);gap:8px;padding:13px 10px}.insight-group>span:not(.art-icon){min-width:0;white-space:normal;overflow-wrap:normal;hyphens:auto}:root[data-theme="garden"] .insight-group>.art-icon:first-child {width:36px;height:36px;flex-basis:36px;border-radius:11px}
+.settings-people {display:grid;gap:8px;margin-bottom:9px}.settings-people .profile{margin:0}.settings-people+.btn {margin-bottom:18px}.privacy-documents{padding:18px}.privacy-documents h3{margin:0 0 8px}
+@media(max-width:350px){:root[data-theme="garden"] .insight-group{grid-template-columns:26px minmax(0,1fr);padding:12px 8px;gap:6px;font-size:11px}:root[data-theme="garden"] .insight-group>.art-icon:first-child{width:26px;height:26px;flex-basis:26px;border-radius:8px}.cooking-tile{padding-inline:7px;min-height:137px}.cooking-tile>.art-icon{width:60px;height:60px;flex-basis:60px}.cooking-tile h5{font-size:12px}.recipe-hero .pg-title{font-size:22px}}
+
+.cooking-glyph {display:inline-block;width:25px;height:25px;flex-shrink:0;color:#d9c995}.cooking-tile>.cooking-glyph {width:62px;height:62px;flex:0 0 62px;margin:8px 0 14px;padding:8px;border:1px solid #a7bd9130;border-radius:17px;background:#082a2060;color:#dce7c8;box-sizing:border-box}.step-cue>.cooking-glyph{width:26px;height:26px}
+
+:root[data-theme="garden"] #sheet.full .sheet-card:has(>#sheet-body>.recipe-hero) {padding-inline:0}:root[data-theme="garden"] #sheet.full .sheet-card:has(>#sheet-body>.recipe-hero)>.sheet-grip {margin-inline:12px}
+
 </style>
 </head><body>
 <a class="skip-link" href="#view">К содержимому</a>
@@ -2067,12 +2095,12 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 <nav id="nav" aria-label="Разделы"><div></div></nav>
 <div id="sheet" hidden><div class="sheet-card" role="dialog" aria-modal="true" tabindex="-1"><div class="sheet-grip"><button class="btn ghost sm" id="sheet-close">Закрыть</button></div><div id="sheet-body"></div></div></div>
 <div id="toast" role="status" hidden></div>
-<script src="data.js?v=1796751186"></script>
-<script src="nutrition-data.js?v=1796751186"></script>
-<script src="analytics.js?v=1796751186"></script>
-<script src="packaging-data.js?v=1796751186"></script>
-<script src="pantry.js?v=1796751186"></script>
-<script src="atelier.js?v=1796751186"></script>
-<script src="app.js?v=1796751186"></script>
+<script src="data.js?v=1796824968"></script>
+<script src="nutrition-data.js?v=1796824968"></script>
+<script src="analytics.js?v=1796824968"></script>
+<script src="packaging-data.js?v=1796824968"></script>
+<script src="pantry.js?v=1796824968"></script>
+<script src="atelier.js?v=1796824968"></script>
+<script src="app.js?v=1796824968"></script>
 </body>
 </html>

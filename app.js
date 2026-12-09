@@ -118,11 +118,12 @@ const save = () => {
 const DOW = ['Вс','Пн','Вт','Ср','Чт','Пт','Сб'];
 const MON = ['янв','фев','мар','апр','мая','июн','июл','авг','сен','окт','ноя','дек'];
 const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; // локальная дата
+const menuToday = (stamp=Date.now()) => new Date(Number(stamp)+2*3600e3).toISOString().slice(0,10); // День рациона: 01:00 МСК (UTC+3), независимо от часового пояса устройства
 const addDays = (s, n) => { const d = new Date(s + 'T12:00:00'); d.setDate(d.getDate() + n); return iso(d); };
 function cycleStart(len) { // рацион начинается с сегодняшнего дня
-  const t = new Date(); t.setHours(12, 0, 0, 0); return iso(t);
+  return menuToday();
 }
-const todayIdx = () => S.plan ? Math.round((new Date(iso(new Date()) + 'T12:00:00') - new Date(S.plan.start + 'T12:00:00')) / 864e5) : 0;
+const todayIdx = () => S.plan ? Math.round((new Date(menuToday() + 'T12:00:00') - new Date(S.plan.start + 'T12:00:00')) / 864e5) : 0;
 
 /* ---------- Расчёт блюда ---------- */
 function resolveDish(d) {
@@ -333,7 +334,8 @@ function rollWeek() { // лента: рацион всегда на 7 дней �
   const m = S.plan.meals, empty = () => ({slots: Array(m).fill(null)});
   if (off < 0) { // рацион начинался позже сегодняшнего (старый цикл со вторника) — добавляем дни с сегодняшнего
     const add = Math.min(-off, S.plan.len); S.plan.days = Array.from({length: add}, empty).concat(S.plan.days).slice(0, S.plan.len);
-    S.plan.start = iso(new Date(new Date().setHours(12, 0, 0, 0))); S.feed = null; S.ui.day = 0; S.ui.off = 0; save(); return; }
+    S.plan.start = menuToday(); S.feed = null; S.ui.day = 0; S.ui.off = 0; save(); return; }
+  syncAnalytics();
   const past = S.plan.days.slice(0, Math.min(off, S.plan.len));
   let H = S.lastWeek;
   if (!H || H.meals !== m || !Array.isArray(H.days)) H = {start: S.plan.start, len: 0, meals: m, days: []};
@@ -343,9 +345,9 @@ function rollWeek() { // лента: рацион всегда на 7 дней �
   const extra = Math.max(0, H.days.length - 7); if (extra) { H.days = H.days.slice(extra); H.start = addDays(H.start, extra); }
   H.len = H.days.length; S.lastWeek = H;
   const keep = S.plan.days.slice(off); while (keep.length < S.plan.len) keep.push(empty());
-  S.plan.days = keep; S.plan.start = iso(new Date(new Date().setHours(12, 0, 0, 0)));
+  S.plan.days = keep; S.plan.start = menuToday();
   S.feed = null; S.ui.day = 0; S.ui.off = 0;
-  const b = S.shop.bought || {}; Object.keys(b).forEach(k => { if (k < S.plan.start) delete b[k]; }); S.shop.bought = b;
+  const b = S.shop.bought || {}; Object.keys(b).forEach(k => { if (k < addDays(S.plan.start,-7)) delete b[k]; }); S.shop.bought = b;
   save();
 }
 
@@ -1086,7 +1088,7 @@ function offerTasteTest() { // после онбординга: тест вку�
 /* ---------- Рацион ---------- */
 function pastDay(j) { // j < 0: прошедший день из истории (до 7 дней назад)
   const H = S.lastWeek; if (!H || !H.days) return null;
-  const ds = addDays(iso(new Date()), j), k = Math.round((new Date(ds + 'T12:00:00') - new Date(H.start + 'T12:00:00')) / 864e5);
+  const ds = addDays(menuToday(), j), k = Math.round((new Date(ds + 'T12:00:00') - new Date(H.start + 'T12:00:00')) / 864e5);
   return k >= 0 && k < H.days.length ? {d: H.days[k], pat: PATTERNS[H.meals] || pattern()} : null;
 }
 let stripKeep = null; // положение ленты дней между перерисовками
@@ -1094,13 +1096,13 @@ function viewPlan() {
   const v = $('#view'), ti = todayIdx(), off = Math.max(-7, Math.min(6, S.ui.off || 0));
   const inPlan = k => S.plan && k >= 0 && k < S.plan.len;
   const past = []; for (let j = -7; j < 0; j++) { const p = pastDay(j); if (p && p.d.slots.some(Boolean)) { past.push(j); } else if (past.length) past.push(j); }
-  const chip = j => { const ds = addDays(iso(new Date()), j), dt = new Date(ds + 'T12:00:00');
+  const chip = j => { const ds = addDays(menuToday(), j), dt = new Date(ds + 'T12:00:00');
     const d = j < 0 ? (pastDay(j) || {}).d : inPlan(ti + j) ? S.plan.days[ti + j] : null, filled = d ? d.slots.filter(Boolean).length : 0;
     const ready=!!d&&d.slots.length>0&&d.slots.every(sl=>sl&&!sl.unsafe&&sl.status!=='skipped'),bought=!!S.shop.bought[ds];
-    const state=ready?(bought?'ready':'shopping'):'unplanned',stateLabel=ready?(bought?'Меню и покупки готовы':'Меню готово, остались покупки'):(filled?'Меню заполнено не полностью':'Меню не собрано');
+    const state=filled?(bought?'ready':'shopping'):'unplanned',stateLabel=filled?(bought?'Покупки отмечены':'Есть блюда, покупки не отмечены'):'Меню не собрано';
     const cls = (j === off ? ' on' : '') + (j === 0 ? ' today' : '') + (j < 0 ? ' past' : '')+' day-'+state;
-    return `<button class="daychip${cls}" data-off="${j}" aria-pressed="${j===off}" aria-label="${DOW[dt.getDay()]} ${dt.getDate()} ${MON[dt.getMonth()]}: ${stateLabel}"><span>${DOW[dt.getDay()]}</span><b>${dt.getDate()}</b><i class="day-state" aria-hidden="true">${ready&&bought?ic('shield'):ready?ic('shop'):'<span></span>'}</i></button>`; };
-  const completed=S.plan?.days[ti]?.slots.some(sl=>sl&&['eaten','skipped'].includes(sl.status)),today=new Date();
+    return `<button class="daychip${cls}" data-off="${j}" aria-pressed="${j===off}" aria-label="${DOW[dt.getDay()]} ${dt.getDate()} ${MON[dt.getMonth()]}: ${stateLabel}"><span>${DOW[dt.getDay()]}</span><b>${dt.getDate()}</b><i class="day-state" aria-hidden="true">${filled&&bought?ic('shield'):filled?ic('shop'):'<span></span>'}</i></button>`; };
+  const completed=S.plan?.days[ti]?.slots.some(sl=>sl&&['eaten','skipped'].includes(sl.status)),today=new Date(menuToday()+'T12:00:00');
   const finishedChip=completed?`<button class="daychip day-archive" data-completed="${ti}" aria-label="Завершённые блюда за ${today.getDate()} ${MON[today.getMonth()]}"><span>${DOW[today.getDay()]}</span><b>${today.getDate()}</b><i class="day-state">${ic('history')}</i></button>`:'';
   const strip = past.map(chip).join('')+finishedChip+[0,1,2,3,4,5,6].map(chip).join('');
   const placeStrip = () => { const st = v.querySelector('.strip'); if (!st) return;
@@ -1109,22 +1111,22 @@ function viewPlan() {
   const bindStrip = () => { placeStrip();v.querySelectorAll('[data-completed]').forEach(b=>b.onclick=()=>completedMealsPage(+b.dataset.completed)); v.querySelectorAll('.daychip[data-off]').forEach(b => b.onclick = () => { const j = +b.dataset.off, k = ti + j;
     if (j >= 0 && j === off && inPlan(k) && S.plan.days[k].slots.some(Boolean)) return dayPassport(k);
     stripKeep = v.querySelector('.strip').scrollLeft; S.ui.off = j; if (inPlan(k)) S.ui.day = k; save(); render(); }); };
-  const sdt = new Date(addDays(iso(new Date()), off) + 'T12:00:00'), dlabel = `${DOW[sdt.getDay()]}, ${sdt.getDate()} ${MON[sdt.getMonth()]}`;
+  const sdt = new Date(addDays(menuToday(), off) + 'T12:00:00'), dlabel = `${DOW[sdt.getDay()]}, ${sdt.getDate()} ${MON[sdt.getMonth()]}`;
   const goCollect = () => { S.ui.tab = 'collect'; save(); render(); };
   if (off < 0) { // прошедший день — только просмотр
     const p = pastDay(off), d = p && p.d;
     const meals = d && d.slots.some(Boolean) ? p.pat.map((m, i) => { const sl = d.slots[i]; if (!sl) return `<article class="meal empty-meal past"><p class="mtype">${m[1]}</p><p>Не выбрано</p></article>`;
-      const n = nut(sl.dish); return `<article class="meal past"><div class="mhead"><span class="mtype">${m[1]}${sl.status === 'eaten' ? ' · съедено' : sl.status === 'skipped' ? ' · пропущено' : ''}</span><span class="mname">${esc(sl.dish.name)}</span><span class="macro">${kbju(n)}</span></div></article>`; }).join('')
+      const n = nut(sl.dish); return `<article class="meal past"><div class="mhead"><span class="mtype">${m[1]}${sl.status === 'eaten' ? ' · съедено' : sl.status === 'skipped' ? ' · пропущено' : ''}</span><span class="mname">${esc(sl.dish.name)}</span><span class="macro">${kbju(n)}</span></div>${!sl.unsafe?`<div class="meal-status-actions"><button data-past-status="${addDays(menuToday(),off)}:${i}:skipped" aria-pressed="${sl.status==='skipped'}">${ic('skip')}Пропущено</button><button data-past-status="${addDays(menuToday(),off)}:${i}:eaten" aria-pressed="${sl.status==='eaten'}">${ic('take')}Съедено</button></div>`:''}</article>`; }).join('')
       : `<div class="empty"><h3>В этот день блюд не было</h3><p>Прошедшие дни показываются только для просмотра.</p></div>`;
-    v.innerHTML = `${appbar('Рацион', 'Прошедший день')}<nav class="strip" aria-label="Дни">${strip}</nav><p class="dayhint">${dlabel} · прошедший день, только просмотр</p><div class="meals">${meals}</div>`;
-    bindStrip(); return; }
-  if (!S.plan) { v.innerHTML = `${appbar('Рацион', 'С сегодняшнего дня')}${weightCard()}${b12Card()}<nav class="strip" aria-label="Дни">${strip}</nav><div class="empty"><p class="eyebrow">Рацион не собран</p><h3>Рацион на 7 дней с сегодняшнего</h3><p>Соберите рацион — блюда появятся здесь по дням, а список покупок — в «Продуктах».</p><button class="btn primary wide" id="go-collect">Собрать рацион</button></div>`; bindStrip(); bindNotes(v); $('#go-collect').onclick = goCollect; return; }
+    v.innerHTML = `${appbar('Рацион', 'Прошедший день')}<nav class="strip" aria-label="Дни рациона, смена дня в 01:00 МСК">${strip}</nav><p class="dayhint">${dlabel} · прошедший день</p><div class="meals">${meals}</div>`;
+    bindStrip();v.querySelectorAll('[data-past-status]').forEach(b=>b.onclick=()=>markPastMeal(...b.dataset.pastStatus.split(':')));return; }
+  if (!S.plan) { v.innerHTML = `${appbar('Рацион', 'С сегодняшнего дня')}${weightCard()}${b12Card()}<nav class="strip" aria-label="Дни рациона, смена дня в 01:00 МСК">${strip}</nav><div class="empty"><p class="eyebrow">Рацион не собран</p><h3>Рацион на 7 дней с сегодняшнего</h3><p>Соберите рацион — блюда появятся здесь по дням, а список покупок — в «Продуктах».</p><button class="btn primary wide" id="go-collect">Собрать рацион</button></div>`; bindStrip(); bindNotes(v); $('#go-collect').onclick = goCollect; return; }
   const day = ti + off, has = inPlan(day), pat = pattern();
   const filled = has && S.plan.days[day].slots.some(Boolean);
   const meals = filled ? (pat.map((m,i)=>({m,i})).filter(({i})=>{const sl=S.plan.days[day].slots[i];return sl&&!['eaten','skipped'].includes(sl.status);}).map(({m,i})=>mealCard(day,i,m)).join('')||'<section class="empty"><h3>Всё отмечено</h3><p>Завершённые блюда — в дне с отметкой истории слева.</p></section>') : `<div class="empty"><h3>На этот день блюд нет</h3><p>${has ? 'Соберите рацион, чтобы заполнить день.' : 'Этот день не входит в текущий рацион — он появится в следующем сборе.'}</p><button class="btn primary wide" id="go-collect">Собрать рацион</button></div>`;
   const end = new Date(addDays(S.plan.start, S.plan.len - 1) + 'T12:00:00');
   v.innerHTML = `${appbar('Рацион', `${S.plan.len} дн. · по ${end.getDate()} ${MON[end.getMonth()]}`)}${weightCard()}${b12Card()}
-  <nav class="strip" aria-label="Дни">${strip}</nav>
+  <nav class="strip" aria-label="Дни рациона, смена дня в 01:00 МСК">${strip}</nav>
   <p class="dayhint">${dlabel}${off === 0 ? ' · сегодня' : ''}</p>
   <div class="meals">${meals}${filled ? addonCard(day) : ''}</div>`;
   bindStrip(); bindNotes(v);bindMealStatus(v);
@@ -1169,6 +1171,15 @@ function mealCard(day, i, m) {
   </article>`;
 }
 function bindMealStatus(root,after){root.querySelectorAll('[data-meal-status]').forEach(b=>b.onclick=()=>{const [day,slot,status]=b.dataset.mealStatus.split(':'),sl=S.plan?.days[+day]?.slots[+slot];if(!sl||sl.unsafe||+day>todayIdx()||!['eaten','skipped'].includes(status))return;sl.status=sl.status===status?null:status;save();render();if(after)after();});}
+function markPastMeal(date,slot,status){
+ const H=S.lastWeek,i=H?Math.round((new Date(date+'T12:00:00')-new Date(H.start+'T12:00:00'))/864e5):-1,sl=H?.days[i]?.slots[+slot];
+ if(!sl||sl.unsafe||date>=menuToday()||!['eaten','skipped'].includes(status))return;
+ const previous=S.analytics.days[date],before=analyticsSnapshot(H,H.days[i],i,false,previous);
+ sl.status=sl.status===status?null:status;
+ const after=analyticsSnapshot(H,H.days[i],i,false,previous);
+ if(previous){for(const [pid,row]of Object.entries(previous.people||{})){row.missing=row.missing||{};const x=before.people[pid],y=after.people[pid];if(!x||!y)continue;for(const k of Object.keys({...x.values,...y.values}))row.values[k]=Math.max(0,(row.values[k]||0)+(y.values[k]||0)-(x.values[k]||0));row.filled=Math.max(0,(row.filled||0)+y.filled-x.filled);for(const k of Object.keys(y.missing))if(y.missing[k])row.missing[k]=true;}}else S.analytics.days[date]=after;
+ save();render();
+}
 function completedMealsPage(day){
  if(!S.plan?.days[day])return;const date=dayDate(day),pat=pattern(),slots=S.plan.days[day].slots;
  const content=slots.map((sl,i)=>sl&&['eaten','skipped'].includes(sl.status)?mealCard(day,i,pat[i]):'').join('');
@@ -1201,11 +1212,11 @@ function mealPage(day, i) { // блюдо — отдельное полноэк�
   const dt = new Date(addDays(S.plan.start, day) + 'T12:00:00'), fs = slotFactor(d, i), tot = fs.reduce((a, b) => a + b, 0), base = nut(d);
   sheet(`<p class="eyebrow">${m[1]} · ${DOW[dt.getDay()]}, ${dt.getDate()} ${MON[dt.getMonth()]}${sl.status === 'eaten' ? ' · съедено' : sl.status === 'skipped' ? ' · пропущено' : ''}</p>
    <section class="recipe-hero">${dishVisual(d, 'recipe-photo')}<h2 class="pg-title">${esc(d.name)}</h2></section>
-   <div class="grid4"><div><b>${r0(n.kcal)}</b><span>ккал</span></div><div><b>${r0(n.p)}</b><span>белки, г</span></div><div><b>${r0(n.f)}</b><span>жиры, г</span></div><div><b>${r0(n.c)}</b><span>углеводы, г</span></div></div>
+   <div class="grid4"><div><b>${r0(n.kcal)}</b><span>ккал</span></div><div><b>${r0(n.p)}</b><span>белки, грамм</span></div><div><b>${r0(n.f)}</b><span>жиры, грамм</span></div><div><b>${r0(n.c)}</b><span>углеводы, грамм</span></div></div>
    <div class="facts"><div><em>Готовка</em><b>${d.time} мин</b></div><div><em>Стоимость</em><b>≈ ${r0(famCost(d) / 10) * 10} ₽</b></div></div>
    ${S.marks.notes[d.id] ? `<p class="note">${ic('heart', 'sm')} ${esc(S.marks.notes[d.id])}</p>` : ''}
    <section class="recipe-block recipe-ingredients"><h4>${ic('pantry')}Ингредиенты на всех · ${r0(n.g)} г</h4><ul class="ing">${d.ing.map(x => `<li><span>${esc(x.name)}</span><b>${fmtAmt(x, x.g * ff)}</b></li>`).join('')}${d.salt || d.saltOrig ? '<li><span>Соль</span><b>по вкусу</b></li>' : ''}</ul></section>
-   ${stepsOf(d).length ? `<section class="recipe-block recipe-method"><h4>${ic('cooking')}Как готовить</h4><ol class="steps">${stepsOf(d).map(t => `<li>${recipeStep(t)}</li>`).join('')}</ol></section>` : ''}
+   ${stepsOf(d).length ? `<section class="recipe-block recipe-method"><h4>${ic('cooking')}Как готовить</h4>${RacionAtelier.cookingGuide(stepsOf(d))}</section>` : ''}
    ${S.people.length > 1 ? `<h4>Порции по людям</h4><ul class="ing">${S.people.map((p, k) => `<li><span>${esc(p.name)}</span><b>${r0(base.g * fs[k])} г · ${r0(base.kcal * fs[k])} ккал</b></li>`).join('')}</ul>` : ''}
    ${day <= ti ? `<div class="actions two"><button class="btn${sl.status === 'skipped' ? ' primary' : ' ghost'}" data-st="skipped">${ic('skip')} Пропущено</button><button class="btn${sl.status === 'eaten' ? ' primary' : ' ghost'}" data-st="eaten">${ic('take')} Съедено</button></div>` : ''}
    <button class="btn ghost wide" id="mp-replace"${sl.status||S.shop.bought[dayDate(day)]?' disabled':''}>Заменить блюдо</button>`, b => {
@@ -1226,7 +1237,7 @@ function dayPassport(day) { // только калории, БЖУ и клетч
   const filled = S.plan.days[day].slots.filter(Boolean).length, all = S.plan.days[day].slots.length;
   const dt = new Date(addDays(S.plan.start, day) + 'T12:00:00');
   sheet(`<p class="eyebrow">Паспорт дня</p><h2 class="pg-title">${DOW[dt.getDay()]}, ${dt.getDate()} ${MON[dt.getMonth()]}</h2>
-  <div class="grid4"><div><b>${r0(t.kcal)}</b><span>ккал</span></div><div><b>${r0(t.p)}</b><span>белки, г</span></div><div><b>${r0(t.f)}</b><span>жиры, г</span></div><div><b>${r0(t.c)}</b><span>углеводы, г</span></div></div>
+  <div class="grid4"><div><b>${r0(t.kcal)}</b><span>ккал</span></div><div><b>${r0(t.p)}</b><span>белки, грамм</span></div><div><b>${r0(t.f)}</b><span>жиры, грамм</span></div><div><b>${r0(t.c)}</b><span>углеводы, грамм</span></div></div>
   <p>Клетчатка ${r0(t.fib)} г на всех</p>
   ${filled < all ? `<p class="hint">Собрано ${filled} из ${all} приёмов.</p>` : ''}
   <h4>Приёмы дня</h4><ul class="ing">${pattern().map((m, i) => { const sl = S.plan.days[day].slots[i]; return `<li><span>${m[1]}${sl ? ' · ' + esc(sl.dish.name) : ''}</span><b>${sl ? r0(nut(sl.dish, famFactor(sl.dish, i)).kcal) + ' ккал' : '—'}</b></li>`; }).join('')}</ul>
@@ -1234,18 +1245,19 @@ function dayPassport(day) { // только калории, БЖУ и клетч
 }
 
 /* ---------- Аналитика: ежедневные снимки сохраняются дольше истории рецептов ---------- */
-function analyticsSnapshot(plan, day, i, current) {
+function analyticsSnapshot(plan, day, i, current, previous=null) {
   const pat = PATTERNS[plan.meals];
-  return RacionAnalytics.makeDay(day, addDays(plan.start, i), S.people, {
-    targets: p => RacionAnalytics.targets(p, personTargets(p), microNorm(p, S.settings.norms), S.settings.norms),
-    limits: p => RacionAnalytics.limits(p, personTargets(p), microNorm(p, S.settings.norms), S.settings.norms),
-    factors: (dish, slot) => S.people.map(p => Math.min(2.5, Math.max(.5, personTargets(p).E * pat[slot][2] / 100 / (nut(dish).kcal || 1)))),
+  const persons=previous?Object.entries(previous.people).map(([id,row])=>({...S.people.find(p=>p.id===id),id,name:row.name})):S.people;
+  return RacionAnalytics.makeDay(day, addDays(plan.start, i), persons, {
+    targets: p => previous?.people[p.id]?.targets || RacionAnalytics.targets(p, personTargets(p), microNorm(p, S.settings.norms), S.settings.norms),
+    limits: p => previous?.people[p.id]?.limits || RacionAnalytics.limits(p, personTargets(p), microNorm(p, S.settings.norms), S.settings.norms),
+    factors: (dish, slot) => persons.map(p => Math.min(2.5, Math.max(.5, (previous?.people[p.id]?.targets?.kcal||personTargets(p).E) * pat[slot][2] / 100 / (nut(dish).kcal || 1)))),
     addons: current ? planAddons()[i] || [] : []
   }, plan.meals);
 }
 function syncAnalytics() {
   if (!S.people.length || typeof RacionAnalytics === 'undefined') return;
-  const today = iso(new Date()), ledger = S.analytics.days;
+  const today = menuToday(), ledger = S.analytics.days;
   const capture = (plan, current) => {
     if (!plan?.days || !PATTERNS[plan.meals]) return;
     plan.days.forEach((day, i) => {
@@ -1258,7 +1270,7 @@ function syncAnalytics() {
   capture(S.lastWeek, false); capture(S.plan, true);
 }
 function analyticsMenuDays() {
-  const today = iso(new Date());
+  const today = menuToday();
   const days = Object.fromEntries(Object.entries(S.analytics.days).filter(([date, day]) => date <= today && Object.values(day.people || {}).some(p => p.filled !== 0)));
   if (S.plan?.days && PATTERNS[S.plan.meals]) S.plan.days.forEach((day, i) => {
     const date = addDays(S.plan.start, i);
@@ -1271,7 +1283,7 @@ function analyticsMenuDays() {
 function nutrientCalendar(id, pid = 'all') {
   const trigger = document.activeElement;
   const n = RacionAnalytics.data.nutrients.find(n => n.id === id); if (!n) return;
-  const today = iso(new Date()), menu = analyticsMenuDays(), until = Object.keys(menu).sort().slice(-1)[0] || today;
+  const today = menuToday(), menu = analyticsMenuDays(), until = Object.keys(menu).sort().slice(-1)[0] || today;
   const currentMonth = (until > today ? until : today).slice(0, 7);
   const history = RacionAnalytics.history(menu, until, pid);
   const notes = [...new Set(Object.values(menu).flatMap(day => Object.entries(day.people || {}).filter(([key]) => pid === 'all' || key === pid).map(([,p]) => p.limits?.[id]?.note)).filter(Boolean))];
@@ -1338,7 +1350,7 @@ function nutrientIdentity(n) {
 }
 function viewAnalytics() {
   syncAnalytics();
-  const now = iso(new Date()), period = ['week', 'month', 'all'].includes(S.ui.analyticsPeriod) ? S.ui.analyticsPeriod : 'week';
+  const now = menuToday(), period = ['week', 'month', 'all'].includes(S.ui.analyticsPeriod) ? S.ui.analyticsPeriod : 'week';
   const menu = analyticsMenuDays();
   const people = {}; Object.values(menu).forEach(d => Object.entries(d.people || {}).forEach(([id, p]) => people[id] = p.name));
   S.people.forEach(p => people[p.id] = p.name);
@@ -1376,16 +1388,17 @@ function viewAnalytics() {
       <div class="analytics-filter"><span class="filter-caption">Кто ест</span><button class="filter-trigger" id="a-person-open" aria-expanded="false" aria-controls="a-person-menu"><span>${selected === 'all' ? 'Вся семья' : esc(people[selected])}</span>${ic('down')}</button><div id="a-person-menu" class="filter-menu" hidden role="group" aria-label="Участник семьи">${[['all','Вся семья'],...Object.entries(people)].map(([id,name]) => `<button data-analytics-person="${esc(id)}" aria-pressed="${id === selected}">${esc(name)}<span aria-hidden="true">${id === selected ? '✓' : ''}</span></button>`).join('')}</div></div>
       <div class="analytics-filter"><span class="filter-caption">Период</span><button class="filter-trigger" id="a-period-open" aria-expanded="false" aria-controls="a-period-menu"><span>${period === 'week' ? '7 дней' : period === 'month' ? '30 дней' : 'Всё время'}</span>${ic('down')}</button><div id="a-period-menu" class="filter-menu" hidden role="group" aria-label="Период аналитики">${[['week','7 дней рациона'],['month','30 дней рациона'],['all','За всё время']].map(([key,label]) => `<button data-period="${key}" aria-pressed="${period === key}">${label}<span aria-hidden="true">${period === key ? '✓' : ''}</span></button>`).join('')}</div></div>
     </div>
-    ${RacionAtelier.overview(a,{dates:chosenDates,menu,selected,mode:S.ui.analyticsView||'overview',trendOffset:S.ui.analyticsTrendOffset||0})}
+    ${RacionAtelier.overview(a,{dates:chosenDates,menu,selected,mode:S.ui.analyticsView||'overview',scope:S.ui.analyticsScope||'micro',trendOffset:S.ui.analyticsTrendOffset||0})}
     <div class="analytics-history"><strong>${since ? 'Меню с ' + since : 'История ещё не началась'}</strong><span>${history.days} ${ruDays(history.days)} с записями${selected === 'all' ? ' · семья' : ' · ' + esc(people[selected])}${partial ? ` · неполных: ${partial}` : ''}</span></div>
     ${history.days < 30 ? `<aside class="analytics-caution" role="note"><div class="caution-heading"><strong>${ic('bell')}Предварительная сводка</strong><span class="history-counter">${history.days} / 30 дней</span></div><p>Менее 30 дней меню — пока недостаточно для устойчивой картины питания.</p><details><summary>Подробнее об оценке</summary><p>Учтено ${history.days} ${ruDays(history.days)} собранного рациона, включая будущие даты. Это состав меню, а не подтверждение съеденного. Даже 30 дней не подтверждают фактическое потребление.</p></details></aside>` : ''}
     <details class="analytics-method"><summary>${ic('help')}Как считаются показатели</summary><p class="hint analytics-note">По дням собранного рациона, включая будущие даты и неотмеченные приёмы. Период выбирает последние 7 или 30 заполненных дат меню, а не прошедшие календарные дни. История хранится на этом устройстве; пустые дни исключены. Частично заполненный день учитывается, но его полный дневной ориентир не уменьшается — дополните меню перед оценкой. Пропущенные блюда исключены. Это состав меню, а не подтверждение съеденного. Границы суммируются за дни с данными, с учётом норм каждого человека. 100% потребности не означает верхний предел.</p></details>
     `;
   document.querySelectorAll('[data-insight-view]').forEach(b=>b.onclick=()=>{S.ui.analyticsView=b.dataset.insightView;S.ui.analyticsTrendOffset=0;save();render();});
   const openSet=(kind,value)=>{const titles={vitamin:'Витамины',mineral:'Минералы',amino:'Аминокислоты',fat:'Жирные кислоты',macro:'Энергия и БЖУ',carb:'Клетчатка и сахара',energy:'Энергия',other:'Другие показатели',normal:'В диапазоне',low:'Ниже ориентира',high:'Выше границы'};
-   const ns=RacionAnalytics.data.nutrients.filter(n=>kind==='group'?(RacionAtelier.categories.find(c=>c.id===value)?.groups||[value]).includes(n.group):RacionAtelier.stateFor(a,n)===value);
+   const ns=RacionAnalytics.data.nutrients.filter(n=>kind==='group'?(RacionAtelier.categories.find(c=>c.id===value)?.groups||[value]).includes(n.group):RacionAtelier.inScope(n,S.ui.analyticsScope||'micro')&&RacionAtelier.stateFor(a,n)===value);
    sheet(`<p class="eyebrow">Аналитика · ${a.days} дн.</p><h2>${titles[value]}</h2><div class="nutrient-category-list">${a.days?RacionAnalytics.ordered(ns,a.ranges).map(card).join(''):'<p class="hint">Нет данных за выбранный период.</p>'}${a.days&&!ns.length?'<p class="hint">Таких показателей за выбранный период нет.</p>':''}</div>`,root=>root.querySelectorAll('[data-nutrient]').forEach(el=>{el.onclick=()=>nutrientCalendar(el.dataset.nutrient,selected);el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();el.click();}};}),{full:true,navKey:'nutrient-set:'+kind+':'+value});};
   document.querySelectorAll('[data-insight-group]').forEach(b=>b.onclick=()=>openSet('group',b.dataset.insightGroup));
+  document.querySelectorAll('[data-insight-scope]').forEach(b=>b.onclick=()=>{S.ui.analyticsScope=b.dataset.insightScope;S.ui.analyticsTrendOffset=0;save();render();});
   document.querySelectorAll('[data-insight-state]').forEach(b=>b.onclick=()=>openSet('state',b.dataset.insightState));
   document.querySelectorAll('[data-trend-step]').forEach(b=>b.onclick=()=>{S.ui.analyticsTrendOffset=Math.max(0,(S.ui.analyticsTrendOffset||0)+Number(b.dataset.trendStep));save();render();});
   $('#view').querySelectorAll('[data-nutrient]').forEach(el => {
@@ -1409,14 +1422,14 @@ function viewAnalytics() {
 let autoRun = null;
 function viewCollect() {
   const c = S.collect, st = S.settings, med = Object.values(st.medical).some(Boolean), busy = !!autoRun;
-  const pat = pattern(), len = S.plan ? S.plan.len : st.planLen, start = S.plan ? S.plan.start : iso(new Date());
+  const pat = pattern(), len = S.plan ? S.plan.len : st.planLen, start = S.plan ? S.plan.start : menuToday();
   const started = S.plan && S.plan.days.some(d => d.slots.some(Boolean));
   const totalSlots=len*pat.length,filledSlots=S.plan?S.plan.days.reduce((n,d)=>n+d.slots.filter(Boolean).length,0):0;
   const wishes = allSlots().filter(sl => sl.fromDesired && !sl.leftover);
   const selectedDates = S.ui.wishDates || [];
   const mealOptions = [...new Set(pat.map(m => m[0]))].map(t => `<option value="${t}"${S.ui.wishType === t ? ' selected' : ''}>${pat.find(m => m[0] === t)[1]}</option>`).join('');
   const cooking = pat.map((m, slot) => `<div class="meal-difficulty"><span class="meal-difficulty-title">${ic(({b:'breakfast',l:'lunch',d:'dinner',s:'snack'})[m[0]])}<span>${m[1]}${m[0] === 's' && pat.filter(x => x[0] === 's').length > 1 ? ' ' + (pat.slice(0, slot + 1).filter(x => x[0] === 's').length) : ''}</span></span><div class="secgrid">${SECTIONS.map(([title], i) => `<button class="secbtn${secs(slot).includes(i) ? ' on' : ''}" data-slot="${slot}" data-sec="${i}" aria-pressed="${secs(slot).includes(i)}" aria-label="${m[1]}: ${title}"><b>${SEC_TIME[i][0]}</b><small>${SEC_TIME[i][1]}</small></button>`).join('')}</div></div>`).join('');
-  const dates = Array.from({length: len}, (_, i) => { const date = addDays(start, i), dt = new Date(date + 'T12:00:00'); return `<button class="wish-day${selectedDates.includes(date) ? ' on' : ''}" data-wish-date="${date}" aria-label="${dt.toLocaleDateString('ru-RU', {day:'numeric',month:'long',weekday:'long'})}" aria-pressed="${selectedDates.includes(date)}"${date < iso(new Date()) ? ' disabled' : ''}><span>${DOW[dt.getDay()]}</span><b>${dt.getDate()}</b></button>`; }).join('');
+  const dates = Array.from({length: len}, (_, i) => { const date = addDays(start, i), dt = new Date(date + 'T12:00:00'); return `<button class="wish-day${selectedDates.includes(date) ? ' on' : ''}" data-wish-date="${date}" aria-label="${dt.toLocaleDateString('ru-RU', {day:'numeric',month:'long',weekday:'long'})}" aria-pressed="${selectedDates.includes(date)}"${date < menuToday() ? ' disabled' : ''}><span>${DOW[dt.getDay()]}</span><b>${dt.getDate()}</b></button>`; }).join('');
   $('#view').innerHTML = `${appbar('Сбор рациона', 'Настройки меню')}
     <div class="collect-summary"><span><b>${len} дней</b><small>${pat.length} ${pat.length<5?'приёма':'приёмов'} в день</small></span><span class="collect-filled"><b>${filledSlots} / ${totalSlots}</b><small>блюд собрано</small></span></div>
     ${med ? '<div class="warn box collect-warning">Отмечено состояние здоровья, при котором автоматический рацион не подходит. Составьте питание вместе с врачом.</div>' : ''}
@@ -1517,7 +1530,7 @@ async function autoCollect() {
   }
   if (S.plan !== requestedPlan || S.feed?.active) return toast('Рацион изменился. Запустите автосбор ещё раз.');
   const job = autoRun = {cancelled: false}, plan = S.plan;
-  S.firstCollect = S.firstCollect || iso(new Date()); S.feed = null; S.ui.autoResult = null;
+  S.firstCollect = S.firstCollect || menuToday(); S.feed = null; S.ui.autoResult = null;
   let added = 0, failure = '';
   try {
     S.ui.autoProgress = 'Загружаем подходящие блюда…'; render(); await poolFill();
@@ -1570,7 +1583,7 @@ async function addDesired(name, type, dates = []) {
   if (Object.values(S.settings.medical).some(Boolean)) return toast('Автоматический подбор отключён в настройках здоровья');
   if (!name) return toast('Впишите название блюда');
   if (!S.plan) newPlan();
-  const plan = S.plan, pat = pattern(), today = iso(new Date()), requested = [...new Set(dates)].sort();
+  const plan = S.plan, pat = pattern(), today = menuToday(), requested = [...new Set(dates)].sort();
   const find = day => { const slot = pat.findIndex((m, j) => m[0] === type && !plan.days[day].slots[j]); return slot >= 0 ? {day, slot} : null; };
   let targets = requested.map(date => { const day = Math.round((new Date(date + 'T12:00:00') - new Date(plan.start + 'T12:00:00')) / 864e5); return date >= today && day >= 0 && day < plan.len ? find(day) : null; }).filter(Boolean);
   if (!requested.length) { for (let day = Math.max(0, todayIdx()); day < plan.len; day++) { const target = find(day); if (target) { targets = [target]; break; } } }
@@ -1601,7 +1614,7 @@ async function startCollect() {
   if (!S.plan) newPlan();
   const first = firstEmpty();
   if (!first) { S.ui.tab = 'plan'; save(); render(); toast('Рацион уже собран. Заменить блюдо можно в разделе «Рацион».'); return; }
-  S.firstCollect = S.firstCollect || iso(new Date());
+  S.firstCollect = S.firstCollect || menuToday();
   if (!Server.on()) return startFeed(first[0], first[1], false);
   const opening = startFeed(first[0], first[1], false, true);
   return authorizeFeed(S.feed, opening);
@@ -1683,10 +1696,10 @@ function cardHtml(d, m, slot, under, collapsed=false) { // under — следу�
    <div class="dc-content" tabindex="0" role="region" aria-label="Сведения о блюде"><div class="dc-hero">${dishVisual(d, 'feed-photo')}
     <div class="dc-head"><h3 class="cname">${esc(d.name)}</h3></div></div>
    <div class="dc-body">
-    <div class="grid4 kb"><div><b>${r0(n.kcal)}</b><span>ккал</span></div><div><b>${r0(n.p)}</b><span>белки, г</span></div><div><b>${r0(n.f)}</b><span>жиры, г</span></div><div><b>${r0(n.c)}</b><span>углев., г</span></div></div>
+    <div class="grid4 kb"><div><b>${r0(n.kcal)}</b><span>ккал</span></div><div><b>${r0(n.p)}</b><span>белки, грамм</span></div><div><b>${r0(n.f)}</b><span>жиры, грамм</span></div><div><b>${r0(n.c)}</b><span>углев., г</span></div></div>
     <div class="facts"><div><em>Готовка</em><b>${d.time} мин</b></div><div><em>Стоимость</em><b>≈ ${r0(famCost(d) / 10) * 10} ₽</b></div></div>
     <div class="ingbox" id="ingbox">${S.marks.notes[d.id] ? `<p class="note">${esc(S.marks.notes[d.id])}</p>` : ''}<p class="ingh">Ингредиенты · на ${S.people.length > 1 ? 'всю семью' : 'вас'}</p><ul class="ings">${ing}</ul>
-     ${stepsOf(d).length ? `<p class="ingh">Как готовить</p><ol class="csteps">${stepsOf(d).map(t => `<li>${recipeStep(t)}</li>`).join('')}</ol>` : ''}</div>
+     ${stepsOf(d).length ? `<p class="ingh">Как готовить</p>${RacionAtelier.cookingGuide(stepsOf(d))}` : ''}</div>
    </div></div></article>`;
 }
 function feedActionsHtml(pending=false) {
@@ -1927,13 +1940,15 @@ function storeIngredient(i) {
   return Number.isFinite(value)&&value>=0?{...i,price:value,storePriceKnown:true}:i;
 }
 function storeHtml() {
-  return `<button type="button" id="shop-store" class="store-placeholder" aria-disabled="true" aria-label="Магазин — пока недоступно"><span>Магазин</span></button>`;
+  return `<button type="button" id="shop-store" class="store-placeholder" aria-haspopup="dialog"><span>${esc(selectedPriceStore()?.name||'Магазин')}</span></button>`;
 }
 function shopTools(total=0,budget=0) {
   const over=budget>0&&total>budget;
-  return `<div class="shop-tools">${storeHtml()}<button class="btn ghost price-review-btn" id="s-prices">${ic('analytics')}<span>Посмотреть цены${over?`<small>Перерасход ≈ ${r0(total-budget)} ₽</small>`:''}</span>${ic('chev')}</button></div>`;
+  return `<div class="shop-tools">${storeHtml()}<button class="btn ghost price-review-btn" id="s-prices"><span>Посмотреть цены${over?`<small>Перерасход ≈ ${r0(total-budget)} ₽</small>`:''}</span></button></div>`;
 }
-function bindStore() {}
+function bindStore(){const b=$('#shop-store');if(b)b.onclick=()=>{const stores=[['seven','Семь шагов'],['magnit','Магнит'],['pyaterochka','Пятёрочка'],['vkusvill','ВкусВилл'],['azbuka','Азбука вкуса']],selected=S.priceSources.selected;
+ sheet(`<h2>Магазин</h2><p class="hint">Цены магазина появятся после подключения источника. Пока расчёт использует базовые цены.</p><div class="store-options">${[['catalog','Базовые цены'],...stores].map(([id,name])=>`<button data-store-select="${id}" aria-pressed="${id===selected}">${esc(name)}</button>`).join('')}</div>`,root=>root.querySelectorAll('[data-store-select]').forEach(x=>x.onclick=()=>{const id=x.dataset.storeSelect,item=stores.find(s=>s[0]===id);if(item&&!S.priceSources.stores.some(s=>s.id===id))S.priceSources.stores.push({id,name:item[1]});S.priceSources.selected=id;save();closeSheet();render();}),{navKey:'store-picker'});
+};}
 function dishPrice(d,slot) {
   const factor=famFactor(d,slot),delta=d.ing.reduce((sum,i)=>{const source=storeIngredient(i);return sum+(source.storePriceKnown?(source.price-(+i.price||0))*i.g*factor/1000:0);},0);
   return Math.max(0,famCost(d)+delta);
@@ -1967,15 +1982,20 @@ function canRemovePrice(day,slot){const sl=S.plan?.days[day]?.slots[slot];if(!sl
 function removePriceMeal(day,slot){if(!canRemovePrice(day,slot))return;const plan=S.plan,old=plan.days[day].slots[slot];sheet(`<h2>Убрать блюдо?</h2><p>${esc(old.dish.name)}</p><p class="hint">Блюдо исчезнет из меню и расчёта покупок. Его можно будет подобрать снова.</p><div class="actions two"><button class="btn ghost" id="price-remove-cancel">Оставить</button><button class="btn primary" id="price-remove-confirm">Убрать</button></div>`,root=>{root.querySelector('#price-remove-cancel').onclick=closeSheet;root.querySelector('#price-remove-confirm').onclick=()=>{if(S.plan!==plan||plan.days[day].slots[slot]!==old||!canRemovePrice(day,slot)){closeSheet();return;}const next=plan.days[day+1]?.slots[slot];plan.days[day].slots[slot]=null;if(next?.leftover&&next.dish.id===old.dish.id)plan.days[day+1].slots[slot]=null;S.shop.checked={};feedback(old.dish,'skip');save();closeSheet();render();};});}
 function viewPrices() {
   const meals=priceMeals(),store=selectedPriceStore();
-  $('#view').innerHTML=`${appbar('Цены рациона',store?.name||'Самое дорогое — сверху',{back:true})}<p class="hint price-intro">Цены на семью · ориентировочно</p><div class="price-meals">${meals.length?meals.map(({day,slot,sl,price})=>`<article class="price-meal">${dishVisual(sl.dish,'price-photo')}<div class="price-info"><small>${esc(fmtDates([day],true))} · ${pattern()[slot][1]}</small><h2>${esc(sl.dish.name)}</h2><b>≈ ${r0(price)} ₽</b></div><div class="price-actions"><button class="price-side" data-price-remove="${day}:${slot}" aria-label="Убрать ${esc(sl.dish.name)} из рациона"${canRemovePrice(day,slot)?'':' disabled'}>${ic('remove')}</button><button class="btn ghost price-replace" data-price-replace="${day}:${slot}"${sl.status||sl.leftover||S.shop.bought[addDays(S.plan.start,day)]||Object.values(S.settings.medical).some(Boolean)?' disabled':''}>${sl.leftover?'Повтор блюда':S.shop.bought[addDays(S.plan.start,day)]?'Уже закуплено':'Заменить блюдо'}</button><button class="price-side price-heart" data-price-like="${day}:${slot}" aria-label="Нравится ${esc(sl.dish.name)}" aria-pressed="${S.marks.like.includes(sl.dish.name)}">${ic('heart')}</button></div></article>`).join(''):'<div class="empty"><h2>Рацион ещё не собран</h2></div>'}</div><p id="price-message" role="status" aria-live="polite"></p>`;
+  $('#view').innerHTML=`${appbar('Цены рациона',store?(Object.keys(S.priceSources.prices[store.id]||{}).length?store.name:store.name+' · базовые цены'):'Самое дорогое — сверху',{back:true})}<p class="hint price-intro">Цены на семью · ориентировочно</p><div class="price-meals">${meals.length?meals.map(({day,slot,sl,price})=>`<article class="price-meal"><button class="price-open" data-price-open="${day}:${slot}" aria-label="Открыть ${esc(sl.dish.name)}">${dishVisual(sl.dish,'price-photo')}<span class="price-info"><small>${esc(fmtDates([day],true))} · ${pattern()[slot][1]}</small><h2>${esc(sl.dish.name)}</h2><b>≈ ${r0(price)} ₽</b></span></button><div class="price-actions"><button class="price-side" data-price-remove="${day}:${slot}" aria-label="Убрать ${esc(sl.dish.name)} из рациона"${canRemovePrice(day,slot)?'':' disabled'}>${ic('remove')}</button><button class="btn ghost price-replace" data-price-replace="${day}:${slot}"${sl.status||sl.leftover||S.shop.bought[addDays(S.plan.start,day)]||Object.values(S.settings.medical).some(Boolean)?' disabled':''}>${sl.leftover?'Повтор блюда':S.shop.bought[addDays(S.plan.start,day)]?'Уже закуплено':'Заменить блюдо'}</button><button class="price-side price-heart" data-price-like="${day}:${slot}" aria-label="Нравится ${esc(sl.dish.name)}" aria-pressed="${S.marks.like.includes(sl.dish.name)}">${ic('heart')}</button></div></article>`).join(''):'<div class="empty"><h2>Рацион ещё не собран</h2></div>'}</div><p id="price-message" role="status" aria-live="polite"></p>`;
+  document.querySelectorAll('[data-price-open]').forEach(b=>b.onclick=()=>mealPage(...b.dataset.priceOpen.split(':').map(Number)));
   document.querySelectorAll('[data-price-remove]').forEach(button=>button.onclick=()=>removePriceMeal(...button.dataset.priceRemove.split(':').map(Number)));
   document.querySelectorAll('[data-price-like]').forEach(button=>button.onclick=()=>{const [day,slot]=button.dataset.priceLike.split(':').map(Number),d=S.plan?.days[day]?.slots[slot]?.dish;if(d){toggleDishLike(d);save();viewPrices();}});
   document.querySelectorAll('[data-price-replace]').forEach(button=>button.onclick=async()=>{const [day,slot]=button.dataset.priceReplace.split(':').map(Number);button.disabled=true;button.textContent='Подбираем…';const result=await replaceCheaper(day,slot,false);if(S.ui.tab!=='prices')return;viewPrices();$('#price-message').textContent=result?`${result.after}. Примерная стоимость ${r0(result.price)} ₽.`:'Другого подходящего варианта пока нет. Блюдо сохранено.';});
 }
+function budgetPage(){const meals=priceMeals(),planned=meals.reduce((n,m)=>n+m.price,0),rows=S.plan?S.plan.days.map((_,i)=>({date:addDays(S.plan.start,i),price:meals.filter(m=>m.day===i).reduce((n,m)=>n+m.price,0)})):[];
+ const money=n=>new Intl.NumberFormat('ru-RU',{maximumFractionDigits:0}).format(n)+' ₽';
+ sheet(`<h2>Бюджет рациона</h2><label class="field col"><span>Лимит на семью, ₽</span><input id="budget-value" inputmode="numeric" autocomplete="off" value="${Math.round(S.collect.budget)}"></label><p class="budget-preview">${money(S.collect.budget)}</p><div class="budget-stats"><span>Оценка блюд<b>${money(planned)}</b></span><span>Разница с лимитом<b id="budget-delta">${money(S.collect.budget-planned)}</b></span></div><div class="budget-days">${rows.map(r=>`<div><span>${new Date(r.date+'T12:00:00').toLocaleDateString('ru-RU',{day:'numeric',month:'short'})}</span><i style="--bar:${planned?Math.round(r.price/Math.max(...rows.map(x=>x.price),1)*100):0}%"></i><b>${money(r.price)}</b></div>`).join('')}</div><p class="hint">Ориентировочная стоимость блюд; фасовки и остатки учитываются отдельно в закупке.</p><button class="btn primary wide" id="budget-save">Сохранить</button>`,root=>{const input=root.querySelector('#budget-value');input.oninput=()=>{input.value=input.value.replace(/[^0-9]/g,'').slice(0,9);root.querySelector('.budget-preview').textContent=money(+input.value||0);root.querySelector('#budget-delta').textContent=money((+input.value||0)-planned);};root.querySelector('#budget-save').onclick=()=>{S.collect.budget=+input.value||0;save();closeSheet();render();};},{full:true,navKey:'budget'});
+}
 function viewShop(){
  const days=S.plan?shopDays().sel:[],list=S.plan?shopList(days):[],total=list.reduce((sum,x)=>sum+(x.has?0:x.price||0),0),budget=S.collect.budget;
- $('#view').innerHTML=`${appbar('Продукты','Всё для вашей недели')}${fridgeHtml()}${shopTools(total,budget)}<section class="product-budget"><p class="eyebrow">${ic('budget')}Бюджет рациона</p><div><strong>${r0(budget)} ₽</strong><span>Покупки ≈ ${r0(total)} ₽</span></div></section><button class="shopping-entry" id="open-shopping-list">${ic('shop')}<span><strong>Список покупок</strong><small>${list.length?list.length+' поз. · по вашему меню':'Добавьте блюда в рацион'}</small></span>${ic('chev')}</button>`;
- bindFridge();$('#open-shopping-list').onclick=()=>{S.ui.tab='shopping-list';save();render();};
+ $('#view').innerHTML=`${appbar('Продукты','Всё для вашей недели')}${fridgeHtml()}${shopTools(total,budget)}<button class="product-budget" id="shop-budget" aria-haspopup="dialog"><p class="eyebrow">${ic('budget')}Бюджет рациона</p><div><strong>${new Intl.NumberFormat('ru-RU',{maximumFractionDigits:0}).format(budget)} ₽</strong><span>Покупки ≈ ${r0(total)} ₽</span></div></button><button class="shopping-entry" id="open-shopping-list">${ic('shop')}<span><strong>Список покупок</strong><small>${list.length?list.length+' поз. · по вашему меню':'Добавьте блюда в рацион'}</small></span>${ic('chev')}</button>`;
+ bindStore();bindFridge();$('#s-prices').onclick=()=>{S.ui.tab='prices';save();render();};$('#shop-budget').onclick=budgetPage;$('#open-shopping-list').onclick=()=>{S.ui.tab='shopping-list';save();render();};
 }
 function viewShoppingList() {
   const v = $('#view');
@@ -2044,18 +2064,18 @@ function cheapen() {
 }
 
 /* ---------- Настройки ---------- */
-const SET_PAGES = [['look','Оформление','Тема и акцент'],['family','Семья','Люди и их нормы'],['life','Образ жизни','Работа, тренировки, цель'],['tastes','Мои вкусы','Тест, круги блюд, пометки, обмен'],['diet','Рацион и питание','Приёмы, тип питания, аллергии'],['health','Здоровье','Важное предупреждение'],['key','Ключ доступа','Подписка'],['history','История','Прошедшие 7 дней'],['data','Данные','Удаление с устройства'],['system','Системный','Последний запрос к серверу']];
-const SET_IC = {look:'look', family:'family', life:'leaf', diet:'dish', tastes:'heart', health:'shield', key:'key', history:'history', data:'data', system:'code'};
+const SET_PAGES = [['life','Образ жизни','Работа, тренировки, цель'],['tastes','Мои вкусы','Предпочтения и избранное'],['diet','Рацион и питание','Приёмы и ограничения'],['health','Здоровье','Важные сведения'],['key','Подписка','Ключ доступа и срок'],['look','Оформление','Внешний вид'],['privacy','Условия и данные','Документы и данные устройства']];
+const SET_IC = {look:'look', family:'family', life:'leaf', diet:'dish', tastes:'heart', health:'shield', key:'key', history:'history', data:'data', system:'code',privacy:'shield'};
 function viewSettings() {
-  const st = S.settings, M = S.marks, pg = S.ui.set, v = $('#view');
+  const st = S.settings, M = S.marks, v = $('#view');let pg=S.ui.set;if(['family','history','system','data'].includes(pg)){pg=pg==='data'?'privacy':null;S.ui.set=pg;}
   if (!pg) {
     const me = S.people[0], t = personTargets(me);
     v.innerHTML = `${appbar('Настройки', 'Профиль и приложение', {back: true})}
-    <button class="profile" data-person="${me.id}"><span class="mono">${esc(me.name.slice(0, 1).toUpperCase())}</span><span><b>${esc(me.name)}</b><small>${r0(t.E)} ккал · белок ${r0(t.P)} г в день</small></span>${ic('chev', 'sm')}</button>
+    <div class="settings-people">${S.people.map((p,i)=>{const t=personTargets(p);return `<button class="profile" data-person="${esc(p.id)}"><span class="mono">${esc(p.name.slice(0,1).toUpperCase())}</span><span><b>${esc(p.name)}</b><small>${i===0?'Владелец':'Участник'} · ${r0(t.E)} ккал в день</small></span>${ic('chev')}</button>`}).join('')}</div>${S.people.length<10?'<button class="btn ghost wide" id="st-add-root">Добавить человека</button>':''}
     <nav class="rows">${SET_PAGES.map(([k, t, s]) => `<button class="row" data-set="${k}"><span class="medal">${ic(SET_IC[k])}</span><span><b>${t}</b><small>${s}</small></span>${ic('chev', 'sm')}</button>`).join('')}</nav>
-    <p class="hint center">Мой рацион · версия 0.30.0</p>`;
+    <p class="hint center">Мой рацион · версия 0.41.0</p>`;
     v.querySelectorAll('[data-set]').forEach(b => b.onclick = () => { openSettingsPage(b.dataset.set); });
-    v.querySelector('[data-person]').onclick = () => editPerson(me);
+    v.querySelectorAll('[data-person]').forEach(b=>b.onclick=()=>editPerson(S.people.find(p=>p.id===b.dataset.person)));const add=$('#st-add-root');if(add)add.onclick=()=>editPerson(null);
     return;
   }
   if(pg==='person'){viewPersonSettings();return;}
@@ -2093,7 +2113,7 @@ function viewSettings() {
     ${L ? `<h4>Запрос · ${esc(L.path)} · ${new Date(L.at).toLocaleTimeString('ru-RU')} · ${L.status || 'нет связи'} · ${L.ms} мс</h4><pre class="code">${esc(JSON.stringify(L.req, null, 2))}</pre><h4>Ответ</h4><pre class="code">${esc(JSON.stringify(L.res, null, 2))}</pre>
     <button class="btn ghost wide" id="sys-copy">Скопировать запрос и ответ</button>` : '<div class="empty"><h3>Запросов ещё не было</h3><p>Они появятся после проверки ключа или подбора нового блюда.</p></div>'}`;
   }
-  if (pg === 'data') body = `<p class="hint">Все данные хранятся только на этом устройстве.</p><button class="btn ghost wide danger" id="st-wipe">Удалить все данные</button>`;
+  if (pg === 'privacy') body = `<section class="panel privacy-documents"><h3>Документы сервиса</h3><p class="hint">Документы появятся здесь после публикации владельцем сервиса.</p></section>` +  `<p class="hint">Рацион, холодильник, семья и вкусы хранятся на этом устройстве. Удаление ниже не удаляет серверные данные подписки.</p><button class="btn ghost wide danger" id="st-wipe">Удалить все данные</button>`;
   v.innerHTML = `${appbar(title, 'Настройки', {back: true})}${body}`;
   v.querySelectorAll('[data-life-person]').forEach(b=>b.onclick=()=>openSettingsPage('life-person',{personId:b.dataset.lifePerson,lifeReturn:'life'}));
   v.querySelectorAll('[data-theme-set]').forEach(b => b.onclick = () => { S.theme = b.dataset.themeSet; save(); render(); });
@@ -2367,7 +2387,7 @@ function settingsBack(){appBack();}
 function editPerson(p) {openSettingsPage('person',{personId:p?.id||'new',personReturn:S.ui.set||'root'});}
 function viewPersonSettings() {
   const p=S.people.find(p=>p.id===S.ui.personId)||null,v=$('#view');
-  if(!p&&S.ui.personId!=='new'){S.ui.set='family';save();viewSettings();return;}
+  if(!p&&S.ui.personId!=='new'){S.ui.set=null;save();viewSettings();return;}
   v.innerHTML=`${appbar(p?p.name:'Новый человек','Семья',{back:true})}<section class="person-editor">${personForm(p||{sex:'f',age:30,height:165,weight:60})}
    ${`<button class="person-life-link" id="pp-life"><span class="medal">${ic('leaf')}</span><span><b>Образ жизни</b><small>Работа, тренировки и цель</small></span>${ic('chev')}</button>`}
    <div class="actions two">${p&&S.people.length>1?'<button class="btn ghost danger" id="pp-del">Удалить</button>':'<span></span>'}<button class="btn primary" id="pp-save">Сохранить</button></div></section>`;
@@ -2416,4 +2436,9 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && !location.
   const had = !!navigator.serviceWorker.controller; let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !reloaded) { reloaded = true; location.reload(); } });
   navigator.serviceWorker.register('sw.js', {updateViaCache: 'none'}).then(r => r.update()).catch(() => {}); }
+
+let dayBoundaryTimer=null,lastMenuDate=menuToday();
+function scheduleMenuDay(){clearTimeout(dayBoundaryTimer);const next=Date.parse(addDays(menuToday(),1)+'T01:00:00+03:00');dayBoundaryTimer=setTimeout(()=>{if(menuToday()!==lastMenuDate){if(autoRun)autoRun.cancelled=true;lastMenuDate=menuToday();render();}scheduleMenuDay();},Math.max(100,Math.min(2147483647,next-Date.now()+100)));}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(menuToday()!==lastMenuDate){if(autoRun)autoRun.cancelled=true;lastMenuDate=menuToday();render();}scheduleMenuDay();}});scheduleMenuDay();
+
 })();
