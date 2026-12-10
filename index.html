@@ -2087,6 +2087,9 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 .cooking-glyph {display:inline-block;width:25px;height:25px;flex-shrink:0;color:#d9c995}.cooking-tile>.cooking-glyph {width:62px;height:62px;flex:0 0 62px;margin:8px 0 14px;padding:8px;border:1px solid #a7bd9130;border-radius:17px;background:#082a2060;color:#dce7c8;box-sizing:border-box}.step-cue>.cooking-glyph{width:26px;height:26px}
 
 :root[data-theme="garden"] #sheet.full .sheet-card:has(>#sheet-body>.recipe-hero) {padding-inline:0}:root[data-theme="garden"] #sheet.full .sheet-card:has(>#sheet-body>.recipe-hero)>.sheet-grip {margin-inline:12px}
+/* A reservation is a view over the same inventory balance, never a duplicate stock item. */
+.stock-card.stock-reserved{border-color:#c4a84e;box-shadow:inset 4px 0 0 #c4a84e,var(--surface-polish)}
+.stream-dish .dish-visual{width:100%;aspect-ratio:4/3;overflow:hidden}
 
 </style>
 </head><body>
@@ -2095,12 +2098,13 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 <nav id="nav" aria-label="Разделы"><div></div></nav>
 <div id="sheet" hidden><div class="sheet-card" role="dialog" aria-modal="true" tabindex="-1"><div class="sheet-grip"><button class="btn ghost sm" id="sheet-close">Закрыть</button></div><div id="sheet-body"></div></div></div>
 <div id="toast" role="status" hidden></div>
-<script src="data.js?v=1796824968"></script>
-<script src="nutrition-data.js?v=1796824968"></script>
-<script src="analytics.js?v=1796824968"></script>
-<script src="packaging-data.js?v=1796824968"></script>
-<script src="pantry.js?v=1796824968"></script>
-<script src="atelier.js?v=1796824968"></script>
-<script src="app.js?v=1796824968"></script>
+<script src="data.js?v=1796925286"></script>
+<script src="nutrition-data.js?v=1796925286"></script>
+<script src="analytics.js?v=1796925286"></script>
+<script src="packaging-data.js?v=1796925286"></script>
+<script src="pantry.js?v=1796925286"></script>
+<script src="atelier.js?v=1796925286"></script>
+<script src="monthly-packs.js?v=1796925286"></script>
+<script src="app.js?v=1796925286"></script>
 </body>
 </html>

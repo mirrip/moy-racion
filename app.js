@@ -58,10 +58,11 @@ function personTargets(p, goal) {
 }
 
 /* ---------- Состояние ---------- */
+let nutrientCache=null; // Only during a monthly auto-build; discarded before edits/price changes.
 const defaults = () => ({
   theme: 'garden', themeV: 0, accent: 'gold', onboarded: false,
   people: [],
-  settings: {meals: 4, mealsAuto: false, planLen: 7, norms: 'NASEM', diet: 'all', forbidden: [], allergens: [], medical: {}, accessKey: '', serverUrl: DEFAULT_SERVER, botUrl: 'https://t.me/Moy_racionnbot'},
+  settings: {meals: 4, mealsAuto: false, planLen: 7, norms: 'NASEM', diet: 'all', equipment: ['stove'], forbidden: [], allergens: [], medical: {}, accessKey: '', serverUrl: DEFAULT_SERVER, botUrl: 'https://t.me/Moy_racionnbot'},
   marks: {like: [], notes: {}, recent: {}},
   collect: {budget: 6000, sections: [0, 1], sectionsBySlot: {}, homeOn: true, home: [], cook2: false, otherCuisines: false},
   analytics: {v: 1, days: {}},
@@ -131,13 +132,16 @@ function resolveDish(d) {
     ing: d.ing.map(([id, g]) => Object.assign({}, ING[id], {g}))};
 }
 function nut(dish, factor = 1) {
+  const cached=nutrientCache?.get(dish);if(cached)return Object.fromEntries(Object.entries(cached).map(([k,v])=>[k,v*factor]));
+  const scale=nutrientCache?1:factor;
   const t = {kcal:0,p:0,f:0,c:0,fib:0,na:0,g:0,price:0};
   Object.keys(MICRO).forEach(k => t[k] = 0);
   dish.ing.forEach(i => {
-    const q = i.g * factor / 100;
+    const q = i.g * scale / 100;
     ['kcal','p','f','c','fib','na', ...Object.keys(MICRO)].forEach(k => t[k] += (i[k] || 0) * q);
-    t.g += i.g * factor; t.price += (i.price || 0) * i.g * factor / 1000;
+    t.g += i.g * scale; t.price += (i.price || 0) * i.g * scale / 1000;
   });
+  if(nutrientCache){nutrientCache.set(dish,t);return Object.fromEntries(Object.entries(t).map(([k,v])=>[k,v*factor]));}
   return t;
 }
 /* ---------- Справочники v4: кухни, разделы сложности, аллергены ---------- */
@@ -167,6 +171,9 @@ function allowedByDiet(d) {
   if (diet === 'veg' && (/[mf]/.test(fl) || /куриц|говяд|свин|индейк|рыб/i.test(txt))) return false;
   if (diet === 'vegan' && (/[mfdeh]/.test(fl) || /куриц|говяд|свин|индейк|рыб|молок|сыр|яйц|мёд/i.test(txt))) return false;
   if (diet === 'pesc' && (/m/.test(fl) || /куриц|говяд|свин|индейк/i.test(txt))) return false;
+  if(diet==='nofish'&&/f/.test(fl))return false;
+  if(diet==='nodairy'&&/d/.test(fl))return false;
+  if(diet==='noeggs'&&/e/.test(fl))return false;
   if (diet === 'nopork' && (/p/.test(fl) || /свин|бекон|ветчин|сало/i.test(txt))) return false;
   if ((S.settings.allergens || []).some(a => hasAllergen(d, a))) return false;
   const bad = S.settings.forbidden.map(forbidRx).filter(Boolean);
@@ -290,6 +297,7 @@ function withSalt(d) { // соль по вкусу: старые копии с �
   if (d.saltOrig == null) return d; const c = Object.assign({}, d, {salt: d.saltOrig}); delete c.saltOrig; return c;
 }
 function safePlace(day, slotIdx, dish, extra) { // ставит блюдо только после проверки; возвращает false и причину, если нельзя
+  if(monthlyMode()&&(!monthlyHas(dish?.id)||!weekGrantValid()||day>=weekGrant.days))return {ok:false,why:'Для добавления нужен действующий ключ и дата в пределах доступа.'};
   if (!dish || !dish.types.includes(pattern()[slotIdx][0]) || !cookingFits(dish, slotIdx)) return {ok: false, why: 'Блюдо не подходит под выбранный приём, время готовки или сложность.'};
   const r = safeFit(dish, day, slotIdx); if (!r.ok) return r;
   S.plan.days[day].slots[slotIdx] = Object.assign({dish: withSalt(dish), status: null}, extra || {});
@@ -446,6 +454,7 @@ function unban(id) { const d = getDish(id); feedback(d, 'undislike'); S.banned.i
 
 /* ---------- Подбор одной карточки ---------- */
 function fitsSlot(d, ctx, relaxed) {
+  if(monthlyMode()&&!monthlyHas(d?.id))return false;
   if (!d || !d.types.includes(ctx.type) || isBanned(d) || !allowedByDiet(d)) return false;
   if (ctx.seen.has(d.id) || (relaxed !== 'repeat' && usedInPlan(d.id))) return false; // И2: в крайнем случае повтор блюда недели лучше пустого приёма
   if (!cookingFits(d, ctx.slot)) return false;
@@ -592,6 +601,9 @@ const API_MSG = {
   bad_request: 'Ошибка приложения: сервер не понял запрос.',
   not_found: 'Ошибка приложения: неизвестный запрос.',
   net: 'Нет связи с сервером. Проверьте интернет.'
+  ,pack_unavailable:'Для этих настроек пока нет полной пачки. Проверьте технику и время приготовления; аллергии менять не нужно.'
+  ,pack_invalid:'Пачка изменилась на сервере. Текущий рацион сохранён; попробуйте позже.'
+  ,packs_disabled:'Выдача пачек временно недоступна. Сохранённые рецепты остаются доступны.'
 };
 const KEY_ERRORS = ['no_key', 'key_not_found', 'expired', 'device_mismatch', 'blocked'];
 class ApiError extends Error { constructor(code, msg, data) { super(msg || API_MSG[code] || API_MSG.server_error); this.code = code; this.data = data || {}; } }
@@ -635,14 +647,14 @@ async function checkKey(silent) { // POST /v1/key — при вводе ключ
   if (!S.settings.accessKey) { S.access = {error: 'no_key', checkedAt: Date.now()}; save(); throw new ApiError('no_key'); }
   const identity=apiIdentity(),j = await Server.call('/v1/key', {});if(apiIdentity()!==identity)throw staleRequest();
   poolFill.deniedSig=null;
-  S.access = {plan: j.plan, until: j.until, days_left: j.days_left, expires_at: j.expires_at || null, portable:!!j.portable, display_name:j.display_name||'', ai_left: j.ai_limit === null ? null : j.ai_left_today, bound_now: !!j.bound_now, checkedAt: Date.now()};
+  S.access = {packs_enabled:!!j.packs_enabled,pack_period:j.pack_period||null,plan: j.plan, until: j.until, days_left: j.days_left, expires_at: j.expires_at || null, portable:!!j.portable, display_name:j.display_name||'', ai_left: j.ai_limit === null ? null : j.ai_left_today, bound_now: !!j.bound_now, checkedAt: Date.now()};
   if (j.tastes && Array.isArray(j.tastes.w) && !S.taste.pendingLvl) S.taste.lvl = j.tastes.w; // неотправленные вкусы уйдут с запасом
   save(); if (!silent && j.bound_now) toast(j.portable?'Ключ подключён':'Ключ привязан к этому устройству');
   return j;
 }
 const LEVELS = ['Классика', 'Необычное', 'Экзотика'];
 const CUISINE_LVL = {'Русская': 0, 'Европейская': 0, 'Средиземноморская': 1, 'Восточная': 1, 'Азиатская': 2}; // встроенные блюда → уровни кухни сервера
-const DIET_API = {all: 'all', nopork: 'no_pork', pesc: 'pescatarian', veg: 'vegetarian', vegan: 'vegan'};
+const DIET_API = {all: 'all', nopork: 'no_pork', pesc: 'pescatarian', veg: 'vegetarian', vegan: 'vegan', nofish:'no_fish', nodairy:'no_dairy', noeggs:'no_eggs'};
 const MICRO_KEYS = ['vc', 'va', 'ca', 'fe', 'mg', 'k', 'b12', 'd', 'fol', 'n3', 'na'];
 function fromApi(o) { // блюдо API.md §4 → внутренний формат (хранится в кэше целиком)
   if (!o || !o.id || !o.name || !Array.isArray(o.ing) || !o.ing.length) throw new ApiError('bad_request', 'Неполное блюдо от сервера');
@@ -667,6 +679,10 @@ function dishRequest(ctx, extra = {}) { // тело /v1/dish: только но�
   request.count=Math.max(1,Math.min(5,Math.floor(+request.count)||1));return request;
 }
 async function fetchDishes(ctx, extra) {
+  if(monthlyMode()){
+    await poolFill();const wish=extra?.wish?nameKey(extra.wish):'';
+    return monthlyDishes().filter(d=>fitsSlot(d,{...ctx,type:ctx.type||pattern()[ctx.slot][0]},'repeat')&&(!wish||nameKey(d.name).includes(wish))).slice(0,Math.min(5,extra?.count||3));
+  }
   const identity=poolSig(),t0 = performance.now(), j = await Server.call('/v1/dish', dishRequest(ctx, extra));if(poolSig()!==identity)throw staleRequest();
   if ((j.source || []).includes('ai')) { S.aiTimes.push(performance.now() - t0); S.aiTimes = S.aiTimes.slice(-20); }
   if (S.access) S.access.ai_left = j.ai_limit === null || j.ai_left_today == null ? null : j.ai_left_today; // лимит на ключе (API §14): null — «осталось N» не показываем
@@ -675,6 +691,7 @@ async function fetchDishes(ctx, extra) {
   return list;
 }
 async function serverNew(ctx) { // в запасе нет подходящего: сначала ждём пополнения запаса, и только потом — отдельный запрос под нормы дня
+  if(monthlyMode()){await poolFill();return poolPick(ctx)||monthlyDishes().find(d=>fitsSlot(d,ctx,'repeat'))||null;}
   const P = poolState();
   if (!P.done[ctx.type]) { await poolFill(); const d = poolPick(ctx); if (d) return d; }
   try { const list = await fetchDishes(ctx, {count: 3}), q = P.q[ctx.type] = P.q[ctx.type] || [];
@@ -683,6 +700,7 @@ async function serverNew(ctx) { // в запасе нет подходящего
   return poolPick(ctx);
 }
 async function serverLast(ctx) { // в кругах и базе пусто: одно блюдо прямо с сервера (он закрывает приём нейросетью)
+  if(monthlyMode())return monthlyDishes().find(d=>fitsSlot(d,ctx,'repeat'))||null;
   try { const l = await fetchDishes(ctx, {count: 1}); return l.find(d => fitsSlot(d, ctx, 'repeat')) || null; }
   catch (e) { noteServerError(e); return null; }
 }
@@ -698,25 +716,67 @@ function noteServerError(e) {
    до 200, новые встают в конец. С тем же запросом уходят отзывы, вкусы и раз в неделю — цены кругов.
    Смена вкусов, аллергий, типа питания, разделов, бюджета или людей — запас очищается и качается заново. */
 const POOL_TOTAL = 200, POOL_LOW = 100;
+function monthlyMode(){return !!S.access?.packs_enabled;}
+function monthlyRequest(){
+ const pat=pattern(),sections={};
+ for(const m of ['b','l','d','s']){const lists=pat.flatMap((p,i)=>p[0]===m?[secs(i)]:[]);sections[m]=lists.length?lists.reduce((a,b)=>a.filter(x=>b.includes(x))):[0,1,2,3];}
+ return {diet:DIET_API[S.settings.diet]||'all',equipment:S.settings.equipment||['stove'],allergies:S.settings.allergens||[],forbid:S.settings.forbidden||[],sections_by_meal:sections};
+}
+function monthlyBankCurrent(){return typeof RacionPacks!=='undefined'&&S.packBank?.owner===apiIdentity()&&RacionPacks.current(S.packBank,monthlyRequest(),S.access?.pack_period);}
+function monthlyHas(id){return monthlyBankCurrent()&&S.packBank.ids.includes(id);}
+function monthlyDishes(){return monthlyBankCurrent()?S.packBank.ids.map(getDish).filter(Boolean):[];}
+let weekGrant=null;
+function weekGrantValid(){return !S.access?.error&&!!weekGrant&&weekGrant.identity===apiIdentity()&&weekGrant.plan===S.plan&&weekGrant.sig===poolSig()&&weekGrant.until>Date.now()&&weekGrant.start===S.plan.start&&weekGrant.planLength===S.plan.len;}
+async function authorizeWeek(){
+ weekGrant=null;
+ if(!Server.on()){if(monthlyMode())throw new ApiError('net');return;}
+ const plan=S.plan,identity=apiIdentity();const access=await checkKey(true);
+ if(!monthlyMode())return;
+ const sig=poolSig();
+ const expiry=access.expires_at?Date.parse(access.expires_at):Date.parse(access.until+'T00:00:00Z')+864e5;
+ const lastDay=new Date(expiry+2*3600000-1).toISOString().slice(0,10),days=Math.min(plan.len,Math.floor((Date.parse(lastDay+'T00:00:00Z')-Date.parse(plan.start+'T00:00:00Z'))/864e5)+1);
+ if(days<1)throw new ApiError('expired');
+ const j=await Server.call('/v1/plan/check',{start:plan.start,days});
+ if(S.plan!==plan||apiIdentity()!==identity||poolSig()!==sig)throw staleRequest();
+ weekGrant={identity,plan,sig,start:plan.start,days,planLength:plan.len,until:Math.min(Date.now()+15*60000,Date.parse(j.expires_at))};
+}
+async function monthlyFill(){
+ if(monthlyBankCurrent())return;
+ if(monthlyFill.p)return monthlyFill.p;
+ if(!Server.on()||!S.settings.accessKey)throw new ApiError('no_key');
+ const owner=S,identity=apiIdentity(),request=monthlyRequest(),sig=RacionPacks.signature(request),period=S.access.pack_period;
+ monthlyFill.p=(async()=>{
+  const j=await Server.call('/v1/pack',request,{timeout:45000});
+  if(S!==owner||identity!==apiIdentity()||sig!==RacionPacks.signature(monthlyRequest())||period!==S.access.pack_period)throw staleRequest();
+  const accepted=RacionPacks.accept(j,request,period),dishes=accepted.dishes.map(fromApi);
+  // Everything is validated/adapted before replacing the old bank or queue.
+  dishes.forEach(rememberDish);delete accepted.dishes;accepted.owner=identity;
+  S.packBank=accepted;S.packHistory=RacionPacks.history(S.packHistory,accepted);
+  S.pool={sig:poolSig(),monthly:true,q:JSON.parse(JSON.stringify(accepted.q)),done:{}};save();
+ })().finally(()=>{monthlyFill.p=null;});
+ return monthlyFill.p;
+}
 const poolTotal = () => pattern().length === 3 ? 198 : POOL_TOTAL;
 function poolTarget(type) { const pat = pattern(); return Math.round(poolTotal() * pat.filter(m => m[0] === type).length / pat.length); }
 const poolSize = P => Object.values(P.q).reduce((s, q) => s + q.length, 0);
 function poolSig() {
+  if(monthlyMode())return JSON.stringify([apiIdentity(),S.access.pack_period,RacionPacks.signature(monthlyRequest())]);
   const st = S.settings, t = S.taste;
   return JSON.stringify([st.serverUrl, st.accessKey, st.diet, [...(st.allergens || [])].sort(), [...(st.forbidden || [])].map(s => String(s).toLowerCase().trim()).sort(), secs(), !!S.collect.otherCuisines,
     t.pendingLvl || t.lvl || t.w, S.collect.sectionsBySlot, pattern().length, S.settings.planLen, +S.collect.budget || 0, S.people.map(p => [p.sex, p.age, p.height, p.weight, effGoal(p), p.work, p.trN, p.trMin, p.sport])]);
 }
 function poolState() {
   const sig = poolSig();
-  if (!S.pool || S.pool.sig !== sig) { S.pool = {sig, q: {}, done: {}}; pruneStore(); }
+  if (!S.pool || S.pool.sig !== sig) { S.pool = {sig, q: {}, done: {}}; if(!monthlyMode())pruneStore(); }
   return S.pool;
 }
 function pruneStore() { // кэш блюд не растёт бесконечно: остаётся всё, на что есть ссылки
   const keep = new Set([...Object.values(S.lib).flatMap(sys => Object.values(sys).flatMap(L => [...L.main, ...L.sec])), ...S.banned.ids, ...(S.imports || []).flatMap(x => x.ids || []),
-    ...Object.values((S.pool || {}).q || {}).flat(), ...Object.values((S.feed || {}).seen || {}).flat(),S.feed?.peek?.id,S.feed?.takePeek?.id]);
+    ...(S.packBank?.ids||[]),...allSlots().map(x=>x.dish.id),...Object.values((S.pool || {}).q || {}).flat(), ...Object.values((S.feed || {}).seen || {}).flat(),S.feed?.peek?.id,S.feed?.takePeek?.id]);
   Object.keys(S.dishStore).forEach(id => { if (!keep.has(id)) delete S.dishStore[id]; });
 }
 function poolWant(P) { // сколько добрать по приёмам; пусто — запас полон или база кончилась
+  if(monthlyMode())return null;
   const types = [...new Set(pattern().map(m => m[0]))], want = {};
   if (poolSize(P) >= POOL_LOW && types.every(t => (P.q[t] || []).length || P.done[t])) return null;
   types.forEach(t => { const n = P.done[t] ? 0 : poolTarget(t) - (P.q[t] || []).length; if (n > 0) want[t] = n; });
@@ -735,6 +795,7 @@ function poolReq(P, want) { // блюда «вообще»: нормы глав�
   return r;
 }
 async function poolFill() { // один запрос на пополнение; параллельные вызовы ждут тот же запрос
+  if(monthlyMode())return monthlyFill();
   if (poolFill.p) return poolFill.p;
   if (!Server.on() || !S.settings.accessKey || !S.people.length || !S.onboarded) return;
   const P = poolState(), want = poolWant(P); if (!want || poolFill.deniedSig===P.sig) return;
@@ -771,6 +832,7 @@ function poolTake(id, ctx) { // заранее выбранная карточк
   const before = poolSize(P); P.q[ctx.type] = P.q[ctx.type].filter(x => x !== id); poolLow(P, before); return d;
 }
 function poolLow(P, before) { // запас опустился ниже 100 — приёмы, где база «кончилась», пробуем снова (один раз на переход порога)
+  if(monthlyMode())return;
   if (before >= POOL_LOW && poolSize(P) < POOL_LOW) P.done = {};
   schedulePool();
 }
@@ -831,7 +893,7 @@ function navRestoreSheets(entries){navRestoring=true;navSheetIds=entries.map(e=>
  navRestoreId=null;}else navHideSheet();navRestoring=false;navInitialOverlays=[];
 }
 function navApply(state){const old=navSnapshot(),oldTop=navSheets.get(navSheetIds.at(-1)),route=state.route;if(oldTop)oldTop.scroll=$('#sheet-body')?.scrollTop||0;navIndex=state.index;navRestoring=true;
- const changed=navBase(old)!==navBase(route)||S.ui.day!==route.day;
+ const changed=navBase(old)!==navBase(route)||S.ui.day!==route.day||$('#view')?.dataset.page!==(route.feedId?'feed':route.tab);
  Object.assign(S.ui,{tab:route.tab,set:route.set,personId:route.personId,personReturn:route.personReturn,lifeReturn:route.lifeReturn,fridgeReturn:route.fridgeReturn,prevTab:route.prevTab,day:route.day||0});
  if(S.feed)S.feed.active=!!(route.feedId&&S.feed.navId===route.feedId&&!S.feed.completed&&S.feed.card);
  if(route.feedId&&!S.feed?.active)S.ui.tab='collect';
@@ -1192,7 +1254,7 @@ function replaceSlot(day, i) {
   const d = sl.dish, type = pattern()[i][0];
   sheet(`<p class="eyebrow">Замена блюда</p><h3>${esc(d.name)}</h3><p class="hint">Почему меняем? От этого зависит, вернётся ли блюдо в ваши круги.</p>
    <div class="actions"><button class="btn ghost" id="rp-today">Не сегодня</button><button class="btn ghost" id="rp-dis">Не нравится — убрать навсегда</button></div>`, b => {
-    const go = hard => { if (hard) ban(d); else { feedback(d, 'skip'); libRefuse(d, type); } S.plan.days[day].slots[i] = null; if (sl.leftover === undefined && S.plan.days[day + 1] && S.plan.days[day + 1].slots[i] && S.plan.days[day + 1].slots[i].leftover && S.plan.days[day + 1].slots[i].dish.id === d.id) S.plan.days[day + 1].slots[i] = null; save(); closeSheet(); startFeed(day, i, true); };
+    const go = async hard => { if(Server.on()||monthlyMode())try{await authorizeWeek();await poolFill();}catch(e){accessSheet(e.code,()=>replaceSlot(day,i),e.message);return;} if(S.plan.days[day].slots[i]!==sl)return; if (hard) ban(d); else { feedback(d, 'skip'); libRefuse(d, type); } S.plan.days[day].slots[i] = null; if (sl.leftover === undefined && S.plan.days[day + 1] && S.plan.days[day + 1].slots[i] && S.plan.days[day + 1].slots[i].leftover && S.plan.days[day + 1].slots[i].dish.id === d.id) S.plan.days[day + 1].slots[i] = null; save(); closeSheet(); startFeed(day, i, true); };
     $('#rp-today', b).onclick = () => go(false); $('#rp-dis', b).onclick = () => go(true);
   });
 }
@@ -1341,7 +1403,15 @@ function nutrientCalendar(id, pid = 'all') {
     root.querySelector(`[data-calendar-date="${selectedDate}"]`)?.focus({preventScroll: true});
   }, {full: true, onClose: () => { if (trigger?.isConnected) trigger.focus({preventScroll: true}); }});
 }
-function viewStream() { $('#view').innerHTML=appbar('Отчёты','Персональные разборы')+RacionAtelier.reports();$('#reports-analytics').onclick=()=>{S.ui.tab='analytics';save();render();}; }
+function openReports(){sheet(appbar('Отчёты','Разборы рациона')+RacionAtelier.reports(),root=>{const back=root.querySelector('#reports-analytics');if(back)back.onclick=closeSheet;},{full:true,navKey:'reports'});}
+function viewStream(){
+ const all=monthlyMode()?monthlyDishes():Object.values(S.dishStore).filter(d=>d.src==='server');
+ const page=Math.max(0,Math.min(S.ui.streamPage||0,Math.max(0,Math.ceil(all.length/12)-1))),list=all.slice(page*12,page*12+12);
+ $('#view').innerHTML=appbar('Лента','Ваши вкусы')+(list.length?`<p class="hint">Отмечайте блюда — ваши предпочтения учитываются при сборе.</p><div class="favorite-feed">${list.map(d=>`<article class="panel stream-dish">${dishVisual(d,'recipe-photo')}<h3>${esc(d.name)}</h3><p class="hint">${d.time} мин · ${r0(dishCost(d))} ₽ за базовую порцию</p><div class="actions two"><button class="btn ghost" data-stream-dislike="${esc(d.id)}" aria-pressed="${isBanned(d)}">${ic('skip')} Не нравится</button><button class="btn ghost" data-stream-like="${esc(d.id)}" aria-pressed="${S.marks.like.includes(d.name)}">${ic('heart')} Нравится</button></div></article>`).join('')}</div><div class="actions two"><button class="btn ghost" id="stream-prev"${page?'':' disabled'}>Назад</button><button class="btn ghost" id="stream-next"${(page+1)*12>=all.length?' disabled':''}>Дальше</button></div>`:'<section class="panel"><h2>Здесь появятся блюда вашей пачки</h2><p>Настройте питание и начните сбор рациона. Лента использует тот же запас без дополнительных запросов.</p><button class="btn primary wide" id="stream-start">Перейти к сбору</button></section>');
+ const v=$('#view');v.querySelectorAll('[data-stream-like]').forEach(b=>b.onclick=()=>{toggleDishLike(getDish(b.dataset.streamLike));save();render();});
+ v.querySelectorAll('[data-stream-dislike]').forEach(b=>b.onclick=()=>{const d=getDish(b.dataset.streamDislike);if(isBanned(d))unban(d.id);else ban(d);save();render();});
+ const prev=$('#stream-prev'),next=$('#stream-next'),start=$('#stream-start');if(prev)prev.onclick=()=>{S.ui.streamPage=page-1;save();render();};if(next)next.onclick=()=>{S.ui.streamPage=page+1;save();render();};if(start)start.onclick=()=>{S.ui.tab='collect';save();render();};
+}
 function nutrientIdentity(n) {
   const groups = {vitamin:'Витамины',mineral:'Минералы',amino:'Аминокислоты',fat:'Липиды',macro:'Основные нутриенты',carb:'Углеводы',energy:'Энергия',other:'Другие компоненты'};
   const symbols = {ret:'A',va:'A',car:'β',vd:'D',ve:'E',vk:'K',vc:'C',b1:'B₁',b2:'B₂',b3:'B₃',b5:'B₅',b6:'B₆',b7:'B₇',fol:'B₉',b12:'B₁₂',choline:'Х',ca:'Ca',ph:'P',mg:'Mg',k:'K',na:'Na',cl:'Cl',s:'S',fe:'Fe',zn:'Zn',cu:'Cu',mn:'Mn',se:'Se',iod:'I',fl:'F',cr:'Cr',mo:'Mo',salt:'NaCl',n3:'ω₃',n6:'ω₆',kcal:'E',p:'Б',f:'Ж',c:'У',water:'H₂O'};
@@ -1383,7 +1453,7 @@ function viewAnalytics() {
       ${above ? `<p class="range-alert">Превышения дневной границы: ${Object.keys(alert.dates).length} ${ruDays(Object.keys(alert.dates).length)}${selected === 'all' ? ` · ${esc(names)}` : ''}. Они не компенсируются другими днями.</p>` : ''}
       <span class="nutrient-detail-link">Календарь и примечания ${ic('chev')}</span></article>`;
   };
-  $('#view').innerHTML = `${appbar('Аналитика', 'Питание в цифрах')}
+  $('#view').innerHTML = `${appbar('Аналитика', 'Питание в цифрах')}<button class="btn ghost wide" id="a-reports">${ic('stream')} Отчёты по рациону</button>
     <div class="analytics-controls">
       <div class="analytics-filter"><span class="filter-caption">Кто ест</span><button class="filter-trigger" id="a-person-open" aria-expanded="false" aria-controls="a-person-menu"><span>${selected === 'all' ? 'Вся семья' : esc(people[selected])}</span>${ic('down')}</button><div id="a-person-menu" class="filter-menu" hidden role="group" aria-label="Участник семьи">${[['all','Вся семья'],...Object.entries(people)].map(([id,name]) => `<button data-analytics-person="${esc(id)}" aria-pressed="${id === selected}">${esc(name)}<span aria-hidden="true">${id === selected ? '✓' : ''}</span></button>`).join('')}</div></div>
       <div class="analytics-filter"><span class="filter-caption">Период</span><button class="filter-trigger" id="a-period-open" aria-expanded="false" aria-controls="a-period-menu"><span>${period === 'week' ? '7 дней' : period === 'month' ? '30 дней' : 'Всё время'}</span>${ic('down')}</button><div id="a-period-menu" class="filter-menu" hidden role="group" aria-label="Период аналитики">${[['week','7 дней рациона'],['month','30 дней рациона'],['all','За всё время']].map(([key,label]) => `<button data-period="${key}" aria-pressed="${period === key}">${label}<span aria-hidden="true">${period === key ? '✓' : ''}</span></button>`).join('')}</div></div>
@@ -1405,6 +1475,7 @@ function viewAnalytics() {
     const open = () => nutrientCalendar(el.dataset.nutrient, selected);
     el.onclick = open; el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };
   });
+  $('#a-reports').onclick=openReports;
   const trend=$('.insight-trend');
   if(trend){const columns=[...trend.querySelectorAll('[data-trend-date]')],anchor=columns.filter(el=>el.dataset.trendDate<=now).at(-1)||columns.at(-1);if(anchor)trend.scrollLeft=Math.max(0,anchor.offsetLeft-trend.clientWidth+anchor.offsetWidth);}
   const filters = [['a-period-open','a-period-menu'],['a-person-open','a-person-menu']];
@@ -1420,6 +1491,7 @@ function viewAnalytics() {
 
 /* ---------- Сбор рациона ---------- */
 let autoRun = null;
+function cookingControls() { const pat=pattern(); return pat.map((m, slot) => `<div class="meal-difficulty"><span class="meal-difficulty-title">${ic(({b:'breakfast',l:'lunch',d:'dinner',s:'snack'})[m[0]])}<span>${m[1]}${m[0] === 's' && pat.filter(x => x[0] === 's').length > 1 ? ' ' + (pat.slice(0, slot + 1).filter(x => x[0] === 's').length) : ''}</span></span><div class="secgrid">${SECTIONS.map(([title], i) => `<button class="secbtn${secs(slot).includes(i) ? ' on' : ''}" data-slot="${slot}" data-sec="${i}" aria-pressed="${secs(slot).includes(i)}" aria-label="${m[1]}: ${title}"><b>${SEC_TIME[i][0]}</b><small>${SEC_TIME[i][1]}</small></button>`).join('')}</div></div>`).join(''); }
 function viewCollect() {
   const c = S.collect, st = S.settings, med = Object.values(st.medical).some(Boolean), busy = !!autoRun;
   const pat = pattern(), len = S.plan ? S.plan.len : st.planLen, start = S.plan ? S.plan.start : menuToday();
@@ -1428,14 +1500,14 @@ function viewCollect() {
   const wishes = allSlots().filter(sl => sl.fromDesired && !sl.leftover);
   const selectedDates = S.ui.wishDates || [];
   const mealOptions = [...new Set(pat.map(m => m[0]))].map(t => `<option value="${t}"${S.ui.wishType === t ? ' selected' : ''}>${pat.find(m => m[0] === t)[1]}</option>`).join('');
-  const cooking = pat.map((m, slot) => `<div class="meal-difficulty"><span class="meal-difficulty-title">${ic(({b:'breakfast',l:'lunch',d:'dinner',s:'snack'})[m[0]])}<span>${m[1]}${m[0] === 's' && pat.filter(x => x[0] === 's').length > 1 ? ' ' + (pat.slice(0, slot + 1).filter(x => x[0] === 's').length) : ''}</span></span><div class="secgrid">${SECTIONS.map(([title], i) => `<button class="secbtn${secs(slot).includes(i) ? ' on' : ''}" data-slot="${slot}" data-sec="${i}" aria-pressed="${secs(slot).includes(i)}" aria-label="${m[1]}: ${title}"><b>${SEC_TIME[i][0]}</b><small>${SEC_TIME[i][1]}</small></button>`).join('')}</div></div>`).join('');
+  const cooking = cookingControls();
   const dates = Array.from({length: len}, (_, i) => { const date = addDays(start, i), dt = new Date(date + 'T12:00:00'); return `<button class="wish-day${selectedDates.includes(date) ? ' on' : ''}" data-wish-date="${date}" aria-label="${dt.toLocaleDateString('ru-RU', {day:'numeric',month:'long',weekday:'long'})}" aria-pressed="${selectedDates.includes(date)}"${date < menuToday() ? ' disabled' : ''}><span>${DOW[dt.getDay()]}</span><b>${dt.getDate()}</b></button>`; }).join('');
   $('#view').innerHTML = `${appbar('Сбор рациона', 'Настройки меню')}
     <div class="collect-summary"><span><b>${len} дней</b><small>${pat.length} ${pat.length<5?'приёма':'приёмов'} в день</small></span><span class="collect-filled"><b>${filledSlots} / ${totalSlots}</b><small>блюд собрано</small></span></div>
     ${med ? '<div class="warn box collect-warning">Отмечено состояние здоровья, при котором автоматический рацион не подходит. Составьте питание вместе с врачом.</div>' : ''}
     <section class="collect-setup" aria-label="Параметры сборки"><div class="panel collect-main collect-budget"><label class="field"><span><em>Бюджет на ${len} дней <small>Для всей семьи, ₽</small></em><input id="c-budget" name="budget" autocomplete="off" aria-describedby="budget-help" type="number" inputmode="numeric" min="0" step="100" value="${c.budget}"></span></label>
     <p id="budget-help" class="budgetnote${lowBudget() ? ' low' : ''}">${lowBudget() ? 'Бюджет ниже ориентира полноценного рациона. Подберём самые экономные блюда.' : `≈ ${r0(c.budget / len)} ₽ в день на семью`}</p>
-    </div><div class="collect-main collect-cooking"><div class="cooking-head"><h3>${ic('cooking')}Время готовки</h3><span>Можно выбрать несколько</span></div>${cooking}</div>
+    </div><div class="collect-main collect-cooking"><div class="cooking-head"><h3>${ic('cooking')}Время готовки</h3><span>Можно выбрать несколько</span></div>${monthlyMode()?'<p class="hint">Параметры пачки меняются в настройках питания.</p><button class="btn ghost wide" id="c-pack-settings">Питание и техника</button>':cooking}</div>
     <div class="collect-actions"><button class="btn primary wide big" id="c-auto"${med || busy ? ' disabled' : ''}>${ic('analytics')}<span>Собрать автоматически</span></button>
     <button class="btn ghost wide" id="c-go"${med || busy ? ' disabled' : ''}>${ic('collect')}<span>${started ? 'Продолжить вручную' : 'Собрать вручную'}</span></button></div></section>
     ${busy ? `<div class="auto-progress" role="status" aria-live="polite">${esc(S.ui.autoProgress || 'Подбираем блюда…')}<button class="linkbtn" id="c-auto-stop">Остановить</button></div>` : ''}
@@ -1468,6 +1540,7 @@ function viewCollect() {
   $('#c-wish-add').onclick = wish; $('#c-wish').onkeydown = e => { if (e.key === 'Enter') wish(); };
   $('#c-wish-fav').onclick = wishFavorites;
   $('#c-go').onclick = startCollect; $('#c-auto').onclick = autoCollect;
+  const config=$('#c-pack-settings');if(config)config.onclick=()=>{S.ui.tab='settings';S.ui.set='diet';save();render();};
   $('#c-home-tog').onclick = () => { c.homeOn = !c.homeOn; save(); render(); };
   if (c.homeOn) $('#c-fridge').onclick = () => openFridge('collect');
   $('#c-cook2').onclick = () => { c.cook2 = !c.cook2; save(); render(); };
@@ -1518,14 +1591,27 @@ function autoTastePenalty(d) {
   const level = Array.isArray(levels) && d.lvl != null ? (levels[d.lvl] || 0) / 100 : 0;
   return -.45 * ingredients - .25 * cuisine + (S.collect.otherCuisines ? (myCuisine(d) ? .5 : -.25) : -.3 * level);
 }
+function monthlyObjective(){
+ if(!monthlyMode())return ()=>0;
+ const cached=new WeakMap(),components=d=>{if(!cached.has(d))cached.set(d,RacionAnalytics.dish(d));return cached.get(d);};
+ const days=S.plan.len,goals=S.people.map(p=>RacionAnalytics.targets(p,personTargets(p),microNorm(p,S.settings.norms),S.settings.norms));
+ const totals=S.people.map(()=>({})),needs=new Map();
+ S.plan.days.forEach((day,di)=>day.slots.forEach((sl,slot)=>{if(!sl||sl.status==='skipped'||sl.unsafe)return;const n=components(sl.dish),factors=slotFactor(sl.dish,slot);S.people.forEach((p,j)=>{for(const [id,value]of Object.entries(n.values))if(n.known[id])totals[j][id]=(totals[j][id]||0)+value*factors[j];});if(!S.shop.bought[dayDate(di)])sl.dish.ing.forEach(i=>{const key=RacionPantry.key(i);needs.set(key,(needs.get(key)||0)+i.g*famFactor(sl.dish,slot));});}));
+ return (d,slot)=>{
+  const n=components(d),factors=slotFactor(d,slot);let gain=0,count=0,waste=0;
+  S.people.forEach((p,j)=>{for(const [id,target]of Object.entries(goals[j])){if(!(target>0)||['kcal','p','f','c','sfa','sugar_add','na'].includes(id)||!n.known[id])continue;const goal=target*days,missing=Math.max(0,goal-(totals[j][id]||0));gain+=Math.min(missing,n.values[id]*factors[j])/goal;count++;}});
+  for(const i of d.ing){const key=RacionPantry.key(i),pref=S.fridge.packs[key],pack=pref?.loose?null:pref||RacionPantry.defaultPack(i);if(!pack?.size)continue;const stock=+RacionPantry.find(S.fridge,i)?.amount||0,before=Math.max(0,(needs.get(key)||0)-stock),after=Math.max(0,(needs.get(key)||0)+i.g*famFactor(d,slot)-stock),left=q=>Math.ceil(Math.max(0,q-1e-7)/pack.size)*pack.size-q;waste+=(left(after)-left(before))/pack.size;}
+  return -8*gain/Math.max(1,count)+.15*waste/Math.max(1,d.ing.length)+(S.packBank.primaryIds.includes(d.id)?0:.08);
+ };
+}
 async function autoCollect() {
   if (autoRun || autoCollect.pending || Object.values(S.settings.medical).some(Boolean)) return;
   if (!S.plan) newPlan();
   if (!firstEmpty()) { S.ui.tab = 'plan'; save(); render(); return toast('Рацион уже собран'); }
   const requestedPlan = S.plan;
-  if (Server.on()) {
+  if (Server.on()||monthlyMode()) {
     autoCollect.pending = true;
-    try { await checkKey(true); } catch (e) { return accessSheet(e.code, autoCollect, e.message); }
+    try { await authorizeWeek(); } catch (e) { return accessSheet(e.code, autoCollect, e.message); }
     finally { autoCollect.pending = false; }
   }
   if (S.plan !== requestedPlan || S.feed?.active) return toast('Рацион изменился. Запустите автосбор ещё раз.');
@@ -1534,22 +1620,24 @@ async function autoCollect() {
   let added = 0, failure = '';
   try {
     S.ui.autoProgress = 'Загружаем подходящие блюда…'; render(); await poolFill();
+    if(monthlyMode())nutrientCache=new WeakMap();
     if (homeNames().length && Server.on() && !job.cancelled) {
       for (const slot of pattern().map((_, i) => i).filter(i => 'ld'.includes(pattern()[i][0]))) {
         try { await fetchDishes({day: 0, slot, seen: new Set()}, {home: homeNames(), count: 3}); }
         catch (e) { if (KEY_ERRORS.includes(e.code)) throw e; }
       }
     }
-    for (let day = 0; day < plan.len && !job.cancelled && S.plan === plan; day++) for (let slot = 0; slot < plan.meals && !job.cancelled; slot++) {
+    for (let day = 0; day < (monthlyMode()?weekGrant.days:plan.len) && !job.cancelled && S.plan === plan; day++) for (let slot = 0; slot < plan.meals && !job.cancelled; slot++) {
       if (plan.days[day].slots[slot]) continue;
       S.ui.autoProgress = `День ${day + 1} из ${plan.len} · ${pattern()[slot][1]}`; render();
       const ctx = {day, slot, type: pattern()[slot][0], tg: slotTarget(day, slot), seen: new Set()};
+      const objective=monthlyObjective();
       const choose = () => {
-        const all = [...Object.values(DBMAP), ...Object.values(S.dishStore)];
+        const all = monthlyMode()?monthlyDishes():[...Object.values(DBMAP), ...Object.values(S.dishStore)];
         for (const relaxed of [false, true, 'repeat']) {
           const list = all.filter(d => !isBanned(d) && !(S.cool[d.id] > Date.now()) && fitsSlot(d, ctx, relaxed));
           if (list.length) {
-            const score = d => scoreDish(d, ctx.tg) + autoTastePenalty(d) + budgetPenalty(d, slot) + homeBonus(d, day);
+            const score = d => scoreDish(d, ctx.tg) + autoTastePenalty(d) + budgetPenalty(d, slot) + homeBonus(d, day)+objective(d,slot);
             const rated = list.map(d => [d, score(d)]).sort((a, b) => a[1] - b[1]).map(x => x[0]);
             const diverse = rated.filter(d => varietyOk(d, day, slot)); return diverse[0] || rated[0];
           }
@@ -1568,8 +1656,8 @@ async function autoCollect() {
     }
   } catch (e) { failure = e.message || 'Сбор прерван. Уже выбранные блюда сохранены.'; }
   finally {
-    autoRun = null; delete S.ui.autoProgress;
-    const empty = plan.days.reduce((n, d) => n + d.slots.filter(x => !x).length, 0);
+    nutrientCache=null;autoRun = null; delete S.ui.autoProgress;
+    const empty = plan.days.slice(0,monthlyMode()?weekGrant?.days||0:plan.len).reduce((n, d) => n + d.slots.filter(x => !x).length, 0);
     S.ui.autoResult = failure || (job.cancelled ? 'Сбор остановлен. Выбранные блюда сохранены.' : empty ? `Добавлено блюд: ${added}. Осталось приёмов: ${empty}. Подходящих вариантов в выбранных условиях не хватило — их можно подобрать вручную.` : 'Рацион собран автоматически. Любое блюдо можно заменить.');
     if (!empty) S.ui.tab = 'plan'; save(); render(); toast(empty ? S.ui.autoResult : 'Рацион собран автоматически');
   }
@@ -1592,6 +1680,7 @@ async function addDesired(name, type, dates = []) {
   const buttons = ['#c-wish-add', '#c-wish-fav', '#c-auto', '#c-go']; buttons.forEach(q => { const el = $(q); if (el) el.disabled = true; });
   let added = 0, lastError = '';
   try {
+    if(Server.on()||monthlyMode()){await authorizeWeek();await poolFill();}
     const saved = S.ui.wishDishId && getDish(S.ui.wishDishId); let favorite = saved && nameKey(saved.name) === nameKey(name) ? saved : null;
     for (const {day, slot} of targets) {
       if (S.plan !== plan) break;
@@ -1605,7 +1694,7 @@ async function addDesired(name, type, dates = []) {
       if (!safePlace(day, slot, d, {fromDesired: true}).ok) { lastError = 'Блюдо не подходит по ограничениям этого дня.'; continue; }
       libTake(d, type); feedback(d, 'take'); if (!S.seenEver.includes(d.id)) S.seenEver.push(d.id); added++; save();
     }
-  } finally { addDesired.busy = false; save(); render(); }
+  } catch(e){lastError=e.message;if(KEY_ERRORS.includes(e.code))accessSheet(e.code,()=>addDesired(name,type,dates),e.message);} finally { addDesired.busy = false; save(); render(); }
   const omitted = (requested.length || 1) - added;
   toast(added ? `«${name}»: добавлено на ${added} ${ruDays(added)}${omitted ? '. Не все выбранные даты доступны.' : ''}` : lastError || 'Такого блюда пока нет в базе.');
 }
@@ -1621,10 +1710,12 @@ async function startCollect() {
 }
 async function authorizeFeed(F, opening = Promise.resolve()) {
   try {
-    if (Server.on()) await checkKey();
+    if (Server.on()||monthlyMode()) {await authorizeWeek();if(monthlyMode())await poolFill();}
     await opening;
     if (S.feed !== F || !F.active) return;
+    if(monthlyMode()&&F.day>=weekGrant.days){let target=null;for(let day=0;day<weekGrant.days&&!target;day++){const slot=S.plan.days[day].slots.findIndex(x=>!x);if(slot>=0)target=[day,slot];}if(!target){F.active=false;S.ui.tab='plan';save();render();toast('Рацион на оставшийся срок доступа уже собран');return;}[F.day,F.slot]=target;F.card=null;}
     F.accessPending = false;
+    if(monthlyMode()&&F.card&&!monthlyHas(F.card.dish.id))F.card=null;
     if (!F.card) await withLoading(nextCard);
     else {
       const key = F.day + '-' + F.slot; poolTake(F.card.dish.id, feedCtx(F.day, F.slot));
@@ -1656,6 +1747,7 @@ function firstEmpty(fromDay = 0) {
 
 async function startFeed(day, slot, manual, accessPending = false) {
   if (autoRun || Object.values(S.settings.medical).some(Boolean)) return;
+  if((Server.on()||monthlyMode())&&!accessPending){const opening=startFeed(day,slot,manual,true);return authorizeFeed(S.feed,opening);}
   S.feed = Object.assign({v4: true, seen: {}, used: {}, counter: 0, homeQueue: []}, S.feed && S.feed.v4 ? S.feed : {}, {active: true, navId:'feed_'+crypto.randomUUID(), completed:false, day, slot, manual, card: null, peek: null, loading: true, exhausted: false, aiWarned: false, accessPending, detailsId: null});
   const F = S.feed;
   render();
@@ -1919,11 +2011,22 @@ function packageSheet(i) {
     $('#pack-form').onsubmit=e=>{e.preventDefault();try{const price=$('#pack-price').value;RacionPantry.setPack(S.fridge,i,$('#pack-mode').value==='pack'?{size:RacionPantry.toBase($('#pack-size').value,$('#pack-unit').value,i),price:price===''?null:+price}:null);save();closeSheet();render();}catch(error){$('#pack-error').textContent=error.message;}};
   });
 }
+function fridgeAllocation(items=S.fridge.items){
+ const days=S.plan?S.plan.days.map((_,i)=>i).filter(i=>!S.shop.bought[dayDate(i)]):[],rows=days.length?shopList(days):[];
+ return items.map((item,index)=>{const row=rows.find(r=>RacionPantry.find({items:[item]},r.i)),used=item.amount==null?0:Math.min(item.amount,row?.need||0);return {item,index,used,free:item.amount==null?null:Math.max(0,item.amount-used)};});
+}
+function fridgeStockGroups(items){
+ const rows=fridgeAllocation(items);
+ const card=(r,amount,reserved)=>{const i=r.item,index=r.index,pref=S.fridge.packs[RacionPantry.key(i)],pack=pref?.loose?null:pref||RacionPantry.defaultPack(i);return `<article class="stock-card${reserved?' stock-reserved':''}"><div><h3>${esc(i.name)}</h3><b>${stockAmount(amount,i)}</b><p>${reserved?'Используется в рационе':'Не используется в рационе'}</p>${pack?`<p>Упаковка ${stockAmount(pack.size,i)}</p>`:''}</div><div class="stock-actions"><button class="btn ghost sm" data-stock-edit="${index}">Изменить</button><button class="btn ghost sm" data-stock-pack="${index}">Упаковка</button><button class="iconbtn" data-stock-remove="${index}" aria-label="${esc('Удалить '+i.name)}">${fic('skip')}</button></div></article>`;};
+ const reserved=rows.filter(r=>r.used>1e-6),free=rows.filter(r=>r.free==null||r.free>1e-6);
+ if(!rows.length)return '<div class="empty"><h3>Пока нет остатков</h3><p>Добавьте продукты, которые есть дома.</p></div>';
+ return (reserved.length?'<h2>Используется в рационе</h2>'+reserved.map(r=>card(r,r.used,true)).join(''):'')+(free.length?'<h2>Не используется</h2>'+free.map(r=>card(r,r.free,false)).join(''):'');
+}
 function viewFridge() {
   const items=[...S.fridge.items].sort((a,b)=>a.name.localeCompare(b.name,'ru'));
   $('#view').innerHTML=`${appbar('Мой холодильник','Остатки для следующих рационов',{back:true})}<button class="btn primary wide" id="fridge-add-product">${ic('plus')} Добавить продукт</button>
     <section class="panel gap" id="fridge-editor" hidden><h2 class="stock-form-title">Остаток продукта</h2><form id="fridge-form"><label>Продукт<input id="fridge-name" list="fridge-products" maxlength="100" autocomplete="off" required placeholder="Гречка, миндаль…"></label><datalist id="fridge-products">${stockCatalog().map(i=>`<option value="${esc(i.name)}"></option>`).join('')}</datalist><div class="row2"><label>Сколько осталось<input id="fridge-amount" type="number" min="0" max="1000000" step="any" required placeholder="600"></label><label>Единица<select id="fridge-unit"><option value="g">г</option><option value="kg">кг</option><option value="ml">мл</option><option value="l">л</option><option value="pcs">шт.</option></select></label></div><p id="fridge-error" role="alert"></p><button class="btn primary wide" type="submit">Сохранить остаток</button><button class="btn ghost wide" id="fridge-cancel" type="button" hidden>Отменить редактирование</button></form></section>
-    <section class="stock-list" aria-label="Продукты в холодильнике">${items.length?items.map((i,index)=>{const pref=S.fridge.packs[RacionPantry.key(i)],pack=pref?.loose?null:pref||RacionPantry.defaultPack(i);return `<article class="stock-card"><div><h3>${esc(i.name)}</h3><b>${stockAmount(i.amount,i)}</b>${pack?`<p>Упаковка ${stockAmount(pack.size,i)}${pack.price!=null?' · '+pack.price+' ₽':''}</p>`:''}</div><div class="stock-actions"><button class="btn ghost sm" data-stock-edit="${index}">Изменить</button><button class="btn ghost sm" data-stock-pack="${index}">Упаковка</button><button class="iconbtn" data-stock-remove="${index}" aria-label="${esc('Удалить '+i.name)}">${fic('skip')}</button></div></article>`;}).join(''):'<div class="empty"><h3>Пока нет остатков</h3><p>Добавьте то, что есть дома. Остатки новых упаковок появятся после подтверждения закупки.</p></div>'}</section>`;
+    <section class="stock-list" aria-label="Продукты в холодильнике">${fridgeStockGroups(items)}</section>`;
   let editing=null;
   $('#fridge-add-product').onclick=()=>{$('#fridge-editor').hidden=false;$('#fridge-name').focus();};
   $('#fridge-name').onchange=()=>{const i=stockCatalog().find(i=>RacionPantry.norm(i.name)===RacionPantry.norm($('#fridge-name').value));if(i)$('#fridge-unit').value=i.unit==='ml'?'ml':i.unit==='pcs'?'pcs':'g';};
@@ -1968,6 +2071,7 @@ function cheaperCandidate(day,slot,onlyCheaper=true) {
 async function replaceCheaper(day,slot,onlyCheaper=true) {
   if(Object.values(S.settings.medical).some(Boolean))return false;
   const plan=S.plan,old=plan?.days[day]?.slots[slot];if(!old||old.status||old.leftover||S.shop.bought[addDays(plan.start,day)])return false;
+  if(Server.on()||monthlyMode())try{await authorizeWeek();await poolFill();}catch(e){accessSheet(e.code,()=>replaceCheaper(day,slot,onlyCheaper),e.message);return false;}
   let d=cheaperCandidate(day,slot,onlyCheaper);
   if(!d&&Server.on())try{await fetchDishes({day,slot,type:pattern()[slot][0],tg:slotTarget(day,slot),seen:new Set([old.dish.id])},{count:8});}catch(error){noteServerError(error);}
   if(S.plan!==plan||plan.days[day].slots[slot]!==old)return false;
@@ -2049,6 +2153,7 @@ function viewShoppingList() {
   bindUndo();
 }
 function cheapen() {
+  if(monthlyMode())return toast('Используйте замену конкретного блюда в ценах рациона.');
   const slots = [];
   const sel = shopDays().sel;
   sel.forEach(di => S.plan.days[di].slots.forEach((sl, i) => { if (sl && !sl.fromDesired && !sl.leftover) slots.push({di, i, price: famCost(sl.dish)}); }));
@@ -2091,8 +2196,10 @@ function viewSettings() {
   if (pg === 'diet') body = `<div class="panel">
     <label class="field"><span><em>Приёмов пищи в день</em><select id="st-meals">${[3,4,5].map(n => `<option value="${n}"${st.meals === n && !st.mealsAuto ? ' selected' : ''}>${n}</option>`).join('')}<option value="auto"${st.mealsAuto ? ' selected' : ''}>Автоматически по норме белка</option></select></span></label>
     <div class="field col"><em>Длина рациона</em><div class="seg">${[[7,'7 дней'],[3,'3 дня']].map(([k, t]) => `<button class="${st.planLen === k ? 'on' : ''}" data-len="${k}">${t}</button>`).join('')}</div></div>
-    <label class="field"><span><em>Тип питания</em><select id="st-diet">${[['all','Обычное'],['nopork','Без свинины'],['pesc','Без мяса, с рыбой'],['veg','Вегетарианское'],['vegan','Веганское']].map(([k, t]) => `<option value="${k}"${st.diet === k ? ' selected' : ''}>${t}</option>`).join('')}</select></span></label>
+    <label class="field"><span><em>Тип питания</em><select id="st-diet">${[['all','Обычное'],['nopork','Без свинины'],['pesc','Без мяса, с рыбой'],['veg','Вегетарианское'],['vegan','Веганское'],['nofish','Без рыбы'],['nodairy','Без молочного'],['noeggs','Без яиц']].map(([k, t]) => `<option value="${k}"${st.diet === k ? ' selected' : ''}>${t}</option>`).join('')}</select></span></label>
     <div class="field col"><em>Запрещённые продукты для всей семьи</em><div class="chipin"><input id="st-forb" placeholder="Например, грибы"><button class="btn ghost sm" id="st-forb-add">Добавить</button></div>${st.forbidden.length ? `<div class="chips">${st.forbidden.map((w, i) => `<button class="chip x" data-rmforb="${i}">${esc(w)}</button>`).join('')}</div>` : ''}</div></div>
+    <h4>Время готовки по приёмам</h4><div class="panel collect-cooking">${cookingControls()}</div>
+    <h4>Техника для готовки</h4><p class="hint">Отметьте то, чем можете пользоваться дома. Настройка сохранится для нового подбора пачек.</p><div class="panel">${[['stove','Плита'],['oven','Духовка'],['microwave','Микроволновка'],['multicooker','Мультиварка'],['steamer','Пароварка'],['blender','Блендер'],['toaster','Тостер']].map(([k,t])=>`<label class="field check"><input type="checkbox" data-equipment="${k}"${(st.equipment||['stove']).includes(k)?' checked':''}><span>${t}</span></label>`).join('')}</div>
     <h4>Аллергии в семье</h4><p class="hint">Отмеченное убирается из блюд у всех членов семьи.</p><div class="panel">${ALLERGENS.map(([k, t]) => `<label class="field check"><input type="checkbox" data-alg="${k}"${(st.allergens || []).includes(k) ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
   if (pg === 'life') body = `<div class="life-people">${S.people.map(p=>`<button class="person-tile" data-life-person="${esc(p.id)}"><span class="mono">${esc(p.name.slice(0,1).toUpperCase())}</span><span><b>${esc(p.name)}</b><small>Работа, тренировки и цель</small></span>${ic('chev')}</button>`).join('')}</div>`;
   if (pg === 'tastes') body = tastesHtml();
@@ -2136,6 +2243,8 @@ function viewSettings() {
   on('#st-bot', 'onchange', e => { st.botUrl = e.target.value.trim(); save(); });
   if (pg === 'tastes') bindTastes(v);
   on('#st-diet', 'onchange', e => { st.diet = e.target.value; save(); });
+  v.querySelectorAll('[data-sec]').forEach(b=>b.onclick=()=>{const slot=+b.dataset.slot,sec=+b.dataset.sec,arr=secs(slot);if(arr.includes(sec)){if(arr.length===1)return toast('Оставьте хотя бы одно время готовки');arr.splice(arr.indexOf(sec),1);}else arr.push(sec);S.collect.sectionsBySlot[pattern().length+':'+slot]=arr.sort();save();render();});
+  v.querySelectorAll('[data-equipment]').forEach(b=>b.onchange=()=>{st.equipment=Array.from(v.querySelectorAll('[data-equipment]:checked'),x=>x.dataset.equipment);save();});
   const fa = () => { const x = $('#st-forb').value.trim(); if (x) { st.forbidden.push(x); save(); render(); } };
   on('#st-forb-add', 'onclick', fa); on('#st-forb', 'onkeydown', e => { if (e.key === 'Enter') fa(); });
   v.querySelectorAll('[data-rmforb]').forEach(b => b.onclick = () => { st.forbidden.splice(+b.dataset.rmforb, 1); save(); render(); });
@@ -2413,7 +2522,7 @@ function historyHtml() {
 }
 
 /* ---------- Запуск ---------- */
-$('#nav div').innerHTML = [['plan','Рацион'],['stream','Отчёты'],['shop','Продукты'],['analytics','Аналитика'],['collect','Сбор']].map(([k, t]) => `<button class="tab" data-tab="${k}"><span class="tab-ic">${ic(k)}</span>${t}</button>`).join('');
+$('#nav div').innerHTML = [['plan','Рацион'],['stream','Лента'],['shop','Продукты'],['analytics','Аналитика'],['collect','Сбор']].map(([k, t]) => `<button class="tab" data-tab="${k}"><span class="tab-ic">${ic(k)}</span>${t}</button>`).join('');
 document.querySelectorAll('.tab').forEach(b => b.onclick = () => { if(b.dataset.tab==='plan'&&navReady){navGoRoot();return;}S.ui.tab = b.dataset.tab; S.ui.set = null; save(); render(); });
 window.addEventListener('popstate',e=>navPop(e.state));
 
