@@ -4,7 +4,7 @@ const RacionPacks=(()=>{
  const meals=['b','l','d','s'];
  function signature(request){
   const sorted=a=>[...new Set(a||[])].sort();
-  return JSON.stringify({diet:request.diet||'all',equipment:sorted(request.equipment),allergies:sorted(request.allergies),forbid:sorted((request.forbid||[]).map(x=>x.trim().toLowerCase()).filter(Boolean)),budget:Math.round(Number(request.budget_per_day)||0),preference:request.preference||'balanced',sections:Object.fromEntries(meals.map(m=>[m,sorted(request.sections_by_meal?.[m])]))});
+  return JSON.stringify({policy_revision:2,diet:request.diet||'all',equipment:sorted(request.equipment),allergies:sorted(request.allergies),forbid:sorted((request.forbid||[]).map(x=>x.trim().toLowerCase()).filter(Boolean)),budget:Math.round(Number(request.budget_per_day)||0),preference:request.preference||'balanced',sections:Object.fromEntries(meals.map(m=>[m,sorted(request.sections_by_meal?.[m])]))});
  }
  function hydrate(response,catalog){
   if(response.wire!==2)return response;
