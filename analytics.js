@@ -11,7 +11,7 @@ const RacionAnalytics = (() => {
     const values = {}, known = {};
     for (const n of data.nutrients) {
       if (PAIRS[n.id]) continue;
-      if (finite(d.nutr?.[n.id])) { values[n.id] = d.nutr[n.id]; known[n.id] = true; continue; }
+      if (finite(d.nutr?.[n.id])) { values[n.id] = d.nutr[n.id]; known[n.id] = !d.nutritionMissing?.includes(n.id); continue; }
       let total = 0, complete = !!d.ing?.length;
       for (const i of d.ing || []) {
         const k = map[n.id] || n.id;

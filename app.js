@@ -146,7 +146,7 @@ function nut(dish, factor = 1) {
 }
 /* ---------- Справочники v4: кухни, разделы сложности, аллергены ---------- */
 const CUISINES = ['Русская', 'Средиземноморская', 'Европейская', 'Азиатская', 'Восточная'];
-const SEC_TIME = [['15', 'минут'], ['30', 'минут'], ['60', 'минут'], ['∞', 'шедевр']]; // подписи на кнопках сложности
+const SEC_TIME = [['15', 'минут'], ['30', 'минут'], ['60', 'минут'], ['∞', 'без лимита']]; // подписи на кнопках сложности
 const SECTIONS = [['Простое', 'до 15 мин'], ['Среднее', 'до 30 мин'], ['Сложное', 'до часа'], ['Шедевр', 'любое время']];
 const sectionOf = d => d.section != null ? d.section : d.time <= 15 && d.diff <= 2 ? 0 : d.time <= 30 && d.diff <= 5 ? 1 : d.time <= 60 && d.diff <= 7 ? 2 : 3;
 // Проверяем и раздел сервера, и реальные пределы: ошибочная метка «15 минут» не пропустит 25-минутное блюдо.
@@ -332,7 +332,9 @@ function slotFactor(dish, slotIdx) { const base = nut(dish).kcal || 1; return po
 const famFactor = (dish, slotIdx) => slotFactor(dish, slotIdx).reduce((a, b) => a + b, 0);
 
 function newPlan() {
+  const weekly=weeklyBudget();
   const len = S.settings.planLen, meals = mealsCount();
+  S.settings.weeklyBudget=weekly;S.collect.budget=weekly*len/7;
   S.plan = {start: cycleStart(len), len, meals, days: Array.from({length: len}, () => ({slots: Array(meals).fill(null)}))};
   S.feed = null; S.shop.checked = {};
 }
@@ -394,6 +396,7 @@ const BUDGET_SHARE = {3: {b: 28, l: 44, d: 28}, 4: {b: 25, l: 40, s: 10, d: 25},
 const famK = () => Math.max(0.5, S.people.reduce((s, p) => s + personTargets(p).E, 0) / 2000); // число «базовых людей»
 const dishCost = d => d.cost != null ? d.cost : nut(d).price; // цена базовой порции, ₽
 const famCost = d => dishCost(d) * famK(); // стоимость на семью
+function weeklyBudget(){return S.settings.weeklyBudget??((+S.collect.budget||0)*7/(S.plan?.len||S.settings.planLen||7));}
 const baseBudget = () => (+S.collect.budget || 0) / famK(); // бюджет на базового человека на период рациона
 function budgetLeft() { // остаток на базового человека: бюджет минус cost всех взятых блюд рациона
   if (!S.plan) return baseBudget();
@@ -411,7 +414,7 @@ function budgetPenalty(d, slotIdx) {
 /* ---------- Круги: свои для каждого раздела сложности ---------- */
 const secs = slot => {
   const fallback = S.collect.sections?.length ? S.collect.sections : [0, 1];
-  const at = i => { const a = S.collect.sectionsBySlot?.[pattern().length + ':' + i]; return a?.length ? a : fallback; };
+  const at = i => { const a = S.collect.sectionsBySlot?.[pattern().length + ':' + i], selected=a?.length?a:fallback;return monthlyMode()?Array.from({length:Math.max(...selected)+1},(_,n)=>n):selected; };
   return [...new Set(typeof slot === 'number' ? at(slot) : pattern().flatMap((_, i) => at(i)))].filter(i => [0, 1, 2, 3].includes(i)).sort();
 };
 const sysKey = sec => 'any|' + sec;
@@ -659,7 +662,7 @@ const MICRO_KEYS = ['vc', 'va', 'ca', 'fe', 'mg', 'k', 'b12', 'd', 'fol', 'n3', 
 function fromApi(o) { // блюдо API.md §4 → внутренний формат (хранится в кэше целиком)
   if (!o || !o.id || !o.name || !Array.isArray(o.ing) || !o.ing.length) throw new ApiError('bad_request', 'Неполное блюдо от сервера');
   return {id: String(o.id), num: o.num, section: o.section, cuisine: LEVELS[o.cuisine] || '', lvl: o.cuisine, name: String(o.name), types: o.types || '', time: +o.time || 30, diff: +o.diff || 3, salt: +o.salt || 0,
-    imageUrl: safeDishImage(o.image_url || o.photo_url || o.image?.url || o.image), tips: o.tips || '', servings: o.servings, cuisineTag: o.cuisine_tag, nutr: o.nutr || null, strengths: o.strengths || [], steps: (o.steps || []).map(String), allergens: o.allergens || [], flags: o.flags || '', cost: o.base ? +o.base.cost : undefined, pclass: o.pclass, base: o.base, src: 'server', priceAt: Date.now(), rare: !!o.rare, risk: Array.isArray(o.risk) ? o.risk : [],
+    imageUrl: safeDishImage(o.image_url || o.photo_url || o.image?.url || o.image), tips: o.tips || '', servings: o.servings, cuisineTag: o.cuisine_tag, nutr: o.nutr || null, nutritionMissing:o.nutrition_missing||[], strengths: o.strengths || [], steps: (o.steps || []).map(String), allergens: o.allergens || [], flags: o.flags || '', cost: o.base ? +o.base.cost : undefined, pclass: o.pclass, base: o.base, src: 'server', priceAt: Date.now(), rare: !!o.rare, risk: Array.isArray(o.risk) ? o.risk : [],
     ing: o.ing.map(x => { const m = Array.isArray(x.micro) ? x.micro : []; const r = {id: x.id, name: x.name, cat: x.cat, nutrients: x.nutrients || null, role: x.role || '', prep: x.prep || '', unit: x.unit || 'g', pcs_g: x.pcs_g, price: +x.price || 0, kcal: +x.kcal || 0, p: +x.p || 0, f: +x.f || 0, c: +x.c || 0, fib: +x.fib || 0, flags: x.flags || '', allergens: x.allergens || [], g: +x.g || 0, rare: +x.rare || 0};
       MICRO_KEYS.forEach((k, i) => r[k] = +m[i] || 0); return r; })};
 }
@@ -718,9 +721,10 @@ function noteServerError(e) {
 const POOL_TOTAL = 200, POOL_LOW = 100;
 function monthlyMode(){return !!S.access?.packs_enabled;}
 function monthlyRequest(){
+ if(S.settings.packDailyBudget==null)S.settings.packDailyBudget=Math.round(weeklyBudget()/famK()/7);
  const pat=pattern(),sections={};
  for(const m of ['b','l','d','s']){const lists=pat.flatMap((p,i)=>p[0]===m?[secs(i)]:[]);sections[m]=lists.length?lists.reduce((a,b)=>a.filter(x=>b.includes(x))):[0,1,2,3];}
- return {diet:DIET_API[S.settings.diet]||'all',equipment:S.settings.equipment||['stove'],allergies:S.settings.allergens||[],forbid:S.settings.forbidden||[],sections_by_meal:sections};
+ return {budget_per_day:S.settings.packDailyBudget||0,preference:S.settings.foodPreference||'balanced',diet:DIET_API[S.settings.diet]||'all',equipment:S.settings.equipment||['stove'],allergies:S.settings.allergens||[],forbid:S.settings.forbidden||[],sections_by_meal:sections};
 }
 function monthlyBankCurrent(){return typeof RacionPacks!=='undefined'&&S.packBank?.owner===apiIdentity()&&RacionPacks.current(S.packBank,monthlyRequest(),S.access?.pack_period);}
 function monthlyHas(id){return monthlyBankCurrent()&&S.packBank.ids.includes(id);}
@@ -746,11 +750,14 @@ async function monthlyFill(){
  if(!Server.on()||!S.settings.accessKey)throw new ApiError('no_key');
  const owner=S,identity=apiIdentity(),request=monthlyRequest(),sig=RacionPacks.signature(request),period=S.access.pack_period;
  monthlyFill.p=(async()=>{
-  const j=await Server.call('/v1/pack',request,{timeout:45000});
+  let j=await Server.call('/v1/pack',{...request,wire:2},{timeout:45000});
+  let catalog=S.productCatalog;
+  if(j.wire===2){if(catalog?.version!==j.catalog_version){catalog=await Server.call('/v1/products',{}, {timeout:45000});}j=RacionPacks.hydrate(j,catalog);}
   if(S!==owner||identity!==apiIdentity()||sig!==RacionPacks.signature(monthlyRequest())||period!==S.access.pack_period)throw staleRequest();
   const accepted=RacionPacks.accept(j,request,period),dishes=accepted.dishes.map(fromApi);
   // Everything is validated/adapted before replacing the old bank or queue.
   dishes.forEach(rememberDish);delete accepted.dishes;accepted.owner=identity;
+  if(j.wire===2)S.productCatalog=catalog;
   S.packBank=accepted;S.packHistory=RacionPacks.history(S.packHistory,accepted);
   S.pool={sig:poolSig(),monthly:true,q:JSON.parse(JSON.stringify(accepted.q)),done:{}};save();
  })().finally(()=>{monthlyFill.p=null;});
@@ -1277,7 +1284,7 @@ function mealPage(day, i) { // блюдо — отдельное полноэк�
    <div class="grid4"><div><b>${r0(n.kcal)}</b><span>ккал</span></div><div><b>${r0(n.p)}</b><span>белки, грамм</span></div><div><b>${r0(n.f)}</b><span>жиры, грамм</span></div><div><b>${r0(n.c)}</b><span>углеводы, грамм</span></div></div>
    <div class="facts"><div><em>Готовка</em><b>${d.time} мин</b></div><div><em>Стоимость</em><b>≈ ${r0(famCost(d) / 10) * 10} ₽</b></div></div>
    ${S.marks.notes[d.id] ? `<p class="note">${ic('heart', 'sm')} ${esc(S.marks.notes[d.id])}</p>` : ''}
-   <section class="recipe-block recipe-ingredients"><h4>${ic('pantry')}Ингредиенты на всех · ${r0(n.g)} г</h4><ul class="ing">${d.ing.map(x => `<li><span>${esc(x.name)}</span><b>${fmtAmt(x, x.g * ff)}</b></li>`).join('')}${d.salt || d.saltOrig ? '<li><span>Соль</span><b>по вкусу</b></li>' : ''}</ul></section>
+   ${d.nutritionMissing?.length?'<p class="hint">Для части ингредиентов состав указан не полностью. Соответствующие показатели аналитики помечены как неполные.</p>':''}<section class="recipe-block recipe-ingredients"><h4>${ic('pantry')}Ингредиенты на всех · ${r0(n.g)} г</h4><ul class="ing">${d.ing.map(x => `<li><span>${esc(x.name)}</span><b>${fmtAmt(x, x.g * ff)}</b></li>`).join('')}${d.salt || d.saltOrig ? '<li><span>Соль</span><b>по вкусу</b></li>' : ''}</ul></section>
    ${stepsOf(d).length ? `<section class="recipe-block recipe-method"><h4>${ic('cooking')}Как готовить</h4>${RacionAtelier.cookingGuide(stepsOf(d))}</section>` : ''}
    ${S.people.length > 1 ? `<h4>Порции по людям</h4><ul class="ing">${S.people.map((p, k) => `<li><span>${esc(p.name)}</span><b>${r0(base.g * fs[k])} г · ${r0(base.kcal * fs[k])} ккал</b></li>`).join('')}</ul>` : ''}
    ${day <= ti ? `<div class="actions two"><button class="btn${sl.status === 'skipped' ? ' primary' : ' ghost'}" data-st="skipped">${ic('skip')} Пропущено</button><button class="btn${sl.status === 'eaten' ? ' primary' : ' ghost'}" data-st="eaten">${ic('take')} Съедено</button></div>` : ''}
@@ -1491,7 +1498,7 @@ function viewAnalytics() {
 
 /* ---------- Сбор рациона ---------- */
 let autoRun = null;
-function cookingControls() { const pat=pattern(); return pat.map((m, slot) => `<div class="meal-difficulty"><span class="meal-difficulty-title">${ic(({b:'breakfast',l:'lunch',d:'dinner',s:'snack'})[m[0]])}<span>${m[1]}${m[0] === 's' && pat.filter(x => x[0] === 's').length > 1 ? ' ' + (pat.slice(0, slot + 1).filter(x => x[0] === 's').length) : ''}</span></span><div class="secgrid">${SECTIONS.map(([title], i) => `<button class="secbtn${secs(slot).includes(i) ? ' on' : ''}" data-slot="${slot}" data-sec="${i}" aria-pressed="${secs(slot).includes(i)}" aria-label="${m[1]}: ${title}"><b>${SEC_TIME[i][0]}</b><small>${SEC_TIME[i][1]}</small></button>`).join('')}</div></div>`).join(''); }
+function cookingControls() { const pat=pattern(); return pat.map((m, slot) => `<div class="meal-difficulty"><span class="meal-difficulty-title">${ic(({b:'breakfast',l:'lunch',d:'dinner',s:'snack'})[m[0]])}<span>${m[1]}${m[0] === 's' && pat.filter(x => x[0] === 's').length > 1 ? ' ' + (pat.slice(0, slot + 1).filter(x => x[0] === 's').length) : ''}</span></span><div class="secgrid">${SECTIONS.map(([title], i) => `<button class="secbtn${Math.max(...secs(slot))===i ? ' on' : ''}" data-slot="${slot}" data-sec="${i}" aria-pressed="${Math.max(...secs(slot))===i}" aria-label="${m[1]}: ${title}"><b>${SEC_TIME[i][0]}</b><small>${SEC_TIME[i][1]}</small></button>`).join('')}</div></div>`).join(''); }
 function viewCollect() {
   const c = S.collect, st = S.settings, med = Object.values(st.medical).some(Boolean), busy = !!autoRun;
   const pat = pattern(), len = S.plan ? S.plan.len : st.planLen, start = S.plan ? S.plan.start : menuToday();
@@ -1502,13 +1509,11 @@ function viewCollect() {
   const mealOptions = [...new Set(pat.map(m => m[0]))].map(t => `<option value="${t}"${S.ui.wishType === t ? ' selected' : ''}>${pat.find(m => m[0] === t)[1]}</option>`).join('');
   const cooking = cookingControls();
   const dates = Array.from({length: len}, (_, i) => { const date = addDays(start, i), dt = new Date(date + 'T12:00:00'); return `<button class="wish-day${selectedDates.includes(date) ? ' on' : ''}" data-wish-date="${date}" aria-label="${dt.toLocaleDateString('ru-RU', {day:'numeric',month:'long',weekday:'long'})}" aria-pressed="${selectedDates.includes(date)}"${date < menuToday() ? ' disabled' : ''}><span>${DOW[dt.getDay()]}</span><b>${dt.getDate()}</b></button>`; }).join('');
-  $('#view').innerHTML = `${appbar('Сбор рациона', 'Настройки меню')}
+  $('#view').innerHTML = `${appbar('Ваша неделя', 'Подбор по вашим предпочтениям')}
     <div class="collect-summary"><span><b>${len} дней</b><small>${pat.length} ${pat.length<5?'приёма':'приёмов'} в день</small></span><span class="collect-filled"><b>${filledSlots} / ${totalSlots}</b><small>блюд собрано</small></span></div>
     ${med ? '<div class="warn box collect-warning">Отмечено состояние здоровья, при котором автоматический рацион не подходит. Составьте питание вместе с врачом.</div>' : ''}
-    <section class="collect-setup" aria-label="Параметры сборки"><div class="panel collect-main collect-budget"><label class="field"><span><em>Бюджет на ${len} дней <small>Для всей семьи, ₽</small></em><input id="c-budget" name="budget" autocomplete="off" aria-describedby="budget-help" type="number" inputmode="numeric" min="0" step="100" value="${c.budget}"></span></label>
-    <p id="budget-help" class="budgetnote${lowBudget() ? ' low' : ''}">${lowBudget() ? 'Бюджет ниже ориентира полноценного рациона. Подберём самые экономные блюда.' : `≈ ${r0(c.budget / len)} ₽ в день на семью`}</p>
-    </div><div class="collect-main collect-cooking"><div class="cooking-head"><h3>${ic('cooking')}Время готовки</h3><span>Можно выбрать несколько</span></div>${monthlyMode()?'<p class="hint">Параметры пачки меняются в настройках питания.</p><button class="btn ghost wide" id="c-pack-settings">Питание и техника</button>':cooking}</div>
-    <div class="collect-actions"><button class="btn primary wide big" id="c-auto"${med || busy ? ' disabled' : ''}>${ic('analytics')}<span>Собрать автоматически</span></button>
+    <section class="collect-setup" aria-label="Параметры сборки"><div class="panel collect-main"><p class="eyebrow">Ваша неделя</p><h3>${new Intl.NumberFormat('ru-RU',{maximumFractionDigits:0}).format(weeklyBudget())} ₽ · ${pat.length} приёма в день</h3><p class="hint">Питание, вкусы, техника и время — в настройках подбора.</p><button class="btn ghost wide" id="c-pack-settings">Настройки подбора</button></div>
+    <div class="collect-actions"><button class="btn primary wide big" id="c-auto"${med || busy ? ' disabled' : ''}>${ic('analytics')}<span>Составить неделю</span></button>
     <button class="btn ghost wide" id="c-go"${med || busy ? ' disabled' : ''}>${ic('collect')}<span>${started ? 'Продолжить вручную' : 'Собрать вручную'}</span></button></div></section>
     ${busy ? `<div class="auto-progress" role="status" aria-live="polite">${esc(S.ui.autoProgress || 'Подбираем блюда…')}<button class="linkbtn" id="c-auto-stop">Остановить</button></div>` : ''}
     ${S.ui.autoResult ? `<p class="hint auto-result" role="status">${esc(S.ui.autoResult)}</p>` : ''}
@@ -1531,7 +1536,6 @@ function viewCollect() {
     if (arr.includes(sec)) { if (arr.length === 1) return toast('Оставьте хотя бы одно время готовки'); arr.splice(arr.indexOf(sec), 1); } else arr.push(sec);
     c.sectionsBySlot[pat.length + ':' + slot] = arr.sort(); save(); render(); });
   $('.collect-options').ontoggle=()=>{S.ui.collectAdvanced=$('.collect-options').open;save();};
-  $('#c-budget').oninput = e => { c.budget = Math.max(0, +e.target.value || 0); save(); const note=$('#budget-help');note.classList.toggle('low',lowBudget());note.textContent=lowBudget()?'Бюджет ниже ориентира полноценного рациона. Подберём самые экономные блюда.':`≈ ${r0(c.budget / len)} ₽ в день на семью`; };
   $('#c-wish').oninput = e => { S.ui.wishName = e.target.value; };
   $('#c-wish-slot').onchange = e => { S.ui.wishType = e.target.value; save(); };
   v.querySelectorAll('[data-wish-date]').forEach(b => b.onclick = () => { const date = b.dataset.wishDate, position = $('.wish-calendar').scrollLeft; S.ui.wishDates = selectedDates.includes(date) ? selectedDates.filter(x => x !== date) : [...selectedDates, date].sort(); save(); render(); $('.wish-calendar').scrollLeft = position; $(`[data-wish-date="${date}"]`).focus({preventScroll:true}); });
@@ -2094,7 +2098,7 @@ function viewPrices() {
 }
 function budgetPage(){const meals=priceMeals(),planned=meals.reduce((n,m)=>n+m.price,0),rows=S.plan?S.plan.days.map((_,i)=>({date:addDays(S.plan.start,i),price:meals.filter(m=>m.day===i).reduce((n,m)=>n+m.price,0)})):[];
  const money=n=>new Intl.NumberFormat('ru-RU',{maximumFractionDigits:0}).format(n)+' ₽';
- sheet(`<h2>Бюджет рациона</h2><label class="field col"><span>Лимит на семью, ₽</span><input id="budget-value" inputmode="numeric" autocomplete="off" value="${Math.round(S.collect.budget)}"></label><p class="budget-preview">${money(S.collect.budget)}</p><div class="budget-stats"><span>Оценка блюд<b>${money(planned)}</b></span><span>Разница с лимитом<b id="budget-delta">${money(S.collect.budget-planned)}</b></span></div><div class="budget-days">${rows.map(r=>`<div><span>${new Date(r.date+'T12:00:00').toLocaleDateString('ru-RU',{day:'numeric',month:'short'})}</span><i style="--bar:${planned?Math.round(r.price/Math.max(...rows.map(x=>x.price),1)*100):0}%"></i><b>${money(r.price)}</b></div>`).join('')}</div><p class="hint">Ориентировочная стоимость блюд; фасовки и остатки учитываются отдельно в закупке.</p><button class="btn primary wide" id="budget-save">Сохранить</button>`,root=>{const input=root.querySelector('#budget-value');input.oninput=()=>{input.value=input.value.replace(/[^0-9]/g,'').slice(0,9);root.querySelector('.budget-preview').textContent=money(+input.value||0);root.querySelector('#budget-delta').textContent=money((+input.value||0)-planned);};root.querySelector('#budget-save').onclick=()=>{S.collect.budget=+input.value||0;save();closeSheet();render();};},{full:true,navKey:'budget'});
+ sheet(`<h2>Бюджет рациона</h2><label class="field col"><span>Лимит на семью, ₽</span><input id="budget-value" inputmode="numeric" autocomplete="off" value="${Math.round(S.collect.budget)}"></label><p class="budget-preview">${money(S.collect.budget)}</p><div class="budget-stats"><span>Оценка блюд<b>${money(planned)}</b></span><span>Разница с лимитом<b id="budget-delta">${money(S.collect.budget-planned)}</b></span></div><div class="budget-days">${rows.map(r=>`<div><span>${new Date(r.date+'T12:00:00').toLocaleDateString('ru-RU',{day:'numeric',month:'short'})}</span><i style="--bar:${planned?Math.round(r.price/Math.max(...rows.map(x=>x.price),1)*100):0}%"></i><b>${money(r.price)}</b></div>`).join('')}</div><p class="hint">Ориентировочная стоимость блюд; фасовки и остатки учитываются отдельно в закупке.</p><button class="btn primary wide" id="budget-save">Сохранить</button>`,root=>{const input=root.querySelector('#budget-value');input.oninput=()=>{input.value=input.value.replace(/[^0-9]/g,'').slice(0,9);root.querySelector('.budget-preview').textContent=money(+input.value||0);root.querySelector('#budget-delta').textContent=money((+input.value||0)-planned);};root.querySelector('#budget-save').onclick=()=>{S.collect.budget=+input.value||0;S.settings.weeklyBudget=S.collect.budget*7/(S.plan?.len||S.settings.planLen||7);S.settings.packDailyBudget=Math.round(S.settings.weeklyBudget/famK()/7);save();closeSheet();render();};},{full:true,navKey:'budget'});
 }
 function viewShop(){
  const days=S.plan?shopDays().sel:[],list=S.plan?shopList(days):[],total=list.reduce((sum,x)=>sum+(x.has?0:x.price||0),0),budget=S.collect.budget;
@@ -2178,7 +2182,7 @@ function viewSettings() {
     v.innerHTML = `${appbar('Настройки', 'Профиль и приложение', {back: true})}
     <div class="settings-people">${S.people.map((p,i)=>{const t=personTargets(p);return `<button class="profile" data-person="${esc(p.id)}"><span class="mono">${esc(p.name.slice(0,1).toUpperCase())}</span><span><b>${esc(p.name)}</b><small>${i===0?'Владелец':'Участник'} · ${r0(t.E)} ккал в день</small></span>${ic('chev')}</button>`}).join('')}</div>${S.people.length<10?'<button class="btn ghost wide" id="st-add-root">Добавить человека</button>':''}
     <nav class="rows">${SET_PAGES.map(([k, t, s]) => `<button class="row" data-set="${k}"><span class="medal">${ic(SET_IC[k])}</span><span><b>${t}</b><small>${s}</small></span>${ic('chev', 'sm')}</button>`).join('')}</nav>
-    <p class="hint center">Мой рацион · версия 0.41.0</p>`;
+    <p class="hint center">Мой рацион · версия 0.43.0</p>`;
     v.querySelectorAll('[data-set]').forEach(b => b.onclick = () => { openSettingsPage(b.dataset.set); });
     v.querySelectorAll('[data-person]').forEach(b=>b.onclick=()=>editPerson(S.people.find(p=>p.id===b.dataset.person)));const add=$('#st-add-root');if(add)add.onclick=()=>editPerson(null);
     return;
@@ -2193,7 +2197,8 @@ function viewSettings() {
   if (pg === 'family') body = `<ul class="people">${S.people.map(p => { const t = personTargets(p); return `<li><button data-person="${p.id}"><span class="mono">${esc(p.name.slice(0, 1).toUpperCase())}</span><span><b>${esc(p.name)}</b><small>${p.sex === 'm' ? 'М' : 'Ж'}, ${p.age} лет, ${p.weight} кг · ${r0(t.E)} ккал, белок ${r0(t.P)} г</small></span>${ic('chev', 'sm')}</button></li>`; }).join('')}</ul>
     ${S.people.length < 10 ? '<button class="btn ghost wide" id="st-add">Добавить человека</button>' : '<p class="hint">Максимум 10 человек.</p>'}
     <p class="hint">Блюда общие для всей семьи, порции считаются по нормам каждого.</p>`;
-  if (pg === 'diet') body = `<div class="panel">
+  if (pg === 'diet') body = `<div class="panel"><label class="field"><span><em>Бюджет на неделю для семьи, ₽</em><input id="st-week-budget" type="number" inputmode="numeric" min="0" step="100" value="${Math.round(weeklyBudget())}"></span></label><p class="hint">Ориентир по базовым ценам. Упаковки и холодильник уточняют стоимость закупки.</p>
+<label class="field"><span><em>Вкусовой приоритет</em><select id="st-food-preference">${[['balanced','Разнообразно'],['meat','Больше мясных блюд'],['fish','Больше рыбы'],['plant','Больше растительных блюд']].map(([k,t])=>`<option value="${k}"${(st.foodPreference||'balanced')===k?' selected':''}>${t}</option>`).join('')}</select></span></label><p class="hint">Предпочтение увеличивает долю блюд, но не запрещает остальные продукты.</p>
     <label class="field"><span><em>Приёмов пищи в день</em><select id="st-meals">${[3,4,5].map(n => `<option value="${n}"${st.meals === n && !st.mealsAuto ? ' selected' : ''}>${n}</option>`).join('')}<option value="auto"${st.mealsAuto ? ' selected' : ''}>Автоматически по норме белка</option></select></span></label>
     <div class="field col"><em>Длина рациона</em><div class="seg">${[[7,'7 дней'],[3,'3 дня']].map(([k, t]) => `<button class="${st.planLen === k ? 'on' : ''}" data-len="${k}">${t}</button>`).join('')}</div></div>
     <label class="field"><span><em>Тип питания</em><select id="st-diet">${[['all','Обычное'],['nopork','Без свинины'],['pesc','Без мяса, с рыбой'],['veg','Вегетарианское'],['vegan','Веганское'],['nofish','Без рыбы'],['nodairy','Без молочного'],['noeggs','Без яиц']].map(([k, t]) => `<option value="${k}"${st.diet === k ? ' selected' : ''}>${t}</option>`).join('')}</select></span></label>
@@ -2243,8 +2248,10 @@ function viewSettings() {
   on('#st-bot', 'onchange', e => { st.botUrl = e.target.value.trim(); save(); });
   if (pg === 'tastes') bindTastes(v);
   on('#st-diet', 'onchange', e => { st.diet = e.target.value; save(); });
-  v.querySelectorAll('[data-sec]').forEach(b=>b.onclick=()=>{const slot=+b.dataset.slot,sec=+b.dataset.sec,arr=secs(slot);if(arr.includes(sec)){if(arr.length===1)return toast('Оставьте хотя бы одно время готовки');arr.splice(arr.indexOf(sec),1);}else arr.push(sec);S.collect.sectionsBySlot[pattern().length+':'+slot]=arr.sort();save();render();});
+  v.querySelectorAll('[data-sec]').forEach(b=>b.onclick=()=>{S.collect.sectionsBySlot[pattern().length+':'+b.dataset.slot]=Array.from({length:+b.dataset.sec+1},(_,i)=>i);save();render();});
   v.querySelectorAll('[data-equipment]').forEach(b=>b.onchange=()=>{st.equipment=Array.from(v.querySelectorAll('[data-equipment]:checked'),x=>x.dataset.equipment);save();});
+  on('#st-week-budget','onchange',e=>{st.weeklyBudget=Math.max(0,+e.target.value||0);S.collect.budget=st.weeklyBudget*(S.plan?.len||st.planLen||7)/7;st.packDailyBudget=Math.round(st.weeklyBudget/famK()/7);save();});
+  on('#st-food-preference','onchange',e=>{st.foodPreference=e.target.value;save();});
   const fa = () => { const x = $('#st-forb').value.trim(); if (x) { st.forbidden.push(x); save(); render(); } };
   on('#st-forb-add', 'onclick', fa); on('#st-forb', 'onkeydown', e => { if (e.key === 'Enter') fa(); });
   v.querySelectorAll('[data-rmforb]').forEach(b => b.onclick = () => { st.forbidden.splice(+b.dataset.rmforb, 1); save(); render(); });

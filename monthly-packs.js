@@ -4,7 +4,27 @@ const RacionPacks=(()=>{
  const meals=['b','l','d','s'];
  function signature(request){
   const sorted=a=>[...new Set(a||[])].sort();
-  return JSON.stringify({diet:request.diet||'all',equipment:sorted(request.equipment),allergies:sorted(request.allergies),forbid:sorted((request.forbid||[]).map(x=>x.trim().toLowerCase()).filter(Boolean)),sections:Object.fromEntries(meals.map(m=>[m,sorted(request.sections_by_meal?.[m])]))});
+  return JSON.stringify({diet:request.diet||'all',equipment:sorted(request.equipment),allergies:sorted(request.allergies),forbid:sorted((request.forbid||[]).map(x=>x.trim().toLowerCase()).filter(Boolean)),budget:Math.round(Number(request.budget_per_day)||0),preference:request.preference||'balanced',sections:Object.fromEntries(meals.map(m=>[m,sorted(request.sections_by_meal?.[m])]))});
+ }
+ function hydrate(response,catalog){
+  if(response.wire!==2)return response;
+  if(!catalog||catalog.version!==response.catalog_version||!Array.isArray(catalog.products))throw Error('Справочник продуктов не совпадает с пачкой.');
+  const allKeys=[...new Set(catalog.products.flatMap(p=>Object.keys(p.nutrients)))];
+  const products=new Map(catalog.products.map(p=>[p.id,p])),mk=['vc','va','ca','fe','mg','k','b12','d','fol','n3','na'];
+  const alg=['milk','lactose','eggs','nuts','peanut','fish','seafood','gluten','soy','sesame','citrus'];
+  const items=response.pack.items.map(item=>{
+   const nutr={},missing=new Set(),base={cost:0},ing=item.dish.ing.map(ref=>{
+    const p=products.get(ref.id);if(!p||!Number.isFinite(ref.g)||ref.g<=0)throw Error('Нет продукта для рецепта.');
+    for(const k of allKeys)if(!Object.hasOwn(p.nutrients,k))missing.add(k);
+    for(const [k,v]of Object.entries(p.nutrients)){if(!Number.isFinite(v)||v<0)throw Error('Некорректный состав продукта.');nutr[k]=(nutr[k]||0)+v*ref.g/100;}
+    base.cost+=p.price*ref.g/1000;
+    return {...p,...ref,flags:[...'mfdehp'].filter((_,i)=>p.flags&(1<<i)).join(''),allergens:alg.filter((_,i)=>p.allergens&(1<<i))};
+   });
+   for(const k of ['kcal','p','f','c','fib'])base[k]=nutr[k]||0;
+   base.micro=mk.map(k=>nutr[k]||0);Object.assign(base,{na:nutr.na||0,ret:nutr.ret||0,sugar_add:nutr.sugar_add||0,sfa:nutr.sfa||0,iod:nutr.iod||0});
+   return {...item,dish:{...item.dish,ing,nutr,base,nutrition_missing:[...missing]}};
+  });
+  return {...response,pack:{...response.pack,items}};
  }
  function accept(response,request,period){
   const p=response?.pack;
@@ -19,9 +39,9 @@ const RacionPacks=(()=>{
   if(primary!==120)throw Error('Некорректные циклы пачки.');
   // Main cycle is always ahead of the reserve, irrespective of transport order.
   for(const cycle of [1,2])for(const item of p.items)if(item.cycle===cycle)q[item.meal].push(item.id);
-  return {id:p.id,version:p.version,period:p.period,settingsHash:p.settings_hash,signature:signature(request),ids:[...ids],q,dishes,primaryIds:p.items.filter(x=>x.cycle===1).map(x=>x.id)};
+  return {metadata:p.metadata||null,id:p.id,version:p.version,period:p.period,settingsHash:p.settings_hash,signature:signature(request),ids:[...ids],q,dishes,primaryIds:p.items.filter(x=>x.cycle===1).map(x=>x.id)};
  }
  function current(bank,request,period){return !!bank&&bank.period===period&&bank.signature===signature(request);}
  function history(previous,bank){const rows=Array.isArray(previous)?previous:[];const entry={id:bank.id,version:bank.version,period:bank.period};return rows.some(x=>x.id===entry.id&&x.version===entry.version&&x.period===entry.period)?rows:[...rows,entry];}
- return Object.freeze({signature,accept,current,history});
+ return Object.freeze({signature,hydrate,accept,current,history});
 })();
