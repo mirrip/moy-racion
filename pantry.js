@@ -5,6 +5,12 @@ const RacionPantry = (() => {
   const key = i => (i.id ? 'id:'+i.id : norm(i.name)) + '|' + dimension(i);
   const valid = n => Number.isFinite(n) && n >= 0 && n <= 1e9;
   const clean = n => Math.round(n * 1e6) / 1e6;
+  const pieceWeight = i => Number.isFinite(+i.pcs_g) && +i.pcs_g>0 ? +i.pcs_g : 55;
+  function wholePieces(i, amount) {
+    if(i.unit!=='pcs'||!valid(amount))return null;
+    const n=amount/pieceWeight(i), rounded=Math.round(n);
+    return Math.abs(n-rounded)<1e-6 ? rounded : null;
+  }
   // Bundled catalog, loaded once with the app. Never fetch package metadata at runtime.
   const catalog = typeof RacionPackaging === 'undefined' ? [] : RacionPackaging.products;
   const catalogIds = new Map(), catalogNames = new Map();
@@ -61,7 +67,10 @@ const RacionPantry = (() => {
     state.packs[key(i)] = {size:clean(pack.size),price:pack.price == null ? null : +pack.price};
   }
   function defaultPack(i) {
-    const actual = catalogPacks(i)[0];
+    const options = catalogPacks(i);
+    // A weight-only pack is not a default for a count product. Keep true count packs (e.g. eggs);
+    // an explicitly chosen weighed pack can still be purchased as a complete pack.
+    const actual = i.unit==='pcs' ? options.find(p=>wholePieces(i,p.size)>0) : options[0];
     if (actual) return actual;
     if(i.unit==='ml' && /молок|кефир|ряженк/i.test(i.name))return {size:1000,price:null};
     if((!i.unit || i.unit==='g') && /греч|(?:^|\s)рис(?:$|\s)|пшено|перлов|булгур|фасоль сух|сухая фасоль/i.test(i.name))return {size:1000,price:null};
@@ -112,5 +121,5 @@ const RacionPantry = (() => {
     const n=+String(value).replace(',','.'); if(!valid(n))throw new Error('Проверьте количество');
     return clean(n*(unit==='kg'||unit==='l'?1000:unit==='pcs'?(+i.pcs_g||55):1));
   }
-  return {norm,key,find,create,put,remove,setPack,quote,purchase,canUndo,undo,names,coverage,toBase,defaultPack,catalogPacks};
+  return {norm,key,find,create,put,remove,setPack,quote,purchase,canUndo,undo,names,coverage,toBase,defaultPack,catalogPacks,pieceWeight,wholePieces};
 })();

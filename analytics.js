@@ -8,9 +8,10 @@ const RacionAnalytics = (() => {
   const map = {vd: 'd'};
   const finite = x => typeof x === 'number' && Number.isFinite(x);
   function dish(d) {
-    const values = {}, known = {};
+    const values = {}, known = {}, omitted = {};
     for (const n of data.nutrients) {
       if (PAIRS[n.id]) continue;
+      if (d.nutritionMissing?.includes(n.id)) { values[n.id] = finite(d.nutr?.[n.id]) ? d.nutr[n.id] : 0; known[n.id] = false; omitted[n.id] = true; continue; }
       if (finite(d.nutr?.[n.id])) { values[n.id] = d.nutr[n.id]; known[n.id] = !d.nutritionMissing?.includes(n.id); continue; }
       let total = 0, complete = !!d.ing?.length;
       for (const i of d.ing || []) {
@@ -24,12 +25,13 @@ const RacionAnalytics = (() => {
     for (const [id, keys] of Object.entries(PAIRS)) {
       values[id] = keys.reduce((s, k) => s + (values[k] || 0), 0);
       known[id] = keys.every(k => known[k]);
+      omitted[id] = !known[id] && keys.every(k => known[k] || omitted[k]);
     }
     // Server-computed base values are newer/more specific than the bundled catalogue snapshot.
-    for (const k of ['ret', 'sfa', 'sugar_add', 'na', 'iod']) if (!finite(d.nutr?.[k]) && finite(d.base?.[k])) {
+    for (const k of ['ret', 'sfa', 'sugar_add', 'na', 'iod']) if (!d.nutritionMissing?.includes(k) && !finite(d.nutr?.[k]) && finite(d.base?.[k])) {
       values[k] = d.base[k]; known[k] = true;
     }
-    return {values, known};
+    return {values, known, omitted};
   }
   function targets(p, energy, micro, profile = 'NASEM') {
     const t = Object.fromEntries(data.nutrients.map(n => [n.id, n.target]));
@@ -136,14 +138,14 @@ const RacionAnalytics = (() => {
         const f = hooks.factors(sl.dish, i)[j], n = dish(sl.dish); row.filled++;
         for (const k of Object.keys(n.values)) {
           row.values[k] = (row.values[k] || 0) + n.values[k] * f;
-          if (!n.known[k]) row.missing[k] = true;
+          if (!n.known[k] && !n.omitted[k]) row.missing[k] = true;
         }
       });
       for (const a of hooks.addons || []) if (a.pid === p.id) {
         const n = dish({ing: [{...a.ing, g: a.g}]});
         for (const k of Object.keys(n.values)) {
           row.values[k] = (row.values[k] || 0) + n.values[k];
-          if (!n.known[k]) row.missing[k] = true;
+          if (!n.known[k] && !n.omitted[k]) row.missing[k] = true;
         }
       }
       result.people[p.id] = row;

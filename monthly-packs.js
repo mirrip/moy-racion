@@ -16,7 +16,7 @@ const RacionPacks=(()=>{
    const nutr={},missing=new Set(),base={cost:0},ing=item.dish.ing.map(ref=>{
     const p=products.get(ref.id);if(!p||!Number.isFinite(ref.g)||ref.g<=0)throw Error('Нет продукта для рецепта.');
     for(const k of allKeys)if(!Object.hasOwn(p.nutrients,k))missing.add(k);
-    for(const [k,v]of Object.entries(p.nutrients)){if(!Number.isFinite(v)||v<0)throw Error('Некорректный состав продукта.');nutr[k]=(nutr[k]||0)+v*ref.g/100;}
+    for(const [k,v]of Object.entries(p.nutrients)){if(v===null){missing.add(k);continue;}if(!Number.isFinite(v)||v<0)throw Error('Некорректный состав продукта.');nutr[k]=(nutr[k]||0)+v*ref.g/100;}
     base.cost+=p.price*ref.g/1000;
     return {...p,...ref,flags:[...'mfdehp'].filter((_,i)=>p.flags&(1<<i)).join(''),allergens:alg.filter((_,i)=>p.allergens&(1<<i))};
    });

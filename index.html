@@ -1617,6 +1617,13 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
   :root[data-theme="garden"] .btn:hover:not(:disabled) { box-shadow:inset 0 1px 0 #eff4d25c,0 4px 10px -9px #102f20; }
 }
 
+/* Catalogue photos share their native 4:3 crop; small rows use a fixed thumbnail width. */
+.dcard .feed-photo, .meal .meal-photo, .recipe-photo { aspect-ratio:4/3; height:auto; max-height:none; }
+.pickrow[data-pick] .seen-photo { height:auto; aspect-ratio:4/3; }
+.favorite-card .favorite-photo { min-height:0; align-self:center; width:100%; height:auto; aspect-ratio:4/3; }
+.favorite-photo .dish-photo-placeholder small { display:none; }
+.tt-img > .taste-photo { position:absolute; inset:0; }
+
 /* Atelier 0.37 — a quiet editorial system. Existing data, controls and routes stay native to the app. */
 :root[data-theme="garden"] {
  --bg:#061c17;--surface:#10382e;--surface2:#173f34;--fg:#f4f0e2;--muted:#b5c8bb;
@@ -2098,13 +2105,14 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 <nav id="nav" aria-label="Разделы"><div></div></nav>
 <div id="sheet" hidden><div class="sheet-card" role="dialog" aria-modal="true" tabindex="-1"><div class="sheet-grip"><button class="btn ghost sm" id="sheet-close">Закрыть</button></div><div id="sheet-body"></div></div></div>
 <div id="toast" role="status" hidden></div>
-<script src="data.js?v=1797001128"></script>
-<script src="nutrition-data.js?v=1797001128"></script>
-<script src="analytics.js?v=1797001128"></script>
-<script src="packaging-data.js?v=1797001128"></script>
-<script src="pantry.js?v=1797001128"></script>
-<script src="atelier.js?v=1797001128"></script>
-<script src="monthly-packs.js?v=1797001128"></script>
-<script src="app.js?v=1797001128"></script>
+<script src="data.js?v=1797781396"></script>
+<script src="nutrition-data.js?v=1797781396"></script>
+<script src="analytics.js?v=1797781396"></script>
+<script src="packaging-data.js?v=1797781396"></script>
+<script src="pantry.js?v=1797781396"></script>
+<script src="atelier.js?v=1797781396"></script>
+<script src="monthly-packs.js?v=1797781396"></script>
+<script src="dish-photos.js?v=1797781396"></script>
+<script src="app.js?v=1797781396"></script>
 </body>
 </html>

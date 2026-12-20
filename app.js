@@ -652,7 +652,12 @@ async function checkKey(silent) { // POST /v1/key — при вводе ключ
   poolFill.deniedSig=null;
   S.access = {packs_enabled:!!j.packs_enabled,pack_period:j.pack_period||null,plan: j.plan, until: j.until, days_left: j.days_left, expires_at: j.expires_at || null, portable:!!j.portable, display_name:j.display_name||'', ai_left: j.ai_limit === null ? null : j.ai_left_today, bound_now: !!j.bound_now, checkedAt: Date.now()};
   if (j.tastes && Array.isArray(j.tastes.w) && !S.taste.pendingLvl) S.taste.lvl = j.tastes.w; // неотправленные вкусы уйдут с запасом
-  save(); if (!silent && j.bound_now) toast(j.portable?'Ключ подключён':'Ключ привязан к этому устройству');
+  save();
+  if (!silent && j.packs_enabled) {
+    try { const catalog=await loadProductCatalog({refresh:true}); if(apiIdentity()!==identity)throw staleRequest(); S.productCatalog=catalog; save(); }
+    catch (e) { if (e.code==='stale_response'||KEY_ERRORS.includes(e.code)) throw e; toast('Ключ действует. Справочник продуктов загрузится при сборе.'); }
+  }
+  if (!silent && j.bound_now) toast(j.portable?'Ключ подключён':'Ключ привязан к этому устройству');
   return j;
 }
 const LEVELS = ['Классика', 'Необычное', 'Экзотика'];
@@ -744,6 +749,15 @@ async function authorizeWeek(){
  if(S.plan!==plan||apiIdentity()!==identity||poolSig()!==sig)throw staleRequest();
  weekGrant={identity,plan,sig,start:plan.start,days,planLength:plan.len,until:Math.min(Date.now()+15*60000,Date.parse(j.expires_at))};
 }
+async function loadProductCatalog({expectedVersion,refresh=false}={}){
+ const previous=S.productCatalog, valid=c=>!!c&&typeof c.version==='string'&&Array.isArray(c.products)&&c.products.length>0;
+ if(!refresh&&valid(previous)&&previous.version===expectedVersion)return previous;
+ const response=await Server.call('/v1/products',refresh&&valid(previous)?{version:previous.version}:{},{timeout:refresh?10000:45000});
+ const catalog=response.unchanged&&valid(previous)&&response.version===previous.version?previous:
+   {version:response.version,products:response.products};
+ if(!valid(catalog)||(expectedVersion&&catalog.version!==expectedVersion))throw new ApiError('server_error','Справочник продуктов не совпадает с пачкой.');
+ return catalog;
+}
 async function monthlyFill(){
  if(monthlyBankCurrent())return;
  if(monthlyFill.p)return monthlyFill.p;
@@ -752,7 +766,7 @@ async function monthlyFill(){
  monthlyFill.p=(async()=>{
   let j=await Server.call('/v1/pack',{...request,wire:2},{timeout:45000});
   let catalog=S.productCatalog;
-  if(j.wire===2){if(catalog?.version!==j.catalog_version){catalog=await Server.call('/v1/products',{}, {timeout:45000});}j=RacionPacks.hydrate(j,catalog);}
+  if(j.wire===2){catalog=await loadProductCatalog({expectedVersion:j.catalog_version});j=RacionPacks.hydrate(j,catalog);}
   if(S!==owner||identity!==apiIdentity()||sig!==RacionPacks.signature(monthlyRequest())||period!==S.access.pack_period)throw staleRequest();
   const accepted=RacionPacks.accept(j,request,period),dishes=accepted.dishes.map(fromApi);
   // Everything is validated/adapted before replacing the old bank or queue.
@@ -1266,7 +1280,8 @@ function replaceSlot(day, i) {
   });
 }
 function fmtAmt(i, g) {
-  if (i.unit === 'pcs') return Math.max(1, Math.round(g / (i.pcs_g || 55))) + ' шт';
+  const pcs=RacionPantry.wholePieces(i,g);
+  if (pcs!==null) return pcs + ' шт';
   if (i.unit === 'ml') return r0(g) + ' мл';
   return r0(g) + ' г';
 }
@@ -1550,8 +1565,8 @@ function viewCollect() {
   $('#c-cook2').onclick = () => { c.cook2 = !c.cook2; save(); render(); };
 }
 function dishVisual(d, cls) {
-  const photo = dishPhoto(d);
-  return `<div class="dish-visual ${cls}"><span class="dish-photo-placeholder" aria-hidden="true">${ic('dish')}<small>Фото блюда</small></span>${photo ? `<img src="${esc(photo)}" width="640" height="480" alt="" referrerpolicy="no-referrer" decoding="async" draggable="false" loading="${cls === 'feed-photo' ? 'eager' : 'lazy'}" onerror="this.remove()">` : ''}</div>`;
+  const fallback = localDishPhoto(d), photo = dishPhoto(d);
+  return `<div class="dish-visual ${cls}"><span class="dish-photo-placeholder" aria-hidden="true">${ic('dish')}<small>Фото блюда</small></span>${photo ? `<img src="${esc(photo)}" data-local-photo="${esc(photo===fallback?'':fallback)}" width="800" height="600" alt="" referrerpolicy="no-referrer" decoding="async" draggable="false" loading="${cls === 'feed-photo' ? 'eager' : 'lazy'}" onerror="if(this.dataset.localPhoto){const f=this.dataset.localPhoto;delete this.dataset.localPhoto;this.src=f}else this.remove()">` : ''}</div>`;
 }
 function safeDishImage(value) {
   if (typeof value !== 'string' || value.length > 4096) return '';
@@ -1560,9 +1575,11 @@ function safeDishImage(value) {
 function dishPhoto(d) {
   if (!d) return '';
   const remote = safeDishImage(d.imageUrl || d.image_url || d.photo_url || d.image?.url || d.image); if (remote) return remote;
-  if (typeof TT_SET === 'undefined') return '';
-  const match = TT_SET.find(t => t.id === d.id || nameKey(t.name) === nameKey(d.name));
-  return match ? 'img/tt/' + match.id + '.webp' : '';
+  const loc=typeof RacionDishPhotoPaths!=='undefined'&&Object.hasOwn(RacionDishPhotoPaths,d.id)?RacionDishPhotoPaths[d.id]:'';
+  return loc ? 'https://moy-racion-photos.web.app/images/'+loc.slice(0,3)+'/'+loc.slice(3)+'__'+d.id+'.avif' : localDishPhoto(d);
+}
+function localDishPhoto(d) {
+  return d && typeof TT_SET !== 'undefined' && TT_SET.some(t=>t.id===d.id) ? 'img/tt/'+d.id+'.webp' : '';
 }
 function favoriteDishes() {
   const taste = typeof TT_SET === 'undefined' ? [] : TT_SET, rows = new Map();
@@ -1581,8 +1598,7 @@ function wishFavorites() {
   const list = favoriteDishes();
   sheet(`<p class="eyebrow">Ваши вкусы</p><h3>Избранные блюда</h3><p class="hint">Лайки из знакомства и выбранные блюда. Сначала недавние. Нажмите на карточку, затем выберите приём и даты.</p>${list.length ? '<label class="sublabel">Поиск<input id="fav-search" placeholder="Название блюда"></label><div class="favorite-feed" id="fav-list"></div>' : '<p class="hint">Пока здесь пусто. Понравившиеся блюда из знакомства и выбранные рецепты появятся здесь.</p>'}`, b => {
     if (!list.length) return;
-    const paint = () => { const q = $('#fav-search', b).value.toLocaleLowerCase('ru').trim(), matches = list.filter(r => r.dish.name.toLocaleLowerCase('ru').includes(q)); $('#fav-list', b).innerHTML = matches.map(({dish: d, image, liked}) => `<button class="favorite-card" data-fav="${esc(d.id)}"><span class="favorite-photo">${image ? `<img src="${esc(image)}" width="208" height="208" alt="" loading="lazy">` : ic('dish')}<span class="favorite-no-photo"${image ? ' hidden' : ''}>Фото пока нет</span></span><span class="favorite-caption"><small>${liked ? '♥ Нравится' : 'Выбирали раньше'}</small><b>${esc(d.name)}</b><span>${d.time} мин · ${SECTIONS[sectionOf(d)][0]}</span></span>${ic('plus')}</button>`).join('') || '<p class="hint">Ничего не найдено</p>';
-      b.querySelectorAll('.favorite-photo img').forEach(img => img.onerror = () => { const caption = img.parentElement.querySelector('.favorite-no-photo'); if (caption) caption.hidden = false; img.remove(); });
+    const paint = () => { const q = $('#fav-search', b).value.toLocaleLowerCase('ru').trim(), matches = list.filter(r => r.dish.name.toLocaleLowerCase('ru').includes(q)); $('#fav-list', b).innerHTML = matches.map(({dish: d, liked}) => `<button class="favorite-card" data-fav="${esc(d.id)}">${dishVisual(d, 'favorite-photo')}<span class="favorite-caption"><small>${liked ? '♥ Нравится' : 'Выбирали раньше'}</small><b>${esc(d.name)}</b><span>${d.time} мин · ${SECTIONS[sectionOf(d)][0]}</span></span>${ic('plus')}</button>`).join('') || '<p class="hint">Ничего не найдено</p>';
       b.querySelectorAll('[data-fav]').forEach(x => x.onclick = () => { const d = list.find(r => r.dish.id === x.dataset.fav).dish; if (Array.isArray(d.steps) && d.steps.length) rememberDish(d); S.ui.wishName = d.name; S.ui.wishDishId = getDish(d.id) ? d.id : null; if (!d.types.includes(S.ui.wishType || 'b')) S.ui.wishType = pattern().find(m => d.types.includes(m[0]))?.[0] || pattern()[0][0]; save(); closeSheet(); render(); }); };
     $('#fav-search', b).oninput = paint; paint();
   });
@@ -1940,7 +1956,7 @@ function markSheet() {
 
 /* ---------- Продукты ---------- */
 function roundAmt(i, g) {
-  if (i.unit === 'pcs') { const weight = i.pcs_g || 55, n = Math.ceil(g / weight); return {q: n, t: n + ' шт', g: n * weight}; }
+  if (i.unit === 'pcs') { const weight = RacionPantry.pieceWeight(i), n = RacionPantry.wholePieces(i,g) ?? Math.ceil(g / weight); return {q: n, t: n + ' шт', g: n * weight}; }
   const u = i.unit === 'ml' ? ['мл', 'л'] : ['г', 'кг'];
   let q;
   if (g < 300) q = Math.ceil(g / 50) * 50;
@@ -1976,8 +1992,8 @@ function shopList(days) {
 }
 function stockAmount(amount,i) {
   if(amount == null) return 'Укажите остаток';
-  const volume=i.unit==='ml', pcs=i.unit==='pcs', n=pcs ? amount/(+i.pcs_g||55) : amount>=1000 ? amount/1000 : amount;
-  return new Intl.NumberFormat('ru-RU',{maximumFractionDigits:3}).format(n)+' '+(pcs?'шт.':volume?(amount>=1000?'л':'мл'):(amount>=1000?'кг':'г'));
+  const volume=i.unit==='ml', pcs=RacionPantry.wholePieces(i,amount), n=pcs ?? (amount>=1000 ? amount/1000 : amount);
+  return new Intl.NumberFormat('ru-RU',{maximumFractionDigits:3}).format(n)+' '+(pcs!==null?'шт.':volume?(amount>=1000?'л':'мл'):(amount>=1000?'кг':'г'));
 }
 function purchaseSignature(rows,dates) { return S.plan.start+'|'+dates.join(',')+'|'+rows.map(r=>r.key+':'+r.need.toFixed(6)).join(';'); }
 function confirmShopping(days) {
@@ -1998,21 +2014,22 @@ function buyHead(sel) {
   return `<section class="buycard"><h2 class="gt">${title}</h2><p class="buysub">${sub.join(' · ')}</p></section>`;
 }
 function stockCatalog() {
-  const map=new Map(); [...Object.values(ING),...Object.values(S.dishStore).flatMap(d=>d.ing||[]),...S.fridge.items].forEach(i=>{if(i?.name)map.set(RacionPantry.key(i),i);});
+  const map=new Map(); [...Object.values(ING),...Object.values(S.dishStore).flatMap(d=>d.ing||[]),...S.fridge.items,...(S.productCatalog?.products||[])].forEach(i=>{if(i?.name)map.set(RacionPantry.key(i),i);});
   return [...map.values()].sort((a,b)=>a.name.localeCompare(b.name,'ru'));
 }
 function openFridge(from='shop') { S.ui.fridgeReturn=from; S.ui.tab='fridge'; S.ui.set=null; save(); render(); }
 function fridgeHtml() { return `<button class="fridge-entry" id="s-fridge"><span class="medal">${ic('fridge')}</span><span><b>Мой холодильник</b><small>Продуктов: ${S.fridge.items.length} · остатки и упаковки</small></span>${ic('chev')}</button>`; }
 function bindFridge() { const b=$('#s-fridge'); if(b)b.onclick=()=>openFridge(); const prices=$('#s-prices');if(prices)prices.onclick=()=>{S.ui.tab='prices';save();render();};bindStore(); }
 function quantityOptions(i,selected) {
-  return (i.unit==='ml' ? [['ml','мл'],['l','л']] : i.unit==='pcs' ? [['pcs','шт.']] : [['g','г'],['kg','кг']]).map(([v,t])=>`<option value="${v}"${v===selected?' selected':''}>${t}</option>`).join('');
+  return (i.unit==='ml' ? [['ml','мл'],['l','л']] : i.unit==='pcs' ? [['pcs','шт.'],['g','г'],['kg','кг']] : [['g','г'],['kg','кг']]).map(([v,t])=>`<option value="${v}"${v===selected?' selected':''}>${t}</option>`).join('');
 }
 function packageSheet(i) {
-  const pref=S.fridge.packs[RacionPantry.key(i)],pack=pref?.loose?null:pref||RacionPantry.defaultPack(i), unit=i.unit==='ml'?'ml':i.unit==='pcs'?'pcs':'g';
-  const size=pack ? (unit==='pcs'?pack.size/(+i.pcs_g||55):pack.size) : (unit==='pcs'?1:1000);
+  const pref=S.fridge.packs[RacionPantry.key(i)],pack=pref?.loose?null:pref||RacionPantry.defaultPack(i);
+  const pcs=pack?RacionPantry.wholePieces(i,pack.size):1, unit=i.unit==='ml'?'ml':i.unit==='pcs'&&pcs!==null?'pcs':'g';
+  const size=unit==='pcs'?pcs:pack?.size??1000;
   sheet(`<h2>Упаковка · ${esc(i.name)}</h2><form id="pack-form"><label>Как покупать<select id="pack-mode"><option value="loose"${!pack?' selected':''}>На вес / поштучно</option><option value="pack"${pack?' selected':''}>Целыми упаковками</option></select></label><div id="pack-fields"><div class="row2"><label>Количество в упаковке<input id="pack-size" type="number" min="0.001" max="1000000" step="any" value="${size}" required></label><label>Единица<select id="pack-unit">${quantityOptions(i,unit)}</select></label></div><label>Цена одной упаковки, ₽<input id="pack-price" type="number" min="0" step="0.01" value="${pack?.price ?? ''}" placeholder="Необязательно"></label><p class="hint">Если цену не указать, используем цену продукта за килограмм или литр из каталога.</p></div><p id="pack-error" role="alert"></p><button class="btn primary wide" type="submit">Сохранить</button></form>`,body=>{
     const update=()=>{const on=$('#pack-mode').value==='pack';$('#pack-fields').hidden=!on;$('#pack-size').disabled=!on;}; update();$('#pack-mode').onchange=update;
-    $('#pack-form').onsubmit=e=>{e.preventDefault();try{const price=$('#pack-price').value;RacionPantry.setPack(S.fridge,i,$('#pack-mode').value==='pack'?{size:RacionPantry.toBase($('#pack-size').value,$('#pack-unit').value,i),price:price===''?null:+price}:null);save();closeSheet();render();}catch(error){$('#pack-error').textContent=error.message;}};
+    $('#pack-form').onsubmit=e=>{e.preventDefault();try{const price=$('#pack-price').value;if($('#pack-mode').value==='pack'&&$('#pack-unit').value==='pcs'&&!Number.isInteger(+$('#pack-size').value))throw new Error('Укажите целое число штук или выберите граммы.');RacionPantry.setPack(S.fridge,i,$('#pack-mode').value==='pack'?{size:RacionPantry.toBase($('#pack-size').value,$('#pack-unit').value,i),price:price===''?null:+price}:null);save();closeSheet();render();}catch(error){$('#pack-error').textContent=error.message;}};
   });
 }
 function fridgeAllocation(items=S.fridge.items){
@@ -2034,9 +2051,9 @@ function viewFridge() {
   let editing=null;
   $('#fridge-add-product').onclick=()=>{$('#fridge-editor').hidden=false;$('#fridge-name').focus();};
   $('#fridge-name').onchange=()=>{const i=stockCatalog().find(i=>RacionPantry.norm(i.name)===RacionPantry.norm($('#fridge-name').value));if(i)$('#fridge-unit').value=i.unit==='ml'?'ml':i.unit==='pcs'?'pcs':'g';};
-  $('#fridge-form').onsubmit=e=>{e.preventDefault();try{const name=$('#fridge-name').value.trim(),unit=$('#fridge-unit').value;const i=editing||stockCatalog().find(i=>RacionPantry.norm(i.name)===RacionPantry.norm(name))||{name,unit:unit==='ml'||unit==='l'?'ml':unit==='pcs'?'pcs':'g',pcs_g:55};if((i.unit==='ml')!==['ml','l'].includes(unit) || (i.unit==='pcs')!==(unit==='pcs'))throw new Error('Выберите единицу измерения этого продукта');RacionPantry.put(S.fridge,i,RacionPantry.toBase($('#fridge-amount').value,unit,i));syncFridgeHome();save();render();$('#fridge-name').focus({preventScroll:true});}catch(error){$('#fridge-error').textContent=error.message;}};
+  $('#fridge-form').onsubmit=e=>{e.preventDefault();try{const name=$('#fridge-name').value.trim(),unit=$('#fridge-unit').value;const i=editing||stockCatalog().find(i=>RacionPantry.norm(i.name)===RacionPantry.norm(name))||{name,unit:unit==='ml'||unit==='l'?'ml':unit==='pcs'?'pcs':'g',pcs_g:55};if((i.unit==='ml')!==['ml','l'].includes(unit) || (unit==='pcs'&&i.unit!=='pcs'))throw new Error('Выберите единицу измерения этого продукта');if(unit==='pcs'&&!Number.isInteger(+$('#fridge-amount').value))throw new Error('Укажите целое число штук или введите остаток в граммах.');RacionPantry.put(S.fridge,i,RacionPantry.toBase($('#fridge-amount').value,unit,i));syncFridgeHome();save();render();$('#fridge-name').focus({preventScroll:true});}catch(error){$('#fridge-error').textContent=error.message;}};
   $('#fridge-cancel').onclick=()=>render();
-  document.querySelectorAll('[data-stock-edit]').forEach(b=>b.onclick=()=>{editing=items[+b.dataset.stockEdit];$('#fridge-editor').hidden=false;$('#fridge-name').value=editing.name;$('#fridge-name').readOnly=true;$('#fridge-unit').value=editing.unit==='ml'?'ml':editing.unit==='pcs'?'pcs':'g';$('#fridge-amount').value=editing.amount==null?'':editing.unit==='pcs'?editing.amount/(+editing.pcs_g||55):editing.amount;$('#fridge-cancel').hidden=false;$('#fridge-amount').focus();});
+  document.querySelectorAll('[data-stock-edit]').forEach(b=>b.onclick=()=>{editing=items[+b.dataset.stockEdit];$('#fridge-editor').hidden=false;$('#fridge-name').value=editing.name;$('#fridge-name').readOnly=true;const pcs=RacionPantry.wholePieces(editing,editing.amount);$('#fridge-unit').value=editing.unit==='ml'?'ml':pcs!==null?'pcs':'g';$('#fridge-amount').value=editing.amount??'';if(pcs!==null)$('#fridge-amount').value=pcs;$('#fridge-cancel').hidden=false;$('#fridge-amount').focus();});
   document.querySelectorAll('[data-stock-pack]').forEach(b=>b.onclick=()=>packageSheet(items[+b.dataset.stockPack]));
   document.querySelectorAll('[data-stock-remove]').forEach(b=>b.onclick=()=>{RacionPantry.remove(S.fridge,items[+b.dataset.stockRemove]);syncFridgeHome();save();render();});
 
@@ -2391,7 +2408,7 @@ async function tasteTest(mode, onDone) {
     if (e.key === 'ArrowRight') { e.preventDefault(); answer(1); } else if (e.key === 'ArrowLeft') { e.preventDefault(); answer(-1); } else if (e.key === 'ArrowDown') { e.preventDefault(); answer(-3); }
   };
   const cleanup = () => document.removeEventListener('keydown', onKey);
-  const cardHtml = (d, back) => `<div class="tt-card${back ? ' tt-back' : ''}" ${back ? 'aria-hidden="true"' : 'id="tt-top"'}><div class="tt-img">${d.img ? `<img src="${esc(d.img)}" width="640" height="480" alt="" draggable="false" onerror="this.outerHTML='<div class=&quot;tt-ph&quot;>${esc(([...d.name][0] || '').toUpperCase())}</div>'">` : `<div class="tt-ph">${esc(([...d.name][0] || '').toUpperCase())}</div>`}${back ? '' : '<span class="tt-stamp tt-like">Нравится</span><span class="tt-stamp tt-nope">Не моё</span><span class="tt-stamp tt-never">Никогда</span>'}</div><div class="tt-name">${esc(d.name)}</div><div class="tt-meta">${d.time} мин · ${d.kcal} ккал · ${TT_LVN[d.lvl]}</div><div class="tt-meta tt-ing">${esc(ttIng(d))}</div></div>`;
+  const cardHtml = (d, back) => `<div class="tt-card${back ? ' tt-back' : ''}" ${back ? 'aria-hidden="true"' : 'id="tt-top"'}><div class="tt-img">${dishVisual(d,'taste-photo')}${back ? '' : '<span class="tt-stamp tt-like">Нравится</span><span class="tt-stamp tt-nope">Не моё</span><span class="tt-stamp tt-never">Никогда</span>'}</div><div class="tt-name">${esc(d.name)}</div><div class="tt-meta">${d.time} мин · ${d.kcal} ккал · ${TT_LVN[d.lvl]}</div><div class="tt-meta tt-ing">${esc(ttIng(d))}</div></div>`;
   const paint = () => {
     $('#tt-eb', root).textContent = (mode === 'family' ? 'Выбирайте вместе · ' : 'Тест вкусов · ') + `${i + 1} из ${deck.length}`;
     $('#tt-stack', root).innerHTML = (deck[i + 1] ? cardHtml(deck[i + 1], true) : '') + cardHtml(deck[i], false);
