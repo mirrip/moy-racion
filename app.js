@@ -626,10 +626,10 @@ const Server = {
       res = await fetch(url, opts.get ? {method: 'GET', signal: ac.signal} : relay ? {method: 'POST', body: JSON.stringify(req), signal: ac.signal}
         : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(req), signal: ac.signal});
       j = await res.json().catch(() => ({ok: false, error: 'server_error'}));
-    } catch (e) { if(!current())throw staleRequest();logApi(path, req, {ok: false, error: 'net', message: e.message}, t0); throw new ApiError('net'); }
+    } catch (e) { if(!current())throw staleRequest();if(!opts.quiet)logApi(path, req, {ok: false, error: 'net', message: e.message}, t0); throw new ApiError('net'); }
     finally { clearTimeout(tm); }
     if(!current())throw staleRequest();
-    logApi(path, req, j, t0, res.status);
+    if(!opts.quiet)logApi(path, req, j, t0, res.status);
     if (j && j.ok) return j;
     const code = (j && j.error) || 'server_error';
     if (code === 'rate_limited' && !opts.retried) { await sleep(Math.min(10, +j.retry_after || 2) * 1000); if(!current())throw staleRequest();return this.call(path, body, Object.assign({}, opts, {retried: true})); }
@@ -758,8 +758,40 @@ async function loadProductCatalog({expectedVersion,refresh=false}={}){
  if(!valid(catalog)||(expectedVersion&&catalog.version!==expectedVersion))throw new ApiError('server_error','Справочник продуктов не совпадает с пачкой.');
  return catalog;
 }
+let photoWork=null,photoProgress=null,photoPersistent=null;
+function requestPersistentPhotos(){RacionPackPhotos.persist().then(v=>{photoPersistent=v;paintPackPhotos();});}
+function paintPackPhotos(){
+ const panel=$('#pack-photos-status');if(!panel)return;
+ const s=photoProgress?.bank===S.packBank?photoProgress:null;
+ panel.hidden=!s;if(!s)return;
+ $('#pack-photos-text').textContent=s.error?'Фото: '+s.count+' из 200. '+s.error:s.ready?'200 из 200 фото доступны офлайн.'+(photoPersistent===false?' Браузер может очистить хранилище.':''):'Сохраняем фото офлайн: '+s.count+' из 200.';
+ const action=$('#pack-photos-retry');action.hidden=!s.error;action.onclick=()=>warmPackPhotos(true,true);
+}
+function warmPackPhotos(persist=false,retry=false){
+ if(typeof RacionPackPhotos==='undefined')return;
+ if(persist)requestPersistentPhotos();
+ const bank=S.packBank,owner=S,identity=apiIdentity();
+ if(!bank||bank.owner!==identity||!Array.isArray(bank.ids)||bank.ids.length!==200)return;
+ if(photoWork?.bank===bank)return photoWork.promise;
+ if(photoProgress?.bank===bank&&(photoProgress.ready||photoProgress.error&&!retry))return;
+ const tick={bank,count:0,ready:false};
+ const valid=()=>S===owner&&apiIdentity()===identity&&S.packBank===bank;
+ const update=(count,ready)=>{if(!valid())return;photoProgress={bank,count,ready,error:null};paintPackPhotos();};
+ const urls=bank.ids.map(id=>dishPhoto(S.dishStore[id]||getDish(id)||{id}));
+ update(0,false);
+ tick.promise=RacionPackPhotos.prepare({
+  id:JSON.stringify([bank.id,bank.version,bank.period]),urls,current:valid,progress:update,
+  download:async batch=>{
+   if(!valid()||navigator.onLine===false)throw new ApiError('net');
+   const ids=batch.map(url=>url.match(/__([a-z0-9_]+)\.avif$/)[1]);
+   const j=await Server.call('/v1/pack/photos',{ids},{timeout:25000,quiet:true});
+   return j.files;
+  }
+ }).catch(e=>{if(valid()){photoProgress={bank,count:photoProgress?.count||0,ready:false,error:e?.message||'Не удалось сохранить фото. Попробуйте ещё раз.'};paintPackPhotos();}}).finally(()=>{if(photoWork===tick)photoWork=null;});
+ photoWork=tick;return tick.promise;
+}
 async function monthlyFill(){
- if(monthlyBankCurrent())return;
+ if(monthlyBankCurrent()){warmPackPhotos();return;}
  if(monthlyFill.p)return monthlyFill.p;
  if(!Server.on()||!S.settings.accessKey)throw new ApiError('no_key');
  const owner=S,identity=apiIdentity(),request=monthlyRequest(),sig=RacionPacks.signature(request),period=S.access.pack_period;
@@ -773,7 +805,7 @@ async function monthlyFill(){
   dishes.forEach(rememberDish);delete accepted.dishes;accepted.owner=identity;
   if(j.wire===2)S.productCatalog=catalog;
   S.packBank=accepted;S.packHistory=RacionPacks.history(S.packHistory,accepted);
-  S.pool={sig:poolSig(),monthly:true,q:JSON.parse(JSON.stringify(accepted.q)),done:{}};save();
+  S.pool={sig:poolSig(),monthly:true,q:JSON.parse(JSON.stringify(accepted.q)),done:{}};save();warmPackPhotos();
  })().finally(()=>{monthlyFill.p=null;});
  return monthlyFill.p;
 }
@@ -1532,6 +1564,7 @@ function viewCollect() {
     <button class="btn ghost wide" id="c-go"${med || busy ? ' disabled' : ''}>${ic('collect')}<span>${started ? 'Продолжить вручную' : 'Собрать вручную'}</span></button></div></section>
     ${busy ? `<div class="auto-progress" role="status" aria-live="polite">${esc(S.ui.autoProgress || 'Подбираем блюда…')}<button class="linkbtn" id="c-auto-stop">Остановить</button></div>` : ''}
     ${S.ui.autoResult ? `<p class="hint auto-result" role="status">${esc(S.ui.autoResult)}</p>` : ''}
+    <div class="panel gap" id="pack-photos-status" hidden><p class="hint" id="pack-photos-text" role="status"></p><button class="btn ghost sm" id="pack-photos-retry" type="button" hidden>Повторить загрузку фото</button></div>
     <details class="panel gap collect-options"${S.ui.collectAdvanced?' open':''}><summary>Дополнительные настройки ${ic('down')}</summary>
     <div class="panel gap wish-panel"><h3>Желаемое блюдо</h3><div class="wish-compose">
     <label class="wish-name-label">Название<input id="c-wish" name="desired-dish" autocomplete="off" placeholder="Борщ, плов…" value="${esc(S.ui.wishName || '')}" enterkeyhint="done" aria-label="Название блюда"></label>
@@ -1558,7 +1591,8 @@ function viewCollect() {
   const wish = () => addDesired($('#c-wish').value.trim(), $('#c-wish-slot').value, S.ui.wishDates || []);
   $('#c-wish-add').onclick = wish; $('#c-wish').onkeydown = e => { if (e.key === 'Enter') wish(); };
   $('#c-wish-fav').onclick = wishFavorites;
-  $('#c-go').onclick = startCollect; $('#c-auto').onclick = autoCollect;
+  $('#c-go').onclick = () => {if(monthlyMode()&&typeof RacionPackPhotos!=='undefined')requestPersistentPhotos();return startCollect();}; $('#c-auto').onclick = autoCollect;
+  paintPackPhotos();
   const config=$('#c-pack-settings');if(config)config.onclick=()=>{S.ui.tab='settings';S.ui.set='diet';save();render();};
   $('#c-home-tog').onclick = () => { c.homeOn = !c.homeOn; save(); render(); };
   if (c.homeOn) $('#c-fridge').onclick = () => openFridge('collect');
@@ -1566,7 +1600,8 @@ function viewCollect() {
 }
 function dishVisual(d, cls) {
   const fallback = localDishPhoto(d), photo = dishPhoto(d);
-  return `<div class="dish-visual ${cls}"><span class="dish-photo-placeholder" aria-hidden="true">${ic('dish')}<small>Фото блюда</small></span>${photo ? `<img src="${esc(photo)}" data-local-photo="${esc(photo===fallback?'':fallback)}" width="800" height="600" alt="" referrerpolicy="no-referrer" decoding="async" draggable="false" loading="${cls === 'feed-photo' ? 'eager' : 'lazy'}" onerror="if(this.dataset.localPhoto){const f=this.dataset.localPhoto;delete this.dataset.localPhoto;this.src=f}else this.remove()">` : ''}</div>`;
+  const local=typeof RacionPackPhotos!=='undefined'&&RacionPackPhotos.supported(photo);
+  return `<div class="dish-visual ${cls}"><span class="dish-photo-placeholder" aria-hidden="true">${ic('dish')}<small>Фото блюда</small></span>${photo ? `<img ${local?'data-offline-photo':'src'}="${esc(photo)}" data-local-photo="${esc(photo===fallback?'':fallback)}" width="800" height="600" alt="" referrerpolicy="no-referrer" decoding="async" draggable="false" loading="${cls === 'feed-photo' ? 'eager' : 'lazy'}" onerror="if(this.dataset.localPhoto){const f=this.dataset.localPhoto;delete this.dataset.localPhoto;this.src=f}else this.remove()">` : ''}</div>`;
 }
 function safeDishImage(value) {
   if (typeof value !== 'string' || value.length > 4096) return '';
@@ -1626,6 +1661,7 @@ function monthlyObjective(){
 }
 async function autoCollect() {
   if (autoRun || autoCollect.pending || Object.values(S.settings.medical).some(Boolean)) return;
+  if(monthlyMode()&&typeof RacionPackPhotos!=='undefined')requestPersistentPhotos();
   if (!S.plan) newPlan();
   if (!firstEmpty()) { S.ui.tab = 'plan'; save(); render(); return toast('Рацион уже собран'); }
   const requestedPlan = S.plan;
@@ -2564,7 +2600,10 @@ if (S.feed && S.feed.active) { S.feed.loading = false; if (!S.feed.card && !S.fe
 auditPlanSafety(); save();
 navInit();render();if(navInitialOverlays.length)navRestoreSheets(navInitialOverlays);
 if (S.feed?.active && S.feed.accessPending) authorizeFeed(S.feed);
-poolFill(); window.addEventListener('online', () => poolFill()); // запас блюд докачивается сразу при открытии и при появлении сети
+if(typeof RacionPackPhotos!=='undefined'){
+ RacionPackPhotos.observe();navigator.storage?.persisted?.().then(v=>{if(photoPersistent===null){photoPersistent=v;paintPackPhotos();}}).catch(()=>{});
+}
+warmPackPhotos();poolFill(); window.addEventListener('online', () => {warmPackPhotos(false,true);poolFill();}); // запас блюд докачивается сразу при открытии и при появлении сети
 if ('serviceWorker' in navigator && location.protocol === 'https:' && !location.hostname.endsWith('claude.ai') && !location.hostname.includes('claudeusercontent')) { // новая версия сайта: сервис-воркер обновляется при каждом открытии, страница один раз перезагружается на свежие файлы
   const had = !!navigator.serviceWorker.controller; let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !reloaded) { reloaded = true; location.reload(); } });
