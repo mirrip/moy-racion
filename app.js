@@ -1,7 +1,8 @@
 /* «Мой рацион» — MVP. Все данные хранятся в браузере. */
 (() => {
 'use strict';
-const MINI_APP=typeof location!=='undefined'&&new URLSearchParams(location.search).get('miniapp')==='1';
+// The bot links to the normal website while Telegram sign-in is suspended.
+const MINI_APP=false;
 let KEY = MINI_APP?'moy-racion-tg-pending':'moy-racion-v1', telegramSession=null, telegramGate='loading';
 const hasAccessCredential=()=>MINI_APP?!!telegramSession:!!S.settings.accessKey;
 const $ = (s, r = document) => r.querySelector(s);
