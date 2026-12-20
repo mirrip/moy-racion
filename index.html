@@ -1624,6 +1624,15 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 .favorite-photo .dish-photo-placeholder small { display:none; }
 .tt-img > .taste-photo { position:absolute; inset:0; }
 
+/* Item confirmation is separate from selecting a shopping row. */
+.shop li:has([data-item-buy]),.shop li:has([href]),.shop li.shop-item-confirmed {display:flex;align-items:center;gap:8px;position:relative;}
+.shop li > [data-check] {flex:1;min-width:0;}
+.shop li > [data-item-buy],.shop li > a {flex:0 0 auto;width:auto;}
+.shop li.shop-item-confirmed {justify-content:space-between;padding:12px;overflow:hidden;}
+.shop-item-timer {position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--good);transform-origin:left;animation:retail-undo-count 5s linear forwards;pointer-events:none;}
+@keyframes retail-undo-count { from {transform:scaleX(1)} to {transform:scaleX(0)} }
+@media(prefers-reduced-motion:reduce){.shop-item-timer{animation:none}}
+
 /* Atelier 0.37 — a quiet editorial system. Existing data, controls and routes stay native to the app. */
 :root[data-theme="garden"] {
  --bg:#061c17;--surface:#10382e;--surface2:#173f34;--fg:#f4f0e2;--muted:#b5c8bb;
@@ -2105,15 +2114,15 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 <nav id="nav" aria-label="Разделы"><div></div></nav>
 <div id="sheet" hidden><div class="sheet-card" role="dialog" aria-modal="true" tabindex="-1"><div class="sheet-grip"><button class="btn ghost sm" id="sheet-close">Закрыть</button></div><div id="sheet-body"></div></div></div>
 <div id="toast" role="status" hidden></div>
-<script src="data.js?v=1797782790"></script>
-<script src="nutrition-data.js?v=1797782790"></script>
-<script src="analytics.js?v=1797782790"></script>
-<script src="packaging-data.js?v=1797782790"></script>
-<script src="pantry.js?v=1797782790"></script>
-<script src="atelier.js?v=1797782790"></script>
-<script src="monthly-packs.js?v=1797782790"></script>
-<script src="dish-photos.js?v=1797782790"></script>
-<script src="pack-photos.js?v=1797782790"></script>
-<script src="app.js?v=1797782790"></script>
+<script src="data.js?v=1797787114"></script>
+<script src="nutrition-data.js?v=1797787114"></script>
+<script src="analytics.js?v=1797787114"></script>
+<script src="packaging-data.js?v=1797787114"></script>
+<script src="pantry.js?v=1797787114"></script>
+<script src="atelier.js?v=1797787114"></script>
+<script src="monthly-packs.js?v=1797787114"></script>
+<script src="dish-photos.js?v=1797787114"></script>
+<script src="pack-photos.js?v=1797787114"></script>
+<script src="app.js?v=1797787114"></script>
 </body>
 </html>

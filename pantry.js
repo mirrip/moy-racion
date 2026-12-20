@@ -81,7 +81,7 @@ const RacionPantry = (() => {
     const item=find(state,i), available=+item?.amount || 0;
     const used=useStock ? Math.min(available,need) : 0, missing=clean(Math.max(0,need-used));
     const preference=state.packs[key(i)] || (item && state.packs[key(item)]);
-    const pack=preference?.loose?null:preference||defaultPack(i);
+    const pack=i.marketPack||(preference?.loose?null:preference||defaultPack(i));
     const count=pack && missing>1e-6 ? Math.ceil((missing-1e-7)/pack.size) : 0;
     const buy=missing<=1e-6 ? 0 : pack ? clean(count*pack.size) : round(i,missing).g;
     const price=pack?.price != null ? count*pack.price : buy*(i.storePriceKnown ? +i.price : (+i.price || +item?.price || 0))/1000;
@@ -108,6 +108,23 @@ const RacionPantry = (() => {
     state.receipts.push(receipt);
     return {receipt,duplicate:false};
   }
+  function receiveItem(state,row,signature){
+    const duplicate=state.receipts.find(r=>r.signature===signature&&!r.undone);
+    if(duplicate)return {receipt:duplicate,duplicate:true};
+    if(!row||!valid(row.buy)||row.buy<=0)throw Error('Для этой позиции нет количества к покупке.');
+    const before=find(state,row.i), snapshot=before?{...before}:null,after=clean((+before?.amount||0)+row.buy);
+    put(state,row.i,after);
+    const line={i:row.i,before:snapshot,after,buy:row.buy,need:0,price:row.price};
+    const receipt={id:signature+'@'+(state.receipts.length+1),signature,lines:[line],total:row.price,revision:state.revision,at:Date.now(),undone:false,type:'item'};
+    state.receipts.push(receipt);return {receipt,duplicate:false};
+  }
+  function undoItem(state,id){
+    const receipt=state.receipts.find(r=>r.id===id&&r.type==='item'&&!r.undone),line=receipt?.lines[0],item=line?find(state,line.i):null;
+    if(!item||(+item.amount||0)+1e-6<line.buy)throw Error('Этот остаток уже использован. Исправьте его в холодильнике.');
+    const remainder=clean(Math.max(0,+item.amount-line.buy));
+    if(!remainder&&!line.before)remove(state,line.i);else put(state,line.i,remainder);
+    receipt.undone=true;return receipt;
+  }
   const canUndo=(state,id)=>{const r=state.receipts.find(r=>r.id===id);return !!r&&!r.undone&&r.revision===state.revision;};
   function undo(state,id){
     if(!canUndo(state,id)) throw new Error('Остатки уже изменились. Исправьте их в холодильнике.');
@@ -121,5 +138,5 @@ const RacionPantry = (() => {
     const n=+String(value).replace(',','.'); if(!valid(n))throw new Error('Проверьте количество');
     return clean(n*(unit==='kg'||unit==='l'?1000:unit==='pcs'?(+i.pcs_g||55):1));
   }
-  return {norm,key,find,create,put,remove,setPack,quote,purchase,canUndo,undo,names,coverage,toBase,defaultPack,catalogPacks,pieceWeight,wholePieces};
+  return {norm,key,find,create,put,remove,setPack,quote,purchase,receiveItem,undoItem,canUndo,undo,names,coverage,toBase,defaultPack,catalogPacks,pieceWeight,wholePieces};
 })();

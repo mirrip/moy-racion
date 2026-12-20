@@ -1,7 +1,9 @@
 /* «Мой рацион» — MVP. Все данные хранятся в браузере. */
 (() => {
 'use strict';
-const KEY = 'moy-racion-v1';
+const MINI_APP=typeof location!=='undefined'&&new URLSearchParams(location.search).get('miniapp')==='1';
+let KEY = MINI_APP?'moy-racion-tg-pending':'moy-racion-v1', telegramSession=null, telegramGate='loading';
+const hasAccessCredential=()=>MINI_APP?!!telegramSession:!!S.settings.accessKey;
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // Переходник Google Apps Script → moy-racion.mirokearos.workers.dev: из РФ *.workers.dev в браузере не открывается (ECH и обрыв соединений после ~16 КБ)
@@ -74,8 +76,9 @@ const defaults = () => ({
   ui: {tab: 'plan', day: 0, off: 0, open: {}, set: null}
 });
 let S;
-try { S = Object.assign(defaults(), JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { S = defaults(); }
-(function migrate() { // переход со старых версий: недостающие поля, старые пометки
+function loadState(){try{return Object.assign(defaults(),JSON.parse(localStorage.getItem(KEY)||'{}'));}catch{return defaults();}}
+S=MINI_APP?defaults():loadState();
+function migrate() { // переход со старых версий: недостающие поля, старые пометки
   const d = defaults();
   ['settings', 'collect', 'marks', 'banned', 'taste', 'shop', 'ui'].forEach(k => { S[k] = Object.assign({}, d[k], S[k] || {}); });
   if (Array.isArray(S.marks.allergy) && S.marks.allergy.length) { S.settings.forbidden = [...new Set([...S.settings.forbidden, ...S.marks.allergy])]; }
@@ -89,7 +92,9 @@ try { S = Object.assign(defaults(), JSON.parse(localStorage.getItem(KEY) || '{}'
   let savedFridge; try { savedFridge=JSON.parse(localStorage.getItem(KEY) || '{}').fridge; } catch {}
   if(savedFridge?.v!==2)S.collect.homeOn=true;
   S.fridge=RacionPantry.create(savedFridge,S.collect.home || [],Object.values(ING));
-  S.priceSources=Object.assign({selected:'catalog',stores:[],prices:{}},S.priceSources||{});
+  S.priceSources=Object.assign({selected:'catalog',stores:[],prices:{},channel:'store',region:'spb',market:null},S.priceSources||{});
+  if(S.priceSources.selected==='seven')S.priceSources.selected='semishagoff';
+  S.shop.itemPurchases=S.shop.itemPurchases||{};
   if(!Array.isArray(S.priceSources.stores))S.priceSources.stores=[];
   if(S.feed)S.feed.exhausted=false;
   S.ui.wishDates = [];
@@ -97,7 +102,7 @@ try { S = Object.assign(defaults(), JSON.parse(localStorage.getItem(KEY) || '{}'
   if (!S.srvDefault) { if (!S.settings.serverUrl) S.settings.serverUrl = DEFAULT_SERVER; S.srvDefault = 1; } // 0.8.4: адрес сервера по умолчанию (один раз)
   if ((S.themeV || 0) < 3) { S.previousTheme = S.theme; S.theme = 'garden'; S.themeV = 3; }
   if(!S.settings.botUrl)S.settings.botUrl='https://t.me/Moy_racionnbot';
-  try{localStorage.removeItem('moy-racion-account-v1');localStorage.removeItem('moy-racion-login-v1');}catch{}
+  if(!MINI_APP)try{localStorage.removeItem('moy-racion-account-v1');localStorage.removeItem('moy-racion-login-v1');}catch{}
   S.marks.recent = S.marks.recent || {};
   if (S.srvDefault < 2) { if (S.settings.serverUrl.trim().replace(/\/$/, '') === OLD_SERVER) S.settings.serverUrl = DEFAULT_SERVER; S.srvDefault = 2; } // 0.9.2: старый адрес → переходник
   if (!Array.isArray(S.collect.sections) || !S.collect.sections.length) S.collect.sections = typeof S.collect.section === 'number' ? Array.from({length: S.collect.section + 1}, (_, i) => i) : [0, 1];
@@ -105,11 +110,13 @@ try { S = Object.assign(defaults(), JSON.parse(localStorage.getItem(KEY) || '{}'
   Object.keys(S.lib || {}).forEach(k => { if (!k.startsWith('any|')) delete S.lib[k]; }); // круги по кухням больше не нужны
   if (S.feed && S.feed.seen && !S.feed.v4) S.feed = null;
   delete S.settings.apiKey; delete S.lastSync; delete S.srvQueue;
-})();
+}
+migrate();
 // при каждом открытии выбран сегодняшний день
 S.ui.off = 0; if (S.plan) S.ui.day = Math.max(0, Math.min(S.plan.len - 1, Math.round((new Date(new Date().setHours(12, 0, 0, 0)) - new Date(S.plan.start + 'T12:00:00')) / 864e5)));
 const save = () => {
   syncAnalytics();
+  if(MINI_APP&&!telegramSession)return;
   try { localStorage.setItem(KEY, JSON.stringify(S)); }
   catch (e) { if (!save.warned) { save.warned = true; toast('Не удалось сохранить данные на устройстве. Проверьте свободное место в браузере.'); } }
   schedulePool();
@@ -610,15 +617,16 @@ const API_MSG = {
 };
 const KEY_ERRORS = ['no_key', 'key_not_found', 'expired', 'device_mismatch', 'blocked'];
 class ApiError extends Error { constructor(code, msg, data) { super(msg || API_MSG[code] || API_MSG.server_error); this.code = code; this.data = data || {}; } }
-const apiIdentity = () => S.settings.serverUrl.trim()+'\n'+S.settings.accessKey;
+const apiIdentity = () => MINI_APP?'telegram:'+ (telegramSession?.telegram_id||''): S.settings.serverUrl.trim()+'\n'+S.settings.accessKey;
 const staleRequest = () => new ApiError('stale_response','Параметры запроса изменились');
 const Server = {
-  on: () => !!S.settings.serverUrl,
-  base: () => S.settings.serverUrl.trim().replace(/\/$/, ''),
+  on: () => MINI_APP||!!S.settings.serverUrl,
+  base: () => MINI_APP?DEFAULT_SERVER:S.settings.serverUrl.trim().replace(/\/$/, ''),
   relay: () => /^https:\/\/script\.google(usercontent)?\.com\/macros\//.test(Server.base()),
   async call(path, body, opts = {}) {
     const keyed = opts.keyed !== false, t0 = performance.now(), relay = this.relay(), owner=S, identity=apiIdentity(), current=()=>S===owner&&apiIdentity()===identity;
-    const req = keyed ? Object.assign({key: S.settings.accessKey, device: deviceId()}, body || {}) : body;
+    if(keyed&&MINI_APP&&!telegramSession)throw new ApiError('miniapp_session_expired','Откройте приложение заново из Telegram.');
+    const req = keyed ? Object.assign({},body||{},MINI_APP?{miniapp_session:telegramSession.token}:{key:S.settings.accessKey,device:deviceId()}) : body;
     let res, j; const ac = new AbortController(), tm = setTimeout(() => ac.abort(), opts.timeout || 30000); // зависшее соединение не держит карточку (нейросеть на сервере — до 25 с)
     // Переходник: путь — в ?p=, тело — обычный текст (без Content-Type: Apps Script не отвечает на предварительный запрос CORS)
     const url = relay ? this.base() + '?p=' + encodeURIComponent(path) : this.base() + path;
@@ -635,11 +643,13 @@ const Server = {
     if (code === 'rate_limited' && !opts.retried) { await sleep(Math.min(10, +j.retry_after || 2) * 1000); if(!current())throw staleRequest();return this.call(path, body, Object.assign({}, opts, {retried: true})); }
     if (code === 'server_error' && (res.status >= 500 || relay) && !opts.retried) return this.call(path, body, Object.assign({}, opts, {retried: true})); // разовый сбой сети между Cloudflare и сервером
     if (KEY_ERRORS.includes(code)) S.access = Object.assign({}, S.access || {}, {error: code, until: j.until || (S.access && S.access.until), checkedAt: Date.now()});
+    if(MINI_APP&&['miniapp_session_expired','miniapp_paid_required','expired','blocked'].includes(code)){telegramGate=code;telegramSession=null;}
     throw new ApiError(code, (code in API_MSG && !['bad_request', 'not_found', 'server_error'].includes(code)) ? API_MSG[code] : (j && j.message) || API_MSG[code], j);
   }
 };
 function logApi(path, req, res, t0, status) { // последний запрос и ответ — для страницы «Системный» (без ключа)
   const r = Object.assign({}, req || {}); if (r.key) r.key = '••••' + String(r.key).slice(-4);
+  delete r.miniapp_session;delete r.init_data;
   const cut = JSON.stringify(res || {}); S.apiLog = {at: Date.now(), path, status: status || 0, ms: r0(performance.now() - t0), req: r, res: cut.length > 6000 ? JSON.parse(JSON.stringify(res, (k, v) => Array.isArray(v) && v.length > 3 ? v.slice(0, 3).concat(['…']) : v)) : res};
 }
 function feedback(d, action) { // отзывы копятся и уходят вместе со следующим пополнением запаса (/v1/pool) // только блюда общей базы сервера
@@ -647,12 +657,13 @@ function feedback(d, action) { // отзывы копятся и уходят в
   S.fbq.push({dish: d.id, action}); if (S.fbq.length > 500) S.fbq.splice(0, S.fbq.length - 500);
 }
 async function checkKey(silent) { // POST /v1/key — при вводе ключа и перед сбором
-  if (!S.settings.accessKey) { S.access = {error: 'no_key', checkedAt: Date.now()}; save(); throw new ApiError('no_key'); }
+  if (!hasAccessCredential()) { S.access = {error: 'no_key', checkedAt: Date.now()}; save(); throw new ApiError('no_key'); }
   const identity=apiIdentity(),j = await Server.call('/v1/key', {});if(apiIdentity()!==identity)throw staleRequest();
   poolFill.deniedSig=null;
-  S.access = {packs_enabled:!!j.packs_enabled,pack_period:j.pack_period||null,plan: j.plan, until: j.until, days_left: j.days_left, expires_at: j.expires_at || null, portable:!!j.portable, display_name:j.display_name||'', ai_left: j.ai_limit === null ? null : j.ai_left_today, bound_now: !!j.bound_now, checkedAt: Date.now()};
+  S.access = {packs_enabled:!!j.packs_enabled,pack_period:j.pack_period||null,market_epoch:j.market_epoch||null,plan: j.plan, until: j.until, days_left: j.days_left, expires_at: j.expires_at || null, portable:!!j.portable, display_name:j.display_name||'', ai_left: j.ai_limit === null ? null : j.ai_left_today, bound_now: !!j.bound_now, checkedAt: Date.now()};
   if (j.tastes && Array.isArray(j.tastes.w) && !S.taste.pendingLvl) S.taste.lvl = j.tastes.w; // неотправленные вкусы уйдут с запасом
   save();
+  if(j.market_epoch)loadMarketCatalog();
   if (!silent && j.packs_enabled) {
     try { const catalog=await loadProductCatalog({refresh:true}); if(apiIdentity()!==identity)throw staleRequest(); S.productCatalog=catalog; save(); }
     catch (e) { if (e.code==='stale_response'||KEY_ERRORS.includes(e.code)) throw e; toast('Ключ действует. Справочник продуктов загрузится при сборе.'); }
@@ -793,7 +804,7 @@ function warmPackPhotos(persist=false,retry=false){
 async function monthlyFill(){
  if(monthlyBankCurrent()){warmPackPhotos();return;}
  if(monthlyFill.p)return monthlyFill.p;
- if(!Server.on()||!S.settings.accessKey)throw new ApiError('no_key');
+ if(!Server.on()||!hasAccessCredential())throw new ApiError('no_key');
  const owner=S,identity=apiIdentity(),request=monthlyRequest(),sig=RacionPacks.signature(request),period=S.access.pack_period;
  monthlyFill.p=(async()=>{
   let j=await Server.call('/v1/pack',{...request,wire:2},{timeout:45000});
@@ -850,7 +861,7 @@ function poolReq(P, want) { // блюда «вообще»: нормы глав�
 async function poolFill() { // один запрос на пополнение; параллельные вызовы ждут тот же запрос
   if(monthlyMode())return monthlyFill();
   if (poolFill.p) return poolFill.p;
-  if (!Server.on() || !S.settings.accessKey || !S.people.length || !S.onboarded) return;
+  if (!Server.on() || !hasAccessCredential() || !S.people.length || !S.onboarded) return;
   const P = poolState(), want = poolWant(P); if (!want || poolFill.deniedSig===P.sig) return;
   poolFill.p = (async () => {
     const req = poolReq(P, want); let j;
@@ -1060,7 +1071,13 @@ function preservePreparedCard(oldDeck,newDeck) {
 }
 let lastView = '';
 function render() {
+  if(!['shop','shopping-list','prices'].includes(S.ui.tab))marketVisit=false;
   if(!navSync())return;
+  if(MINI_APP&&telegramSession&&Date.parse(telegramSession.expires_at)<=Date.now()){telegramSession=null;telegramGate='miniapp_session_expired';}
+  if(MINI_APP&&!telegramSession){
+    const waiting=telegramGate==='loading',paid=telegramGate==='miniapp_paid_required'||telegramGate==='expired';
+    $('#nav').hidden=true;$('#view').innerHTML=`<section class="onb"><h1 class="gt">Мой рацион</h1><p class="lead">${waiting?'Проверяем подписку Telegram…':paid?'Для входа нужен действующий оплаченный доступ.':'Откройте приложение из Telegram-бота, чтобы подтвердить вход.'}</p>${waiting?'':`<a class="btn primary wide" href="https://t.me/Moy_racionnbot" rel="noopener">Открыть бота</a>`}</section>`;return;
+  }
   applyTheme(); rollWeek();
   const vk = (S.feed && S.feed.active) ? 'feed' : S.ui.tab + (S.ui.set || ''); const changed = vk !== lastView; if (changed) { if(vk==='analytics')S.ui.analyticsTrendOffset=0; const sc = $('#scroller'); if (sc) sc.scrollTop = 0; window.scrollTo(0, 0); lastView = vk; }
   document.querySelectorAll('.tab').forEach(b => { b.setAttribute('aria-current', b.dataset.tab === S.ui.tab ? 'page' : 'false'); b.disabled = !!autoRun; });
@@ -1156,6 +1173,7 @@ function viewOnboard() {
   ${next('onb-tt', 'Пройти тест')}<button class="btn ghost wide" id="onb-ttskip">Пропустить</button></section>`;
   if (n === 4) return `<section class="onb">${top(4)}<h1 class="gt">Образ жизни</h1>
   <p class="lead">По работе и тренировкам приложение рассчитает калории — в том числе для спортсменов.</p>${lifeHtml(S.people)}${next('onb-next')}</section>`;
+  if(n===6&&MINI_APP)return `<section class="onb">${top(6)}<h1 class="gt">Подписка подтверждена</h1><p class="lead">Ключ вводить не нужно.</p>${next('onb-mini-start','Начать')}</section>`;
   if (n === 6) return `<section class="onb">${top(6)}<h1 class="gt">Ключ доступа</h1><p class="lead">Последний шаг. Вставьте ключ — приложение подключится к базе блюд.</p><label class="field col"><em>Имя для подписки · необязательно</em><input id="onb-sub-name" maxlength="80" value="${esc(S.people[0]?.name||'')}" placeholder="Имя или псевдоним"></label><p class="hint">Это имя будет видно администратору вашей подписки. Email не требуется.</p>
   <label class="field col"><input id="onb-key" type="password" autocomplete="off" placeholder="Ключ доступа" value="${esc(S.settings.accessKey || '')}"></label><p class="hint onb-err err" id="onb-kerr" hidden></p>
   ${next('onb-keygo', 'Подключить')}
@@ -1171,7 +1189,8 @@ function bindOnboard() {
   const n = +S.ui.onb || 0, go = k => { S.ui.onb = k; save(); render(); window.scrollTo(0, 0); }, keep = () => { const sc = window.scrollY; render(); window.scrollTo(0, sc); }, on = (id, f) => { const e = $('#' + id); if (e) e.onclick = f; };
   on('onb-back', () => go(Math.max(0, n - 1)));
   on('onb-start', () => go(1));
-  if (n === 6) {
+  if(n===6&&MINI_APP)on('onb-mini-start',()=>{S.onboarded=true;delete S.ui.onb;save();render();});
+  if (n === 6 && !MINI_APP) {
     const inp = $('#onb-key'), err = $('#onb-kerr'), btn = $('#onb-keygo');
     const run = async () => {
       if (!inp || btn.disabled) return; S.settings.accessKey = inp.value.trim(); save(); err.hidden = true; btn.disabled = true; btn.textContent = 'Проверяю…';
@@ -2022,14 +2041,27 @@ function shopList(days) {
   days.forEach(d => S.plan.days[d].slots.forEach((sl,i) => { if(!sl || sl.unsafe || sl.status==='skipped') return; const ff=famFactor(sl.dish,i); sl.dish.ing.forEach(x=>add(x,x.g*ff)); }));
   const addons=planAddons(); days.forEach(d=>(addons[d]||[]).forEach(x=>add(x.ing,x.g)));
   return map.filter(({g})=>g>1e-6).map(({i,g})=>{
-    const q=RacionPantry.quote(S.fridge,storeIngredient(i),g,true,roundAmt);
-    return {...q,name:i.name,cat:i.cat,has:q.missing<=1e-6,amt:q.pack && q.buy>0 ? `${q.count} уп. × ${stockAmount(q.pack.size,i)}` : stockAmount(q.buy,i)};
+    const offer=retailOffer(i.id),priced=storeIngredient(i);
+    const q=RacionPantry.quote(S.fridge,priced,g,true,roundAmt);
+    return {...q,name:i.name,cat:i.cat,offer:offer||null,has:q.missing<=1e-6,amt:q.pack && q.buy>0 ? `${q.count} уп. × ${offer?stockAmount(offer.base,i):stockAmount(q.pack.size,i)}` : stockAmount(q.buy,i)};
   }).sort((a,b)=>a.name.localeCompare(b.name,'ru'));
 }
 function stockAmount(amount,i) {
   if(amount == null) return 'Укажите остаток';
   const volume=i.unit==='ml', pcs=RacionPantry.wholePieces(i,amount), n=pcs ?? (amount>=1000 ? amount/1000 : amount);
   return new Intl.NumberFormat('ru-RU',{maximumFractionDigits:3}).format(n)+' '+(pcs!==null?'шт.':volume?(amount>=1000?'л':'мл'):(amount>=1000?'кг':'г'));
+}
+function itemPurchaseId(days,row){return JSON.stringify([S.plan.start,days.map(dayDate),row.key,row.need.toFixed(5)]);}
+function confirmSinglePurchase(days,key){
+ const row=shopList(days).find(x=>x.key===key);if(!row||row.has||!S.shop.checked[key])return null;
+ const id=itemPurchaseId(days,row);if(S.shop.itemPurchases[id])return null;
+ for(const [k,v] of Object.entries(S.shop.itemPurchases))if(!v||Date.now()-v.at>31*864e5)delete S.shop.itemPurchases[k];
+ const {receipt}=RacionPantry.receiveItem(S.fridge,row,'item:'+id);
+ S.shop.itemPurchases[id]={at:receipt.at,receipt:receipt.id};delete S.shop.checked[key];syncFridgeHome();save();return id;
+}
+function cancelSinglePurchase(id){
+ const x=S.shop.itemPurchases[id];if(!x||Date.now()-x.at>=5000)return;
+ RacionPantry.undoItem(S.fridge,x.receipt);delete S.shop.itemPurchases[id];syncFridgeHome();save();
 }
 function purchaseSignature(rows,dates) { return S.plan.start+'|'+dates.join(',')+'|'+rows.map(r=>r.key+':'+r.need.toFixed(6)).join(';'); }
 function confirmShopping(days) {
@@ -2094,8 +2126,47 @@ function viewFridge() {
   document.querySelectorAll('[data-stock-remove]').forEach(b=>b.onclick=()=>{RacionPantry.remove(S.fridge,items[+b.dataset.stockRemove]);syncFridgeHome();save();render();});
 
 }
-function selectedPriceStore() { return S.priceSources.stores.find(x=>x.id===S.priceSources.selected)||null; }
+function selectedPriceStore() { return S.priceSources.stores.find(x=>x.id===S.priceSources.selected)||SHOP_NETWORKS[S.priceSources.selected]||null; }
+const SHOP_NETWORKS=Object.freeze({
+ semishagoff:{name:'Семишагофф',host:'semishagoff.org'},magnit:{name:'Магнит',host:'magnit.ru'},
+ pyaterochka:{name:'Пятёрочка',host:'5ka.ru'},perekrestok:{name:'Перекрёсток',host:'perekrestok.ru'}
+});
+let marketJob=null,marketError=null,marketIndexed=null,marketIndex=new Map(),marketVisit=false;
+function marketLink(store,value){
+ if(!Object.hasOwn(SHOP_NETWORKS,store)||typeof value!=='string')return '';
+ try{const u=new URL(value),host=SHOP_NETWORKS[store].host;return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&u.pathname.length>1&&(u.hostname===host||u.hostname.endsWith('.'+host))?u.href:'';}catch{return '';}
+}
+function retailOffer(product){
+ const s=S.priceSources.market;if(!product||!s?.version)return null;
+ if(marketIndexed!==s){marketIndexed=s;marketIndex=new Map((s.offers||[]).map(o=>[[o.store,o.channel,o.product].join(':'),o]));}
+ const o=marketIndex.get([S.priceSources.selected,S.priceSources.channel,product].join(':'));
+ return o?.availability==='available'&&Number.isSafeInteger(o.price)&&o.price>0&&Number.isFinite(o.base)&&o.base>0&&marketLink(o.store,o.url)?o:null;
+}
+async function loadMarketCatalog(force=false){
+ if(!Server.on()||!hasAccessCredential()||marketJob)return marketJob;
+ const owner=S,identity=apiIdentity(),region=S.priceSources.region||'spb',before=S.priceSources.market,epoch=S.access?.market_epoch;
+ if(!force&&((marketError?.identity===identity&&Date.now()<marketError.retryAt)||before?.region===region&&(!epoch||before.epoch===epoch)))return;
+ marketJob=(async()=>{
+  try{
+   const j=await Server.call('/v1/market/catalog',{region,version:before?.region===region?before.version:null},{quiet:true,timeout:25000});
+   if(S!==owner||apiIdentity()!==identity||S.priceSources.region!==region)return;
+   if(j.region!==region||(!j.unchanged&&!Array.isArray(j.offers)))throw Error('catalog');
+   S.priceSources.market=(j.unchanged&&before?.version===j.version||!j.version&&before?.version&&before.region===region)?{...before,epoch:j.market_epoch,stale:!!j.stale}
+     :{region,regionName:j.regionName,month:j.month||'',validUntil:j.validUntil||null,version:j.version||null,stale:!!j.stale,offers:j.offers,epoch:j.market_epoch};
+   marketError=null;save();
+  }catch{if(S===owner&&apiIdentity()===identity)marketError={identity,retryAt:Date.now()+60000};}
+  finally{if(S===owner&&apiIdentity()===identity&&['shop','shopping-list','prices'].includes(S.ui.tab)&&$('#shop-store'))render();}
+ })().finally(()=>{marketJob=null;});return marketJob;
+}
+function marketCaption(){
+ const m=S.priceSources.market;
+ if(!m?.version)return 'Свежий каталог ещё не опубликован. Показываем базовые оценки.';
+ if(m.stale||!(Date.parse(m.validUntil)>Date.now())||marketError)return 'Последние сохранённые цены за '+m.month+'. Где цены нет, показываем базовую оценку.';
+ return (m.regionName||'Санкт-Петербург')+' · цены за '+m.month+'. Где цены нет, показываем базовую оценку.';
+}
 function storeIngredient(i) {
+  const offer=retailOffer(i.id);
+  if(offer)return {...i,price:offer.price*10/offer.base,storePriceKnown:true,marketPack:{size:offer.base,price:offer.price/100,source:'retail'}};
   const prices=S.priceSources.prices[S.priceSources.selected]||{},raw=prices[RacionPantry.key(i)]??prices[i.id],value=typeof raw==='number'?raw:raw?.pricePerKg;
   return Number.isFinite(value)&&value>=0?{...i,price:value,storePriceKnown:true}:i;
 }
@@ -2106,9 +2177,12 @@ function shopTools(total=0,budget=0) {
   const over=budget>0&&total>budget;
   return `<div class="shop-tools">${storeHtml()}<button class="btn ghost price-review-btn" id="s-prices"><span>Посмотреть цены${over?`<small>Перерасход ≈ ${r0(total-budget)} ₽</small>`:''}</span></button></div>`;
 }
-function bindStore(){const b=$('#shop-store');if(b)b.onclick=()=>{const stores=[['seven','Семь шагов'],['magnit','Магнит'],['pyaterochka','Пятёрочка'],['vkusvill','ВкусВилл'],['azbuka','Азбука вкуса']],selected=S.priceSources.selected;
- sheet(`<h2>Магазин</h2><p class="hint">Цены магазина появятся после подключения источника. Пока расчёт использует базовые цены.</p><div class="store-options">${[['catalog','Базовые цены'],...stores].map(([id,name])=>`<button data-store-select="${id}" aria-pressed="${id===selected}">${esc(name)}</button>`).join('')}</div>`,root=>root.querySelectorAll('[data-store-select]').forEach(x=>x.onclick=()=>{const id=x.dataset.storeSelect,item=stores.find(s=>s[0]===id);if(item&&!S.priceSources.stores.some(s=>s.id===id))S.priceSources.stores.push({id,name:item[1]});S.priceSources.selected=id;save();closeSheet();render();}),{navKey:'store-picker'});
-};}
+function bindStore(){const b=$('#shop-store');if(!b)return;if(!marketVisit&&hasAccessCredential()){marketVisit=true;loadMarketCatalog(true);}
+ b.onclick=()=>{const stores=Object.entries(SHOP_NETWORKS).map(([id,s])=>[id,s.name]),selected=S.priceSources.selected;
+ sheet(`<h2>Магазин</h2><p class="hint">${esc(marketCaption())}</p><div class="store-options">${[['catalog','Базовые цены'],...stores].map(([id,name])=>`<button data-store-select="${id}" aria-pressed="${id===selected}">${esc(name)}</button>`).join('')}</div>`,
+ root=>root.querySelectorAll('[data-store-select]').forEach(x=>x.onclick=()=>{const id=x.dataset.storeSelect,item=stores.find(s=>s[0]===id);if(item&&!S.priceSources.stores.some(s=>s.id===id))S.priceSources.stores.push({id,name:item[1]});S.priceSources.selected=id;save();closeSheet();render();}),{navKey:'store-picker'});
+ };
+}
 function dishPrice(d,slot) {
   const factor=famFactor(d,slot),delta=d.ing.reduce((sum,i)=>{const source=storeIngredient(i);return sum+(source.storePriceKnown?(source.price-(+i.price||0))*i.g*factor/1000:0);},0);
   return Math.max(0,famCost(d)+delta);
@@ -2173,11 +2247,21 @@ function viewShoppingList() {
   const budgetPart = budget * sel.length / S.plan.len;
   const over = budgetPart && total > budgetPart;
   const ranges = split ? [['all', 'Всё сразу'], ['a', fmtDates(pend.slice(0, 3), true)], ['b', fmtDates(pend.slice(3), true)]] : [];
-  const row=x=>`<li class="${S.shop.checked[x.name]?'done':''}${x.has?' has':''}"><button data-check="${esc(x.name)}" aria-pressed="${!!S.shop.checked[x.name]}" aria-label="${esc(x.name+': '+(S.shop.checked[x.name]?'убрать отметку':'отметить покупку'))}"><span class="nm">${esc(x.name)}</span><span class="am">${x.has?'Есть дома':stockAmount(x.buy,x.i)}</span><span class="pr">${x.buy===0?'':x.priceKnown?'≈ '+r0(x.price)+' ₽':'—'}</span></button></li>`;
+  const row=x=>{
+   const id=itemPurchaseId(sel,x),done=S.shop.itemPurchases[id],checked=!!S.shop.checked[x.key];
+   if(done){if(Date.now()-done.at>=5000)return '';
+    return `<li class="shop-item-confirmed"><b>${esc(x.name)} · в холодильнике</b><button class="linkbtn" data-item-undo="${esc(id)}">Отменить</button><span aria-hidden="true" class="shop-item-timer" style="animation-delay:-${Date.now()-done.at}ms"></span></li>`;
+   }
+   const link=x.offer&&S.priceSources.channel==='delivery'?marketLink(x.offer.store,x.offer.url):'';
+   return `<li class="${checked?'done':''}${x.has?' has':''}"><button data-check="${esc(x.key)}" aria-pressed="${checked}" aria-label="${esc(x.name+': '+(checked?'убрать отметку':'отметить покупку'))}"><span class="nm">${esc(x.name)}</span><span class="am">${x.has?'Есть дома':esc(x.amt)}</span><span class="pr">${x.buy===0?'':x.priceKnown?(x.offer?new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB'}).format(x.price):'≈ '+r0(x.price)+' ₽'):'—'}</span></button>
+   ${checked&&!x.has?`<button type="button" class="iconbtn" data-item-buy="${esc(x.key)}" aria-label="${esc('Подтвердить покупку: '+x.name)}">${ic('check')}</button>`:''}
+   ${link?`<a class="linkbtn" href="${esc(link)}" target="_blank" rel="noopener noreferrer">Открыть товар</a>`:''}</li>`;
+  };
   let body;
   if (S.shop.group) { const cats = {}; list.forEach(x => (cats[x.cat] = cats[x.cat] || []).push(x)); body = Object.keys(cats).sort().map(k => `<h4 class="cat">${k}</h4><ul class="shop">${cats[k].map(row).join('')}</ul>`).join(''); }
   else body = `<ul class="shop">${list.map(row).join('')}</ul>`;
   v.innerHTML = `${appbar('Список покупок','Закупка',{back:true})}<p class="hint">${esc(fmtDates(sel,true))} · ${list.length} позиций</p>
+  ${shopTools(total,budgetPart)}<div class="seg" aria-label="Способ покупки">${[['store','В магазине'],['delivery','Доставка']].map(([id,label])=>`<button type="button" data-shop-channel="${id}" aria-pressed="${S.priceSources.channel===id}">${label}</button>`).join('')}</div><p class="hint">${esc(marketCaption())}</p>
   ${unknownPrices?`<p class="hint">Цена не указана у ${unknownPrices} продуктов. Её можно добавить в настройках покупки.</p>`:''}
   ${split ? `<div class="seg">${ranges.map(([k, t]) => `<button class="${(S.shop.range || 'all') === k ? 'on' : ''}" data-range="${k}">${t}</button>`).join('')}</div>` : ''}
   <div class="actions two"><button class="btn ghost" id="s-group">${S.shop.group ? 'Без групп' : 'Сгруппировать'}</button><button class="btn ghost" id="s-share">Поделиться</button></div>
@@ -2187,21 +2271,17 @@ function viewShoppingList() {
   <p class="hint purchase-note">После «Закуплено» нужная часть будет отложена на рацион, а лишнее из упаковок попадёт в холодильник.</p>
   <button class="btn ghost wide" id="s-bought">Закуплено · ${fmtDates(sel, true)}</button>
   ${undo}
-  <p class="hint">Цены ориентировочные, по средним ценам сетевых магазинов. Отметьте продукты в списке, затем подтвердите закупку.</p>`;
+  <p class="hint">Первая отметка выбирает позицию, вторая отправляет покупку в холодильник. Отменить можно в течение пяти секунд.</p>`;
   bindFridge();
 
   v.querySelectorAll('[data-range]').forEach(b => b.onclick = () => { S.shop.range = b.dataset.range; save(); render(); });
-  v.querySelectorAll('[data-check]').forEach(b => b.onclick = () => {
-    const k = b.dataset.check; S.shop.checked[k] = !S.shop.checked[k]; save();
-    b.closest('li').classList.toggle('done', S.shop.checked[k]); b.setAttribute('aria-pressed', String(!!S.shop.checked[k]));
-    b.setAttribute('aria-label', k + ': ' + (S.shop.checked[k] ? 'убрать отметку' : 'отметить купленным'));
-    const count = list.filter(x => S.shop.checked[x.name] || x.has).length;
-    const progress=$('.shopping-progress progress');if(progress)progress.value=count;
-
-  });
+  v.querySelectorAll('[data-shop-channel]').forEach(b=>b.onclick=()=>{S.priceSources.channel=b.dataset.shopChannel;save();render();});
+  v.querySelectorAll('[data-check]').forEach(b=>b.onclick=()=>{const k=b.dataset.check;S.shop.checked[k]=!S.shop.checked[k];save();render();});
+  v.querySelectorAll('[data-item-buy]').forEach(b=>b.onclick=()=>{try{if(confirmSinglePurchase(sel,b.dataset.itemBuy)){render();setTimeout(()=>{if(S.ui.tab==='shopping-list')render();},5000);}}catch(error){toast(error.message);}});
+  v.querySelectorAll('[data-item-undo]').forEach(b=>b.onclick=()=>{try{cancelSinglePurchase(b.dataset.itemUndo);render();}catch(error){toast(error.message);}});
   const packaging=$('#shop-package-settings');if(packaging)packaging.onclick=()=>sheet('<h2>Фасовка продуктов</h2><div class="rows">'+list.map((x,index)=>`<button class="row" data-pack-product="${index}"><span>${esc(x.name)}</span>${ic('chev')}</button>`).join('')+'</div>',body=>body.querySelectorAll('[data-pack-product]').forEach(b=>b.onclick=()=>packageSheet(list[+b.dataset.packProduct].i)));
   $('#s-group').onclick = () => { S.shop.group = !S.shop.group; save(); render(); };
-  const text = () => 'Список покупок — Мой рацион\n' + list.filter(x => !x.has).map(x => `${S.shop.checked[x.name] ? '✓' : '•'} ${x.name} — ${x.amt}`).join('\n') + `\nИтого ≈ ${r0(total / 10) * 10} ₽`;
+  const text = () => 'Список покупок — Мой рацион\n' + list.filter(x => !x.has).map(x => `${S.shop.checked[x.key] ? '✓' : '•'} ${x.name} — ${x.amt}`).join('\n') + `\nИтого ≈ ${r0(total / 10) * 10} ₽`;
   const copy = async () => { try { await navigator.clipboard.writeText(text()); toast('Список скопирован'); } catch (e) { sheet(`<h3>Скопируйте текст</h3><textarea class="copybox" id="cb" readonly>${esc(text())}</textarea>`, b => { const t = $('#cb', b); t.focus(); t.select(); }); } };
   $('#s-copy').onclick = copy;
   $('#s-share').onclick = async () => { if (navigator.share) { try { await navigator.share({title: 'Список покупок', text: text()}); return; } catch (e) { if (e.name === 'AbortError') return; } } copy(); };
@@ -2319,6 +2399,7 @@ function keyPageHtml() {
   else if (!A) card = `<div class="keycard"><p class="eyebrow">Ключ ещё не проверен</p><h3>${st.accessKey ? 'Нажмите «Проверить»' : 'Введите ключ'}</h3><p class="hint">Ключ доступа выдаёт администратор. Срок начинается сразу после его создания.</p></div>`;
   else if (A.error) card = `<div class="keycard bad"><p class="eyebrow">Доступ не активен</p><h3>${{no_key: 'Нет ключа', key_not_found: 'Ключ не найден', expired: 'Подписка закончилась', device_mismatch: 'Ключ на другом устройстве', blocked: 'Ключ заблокирован'}[A.error] || 'Ошибка'}</h3><p class="hint">${esc(API_MSG[A.error] || '')}</p></div>`;
   else card = `<div class="keycard ok"><p class="eyebrow">${A.plan === 'trial' ? 'Пробный доступ' : 'Подписка'}</p><h3 class="gt">до ${A.expires_at ? esc(new Date(A.expires_at).toLocaleString('ru-RU')) : fmtD(A.until)}</h3><p class="hint">Осталось ${A.days_left} ${ruDays(+A.days_left || 0)}</p></div>`;
+  if(MINI_APP)return `${card}<p class="hint">Вход через Telegram. Ключ доступа хранится на сервере.</p><a class="btn ghost wide" href="https://t.me/Moy_racionnbot" rel="noopener">Управлять подпиской</a>`;
   return `${card}
     <div class="panel"><label class="field"><span><em>Ключ доступа</em><input id="st-acc" type="password" autocomplete="off" value="${esc(st.accessKey)}" placeholder="MR-XXXXXXXX"></span></label><button class="btn primary wide" id="st-acc-check">Проверить ключ</button></div>
     <p class="hint">${A?.portable?'Этот ключ можно вводить в разных браузерах и в установленном приложении. Срок везде общий. Не передавайте ключ другим людям.':'Для старого ключа с привязкой к браузеру смену устройства выполняет администратор. Ключ из пользовательского бота работает в разных браузерах.'}</p>
@@ -2437,7 +2518,7 @@ async function tasteTest(mode, onDone) {
     T.pendingLvl = P.lvl; // уйдёт на сервер с первым запросом подбора (или сразу ниже, если ключ есть)
     if (P.sections) S.collect.sections = P.sections;
     save(); ttResult(P, onDone);
-    if (Server.on() && S.settings.accessKey) Server.call('/v1/tastes', {set: {w: P.lvl}}).then(() => { T.lvl = P.lvl; delete T.pendingLvl; save(); }).catch(() => {});
+    if (Server.on() && hasAccessCredential()) Server.call('/v1/tastes', {set: {w: P.lvl}}).then(() => { T.lvl = P.lvl; delete T.pendingLvl; save(); }).catch(() => {});
   };
   const onKey = e => {
     if (!root || !root.isConnected || $('#sheet').hidden) { cleanup(); return; }
@@ -2581,6 +2662,18 @@ function historyHtml() {
   return L.days.map((d, i) => { const dt = new Date(addDays(L.start, i) + 'T12:00:00'); return `<h4>${DOW[dt.getDay()]}, ${dt.getDate()} ${MON[dt.getMonth()]}</h4><ul class="ing">${d.slots.map((s, k) => `<li><span>${pat[k][1]}</span><b>${s ? esc(s.dish.name) : '—'}</b></li>`).join('')}</ul>`; }).join('');
 }
 
+async function openTelegramMiniApp(){
+ try{
+  if(!window.Telegram?.WebApp)await new Promise((ok,no)=>{const s=document.createElement('script'),timer=setTimeout(()=>no(new Error('telegram_sdk_timeout')),10000);s.src='https://telegram.org/js/telegram-web-app.js';s.onload=()=>{clearTimeout(timer);ok();};s.onerror=()=>{clearTimeout(timer);no(new Error('telegram_sdk_unavailable'));};document.head.appendChild(s);});
+  const tg=window.Telegram?.WebApp;if(!tg?.initData)throw new Error('telegram_open_from_bot');
+  tg.ready?.();tg.expand?.();
+  const result=await Server.call('/v1/miniapp/session',{init_data:tg.initData},{keyed:false,quiet:true,timeout:15000});
+  if(!/^[a-f0-9]{64}$/.test(result.token||'')||!/^\d{1,20}$/.test(result.telegram_id||''))throw new Error('telegram_response');
+  telegramSession=result;KEY='moy-racion-tg-v1:'+result.telegram_id;S=loadState();migrate();S.settings.accessKey='';
+  await checkKey(true);render();warmPackPhotos();poolFill();
+ }catch(error){telegramGate=error?.code||'telegram_open_from_bot';telegramSession=null;render();}
+}
+
 /* ---------- Запуск ---------- */
 $('#nav div').innerHTML = [['plan','Рацион'],['stream','Лента'],['shop','Продукты'],['analytics','Аналитика'],['collect','Сбор']].map(([k, t]) => `<button class="tab" data-tab="${k}"><span class="tab-ic">${ic(k)}</span>${t}</button>`).join('');
 document.querySelectorAll('.tab').forEach(b => b.onclick = () => { if(b.dataset.tab==='plan'&&navReady){navGoRoot();return;}S.ui.tab = b.dataset.tab; S.ui.set = null; save(); render(); });
@@ -2598,7 +2691,8 @@ $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet' || e.ta
 document.addEventListener('keydown', e => { if (e.key === 'Escape'&&!$('#sheet').hidden) appBack(); });
 if (S.feed && S.feed.active) { S.feed.loading = false; if (!S.feed.card && !S.feed.exhausted) S.feed.active = false; }
 auditPlanSafety(); save();
-navInit();render();if(navInitialOverlays.length)navRestoreSheets(navInitialOverlays);
+navInit();render();if(navInitialOverlays.length&&!MINI_APP)navRestoreSheets(navInitialOverlays);
+if(MINI_APP)openTelegramMiniApp();
 if (S.feed?.active && S.feed.accessPending) authorizeFeed(S.feed);
 if(typeof RacionPackPhotos!=='undefined'){
  RacionPackPhotos.observe();navigator.storage?.persisted?.().then(v=>{if(photoPersistent===null){photoPersistent=v;paintPackPhotos();}}).catch(()=>{});
