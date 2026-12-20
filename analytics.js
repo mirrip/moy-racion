@@ -9,18 +9,21 @@ const RacionAnalytics = (() => {
   const finite = x => typeof x === 'number' && Number.isFinite(x);
   function dish(d) {
     const values = {}, known = {}, omitted = {};
+    const fromProducts=!!d.nutrientsFromProducts&&Array.isArray(d.ing)&&d.ing.length>0;
     for (const n of data.nutrients) {
       if (PAIRS[n.id]) continue;
-      if (d.nutritionMissing?.includes(n.id)) { values[n.id] = finite(d.nutr?.[n.id]) ? d.nutr[n.id] : 0; known[n.id] = false; omitted[n.id] = true; continue; }
-      if (finite(d.nutr?.[n.id])) { values[n.id] = d.nutr[n.id]; known[n.id] = !d.nutritionMissing?.includes(n.id); continue; }
+      if (!fromProducts&&d.nutritionMissing?.includes(n.id)) { values[n.id] = finite(d.nutr?.[n.id]) ? d.nutr[n.id] : 0; known[n.id] = false; omitted[n.id] = true; continue; }
+      if (!fromProducts&&finite(d.nutr?.[n.id])) { values[n.id] = d.nutr[n.id]; known[n.id] = !d.nutritionMissing?.includes(n.id); continue; }
       let total = 0, complete = !!d.ing?.length;
       for (const i of d.ing || []) {
         const k = map[n.id] || n.id;
-        const v = finite(i[k]) ? i[k] : (i.nutrients?.[n.id] ?? data.products[i.id]?.[n.id]);
+        const dict=i.nutrients;
+        const v=fromProducts?(dict&&Object.hasOwn(dict,n.id)?dict[n.id]:dict?.[k]):
+          (finite(i[k])?i[k]:(dict?.[n.id]??data.products[i.id]?.[n.id]));
         if (!finite(v) || !finite(i.g)) complete = false;
         else total += v * i.g / 100;
       }
-      values[n.id] = total; known[n.id] = complete;
+      values[n.id] = total; known[n.id] = complete; if(fromProducts&&!complete)omitted[n.id]=true;
     }
     for (const [id, keys] of Object.entries(PAIRS)) {
       values[id] = keys.reduce((s, k) => s + (values[k] || 0), 0);
@@ -28,7 +31,7 @@ const RacionAnalytics = (() => {
       omitted[id] = !known[id] && keys.every(k => known[k] || omitted[k]);
     }
     // Server-computed base values are newer/more specific than the bundled catalogue snapshot.
-    for (const k of ['ret', 'sfa', 'sugar_add', 'na', 'iod']) if (!d.nutritionMissing?.includes(k) && !finite(d.nutr?.[k]) && finite(d.base?.[k])) {
+    for (const k of ['ret', 'sfa', 'sugar_add', 'na', 'iod']) if (!fromProducts&&!d.nutritionMissing?.includes(k) && !finite(d.nutr?.[k]) && finite(d.base?.[k])) {
       values[k] = d.base[k]; known[k] = true;
     }
     return {values, known, omitted};

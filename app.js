@@ -159,6 +159,10 @@ const SECTIONS = [['Простое', 'до 15 мин'], ['Среднее', 'до
 const sectionOf = d => d.section != null ? d.section : d.time <= 15 && d.diff <= 2 ? 0 : d.time <= 30 && d.diff <= 5 ? 1 : d.time <= 60 && d.diff <= 7 ? 2 : 3;
 // Проверяем и раздел сервера, и реальные пределы: ошибочная метка «15 минут» не пропустит 25-минутное блюдо.
 function cookingFits(d, slot) {
+  if(Number.isInteger(d.equipmentMask)){
+    const mask=(S.settings.equipment||['stove']).reduce((n,k)=>n|(({stove:1,oven:2,microwave:4,multicooker:8,steamer:16,blender:32,toaster:64})[k]||0),0);
+    if((mask&d.equipmentMask)!==d.equipmentMask)return false;
+  }
   const selected = secs(slot), section = sectionOf(d), limits = [[15, 2], [30, 5], [60, 7], [Infinity, Infinity]];
   if (!selected.includes(section) || !limits[section]) return false;
   const [time, diff] = limits[section];
@@ -207,7 +211,7 @@ const mainEater = () => S.people[mainEaterIdx()];
 const naDayE = E => Math.max(SAFE.na_day, 0.5 * E), feDayE = E => Math.max(SAFE.fe_day, 15 * E / 1000); // пределы растут с калориями (решения 15.10 (3))
 const naDay = () => naDayE(personTargets(mainEater()).E);
 const naMeal = type => { const b = SAFE.na_meal[type] || 400; return Math.max(b, b * personTargets(mainEater()).E / 2000); };
-const eaterFactor = (dish, slotIdx) => personTargets(mainEater()).E * pattern()[slotIdx][2] / 100 / (nut(dish).kcal || 1); // И1: порция = ккал приёма / ккал блюда
+const eaterFactor = (dish, slotIdx) => portionScale(nut(dish), pattern()[slotIdx][0], personTargets(mainEater()).E * pattern()[slotIdx][2] / 100);
 const stepsOf = d => { const st = (d.steps || []).slice(); if ((d.salt || d.saltOrig) && !st.some(t => /по вкусу/i.test(t))) st.push('Посолите по вкусу.'); return st; };
 const hasRisky = d => d.ing.some(i => RISKY_ING.includes(i.id));
 function perBase(d) { // вещества с пределом на одну базовую порцию (соль отдельно)
@@ -265,8 +269,8 @@ function weekLeft(day, slotIdx) { // остатки частот недели р
 function weekDeficits() { // дефициты недели по самому нуждающемуся (только внутри расчёта и в запросе к серверу)
   if (!S.plan) return [];
   const pat = pattern(), keys = ['vc', 'k', 'fe', 'ca', 'd', 'b12', 'mg', 'fol', 'n3', 'fib'], got = S.people.map(() => ({})); let share = 0;
-  S.plan.days.forEach(dd => dd.slots.forEach((sl, i) => { if (!sl) return; share += pat[i][2] / 100; const n = nut(sl.dish), k0 = n.kcal || 1;
-    S.people.forEach((p, j) => { const q = personTargets(p).E * pat[i][2] / 100 / k0; keys.forEach(k => got[j][k] = (got[j][k] || 0) + (n[k] || 0) * q); }); }));
+  S.plan.days.forEach(dd => dd.slots.forEach((sl, i) => { if (!sl) return; share += pat[i][2] / 100; const n = nut(sl.dish);
+    S.people.forEach((p, j) => { const q = portionScale(n,pat[i][0],personTargets(p).E * pat[i][2]/100); keys.forEach(k => got[j][k] = (got[j][k] || 0) + (n[k] || 0) * q); }); }));
   if (share < 1) return [];
   return keys.filter(k => S.people.some((p, j) => { const norm = k === 'fib' ? personTargets(p).fib : microNorm(p, S.settings.norms)[k]; return norm && got[j][k] < 0.9 * norm * share; }));
 }
@@ -281,8 +285,8 @@ function planAddons() { // И5: личные добавки — обычные �
   S.plan.days.forEach((dd, day) => {
     const res = []; out.push(res);
     const dayT = S.people.map(() => ({na: 0, ret: 0, ca: 0, fe: 0, d: 0}));
-    dd.slots.forEach((sl, i) => { if (!sl || sl.unsafe) return; const n = nut(sl.dish), b = perBase(sl.dish), k0 = n.kcal || 1;
-      S.people.forEach((p, j) => { const q = personTargets(p).E * pat[i][2] / 100 / k0; wk[j].ca += n.ca * q; wk[j].p += n.p * q; wk[j].share += pat[i][2] / 100;
+    dd.slots.forEach((sl, i) => { if (!sl || sl.unsafe) return; const n = nut(sl.dish), b = perBase(sl.dish);
+      S.people.forEach((p, j) => { const q = portionScale(n,pat[i][0],personTargets(p).E * pat[i][2]/100); wk[j].ca += n.ca * q; wk[j].p += n.p * q; wk[j].share += pat[i][2] / 100;
         dayT[j].na += b.naIng * q; dayT[j].ret += b.ret * q; dayT[j].ca += b.ca * q; dayT[j].fe += b.fe * q; dayT[j].d += b.d * q; }); });
     if (!dd.slots.every(Boolean)) return; // только для собранного дня
     S.people.forEach((p, j) => {
@@ -336,7 +340,22 @@ function portions(slotIdx) { // доля блюда на каждого чело
   const sh = pattern()[slotIdx][2] / 100;
   return S.people.map(p => ({id: p.id, name: p.name, kcal: personTargets(p).E * sh}));
 }
-function slotFactor(dish, slotIdx) { const base = nut(dish).kcal || 1; return portions(slotIdx).map(x => Math.min(2.5, Math.max(0.5, x.kcal / base))); }
+// Provisional limits refer to ingredient weights, not nutritional guidelines or cooked yield.
+const PORTION_INPUT_CAP = Object.freeze({b:450,l:550,d:550,s:250});
+const PORTION_CLASS_KCAL = Object.freeze({b:[400,550],l:[450,650],d:[400,600],s:[150,275]});
+function portionScale(base, meal, targetKcal) {
+  if(!(base?.kcal>0)||!(base?.g>0)||!(targetKcal>0))return 0;
+  return Math.min(2.5,targetKcal/base.kcal,(PORTION_INPUT_CAP[meal]??550)/base.g);
+}
+function portionBand(base, meal) {
+  if(!(base?.kcal>0)||!(base?.g>0)||!PORTION_CLASS_KCAL[meal])return null;
+  const kcal=base.kcal*Math.min(1,PORTION_INPUT_CAP[meal]/base.g),[light,hearty]=PORTION_CLASS_KCAL[meal];
+  return kcal<light?'light':kcal<hearty?'medium':'hearty';
+}
+function slotFactor(dish, slotIdx) {
+  const base=nut(dish),meal=pattern()[slotIdx][0];
+  return portions(slotIdx).map(x=>portionScale(base,meal,x.kcal));
+}
 const famFactor = (dish, slotIdx) => slotFactor(dish, slotIdx).reduce((a, b) => a + b, 0);
 
 function newPlan() {
@@ -481,7 +500,12 @@ function softOk(d, day, slot) { // белок ≤ 2,0 г/кг в день, кл�
 function homeNames() { return S.collect.homeOn ? RacionPantry.names(S.fridge) : []; }
 function syncFridgeHome() { S.collect.home = RacionPantry.names(S.fridge); }
 function homeBonus(d, day) { return S.collect.homeOn ? -.75 * RacionPantry.coverage(S.fridge, d) : 0; }
-const rank = (list, ctx) => list.map(d => [d, scoreDish(d, ctx.tg) + budgetPenalty(d, ctx.slot) + homeBonus(d, ctx.day) + (varietyOk(d, ctx.day, ctx.slot) ? 0 : 0.5)]).sort((a, b) => a[1] - b[1]).map(x => x[0]);
+function achievableMealPenalty(d,ctx){
+  const n=nut(d,famFactor(d,ctx.slot)),t=ctx.tg||{};
+  const short=(actual,target)=>target>0?Math.max(0,1-actual/target):0;
+  return 1.25*short(n.kcal,t.E)+0.35*short(n.p,t.P);
+}
+const rank = (list, ctx) => list.map(d => [d, scoreDish(d, ctx.tg) + achievableMealPenalty(d,ctx) + budgetPenalty(d, ctx.slot) + homeBonus(d, ctx.day) + (varietyOk(d, ctx.day, ctx.slot) ? 0 : 0.5)]).sort((a, b) => a[1] - b[1]).map(x => x[0]);
 function pickCircle(which, ctx) { // сначала блюда без повтора основы дня, потом любые
   const ids = libMerged(ctx.type, which, ctx.slot);
   for (const strict of [true, false]) for (const id of ids) { const d = getDish(id); if (fitsSlot(d, ctx) && (!strict || varietyOk(d, ctx.day, ctx.slot))) return d; }
@@ -679,9 +703,9 @@ const MICRO_KEYS = ['vc', 'va', 'ca', 'fe', 'mg', 'k', 'b12', 'd', 'fol', 'n3', 
 function fromApi(o) { // блюдо API.md §4 → внутренний формат (хранится в кэше целиком)
   if (!o || !o.id || !o.name || !Array.isArray(o.ing) || !o.ing.length) throw new ApiError('bad_request', 'Неполное блюдо от сервера');
   return {id: String(o.id), num: o.num, section: o.section, cuisine: LEVELS[o.cuisine] || '', lvl: o.cuisine, name: String(o.name), types: o.types || '', time: +o.time || 30, diff: +o.diff || 3, salt: +o.salt || 0,
-    imageUrl: safeDishImage(o.image_url || o.photo_url || o.image?.url || o.image), tips: o.tips || '', servings: o.servings, cuisineTag: o.cuisine_tag, nutr: o.nutr || null, nutritionMissing:o.nutrition_missing||[], strengths: o.strengths || [], steps: (o.steps || []).map(String), allergens: o.allergens || [], flags: o.flags || '', cost: o.base ? +o.base.cost : undefined, pclass: o.pclass, base: o.base, src: 'server', priceAt: Date.now(), rare: !!o.rare, risk: Array.isArray(o.risk) ? o.risk : [],
+    imageUrl: safeDishImage(o.image_url || o.photo_url || o.image?.url || o.image), tips: o.tips || '', servings: o.servings, equipmentMask: Number.isInteger(o.equipment_required_mask)?o.equipment_required_mask:null, cuisineTag: o.cuisine_tag, nutrientsFromProducts:o.ing.every(x=>x.nutrients&&typeof x.nutrients==='object'), nutr: o.ing.every(x=>x.nutrients&&typeof x.nutrients==='object')?null:(o.nutr||null), nutritionMissing:o.nutrition_missing||[], strengths: o.strengths || [], steps: (o.steps || []).map(String), allergens: o.allergens || [], flags: o.flags || '', cost: o.base ? +o.base.cost : undefined, pclass: o.pclass, base: o.base, src: 'server', priceAt: Date.now(), rare: !!o.rare, risk: Array.isArray(o.risk) ? o.risk : [],
     ing: o.ing.map(x => { const m = Array.isArray(x.micro) ? x.micro : []; const r = {id: x.id, name: x.name, cat: x.cat, nutrients: x.nutrients || null, role: x.role || '', prep: x.prep || '', unit: x.unit || 'g', pcs_g: x.pcs_g, price: +x.price || 0, kcal: +x.kcal || 0, p: +x.p || 0, f: +x.f || 0, c: +x.c || 0, fib: +x.fib || 0, flags: x.flags || '', allergens: x.allergens || [], g: +x.g || 0, rare: +x.rare || 0};
-      MICRO_KEYS.forEach((k, i) => r[k] = +m[i] || 0); return r; })};
+      MICRO_KEYS.forEach((k,i)=>{const nk=k==='d'?'vd':k;const v=x.nutrients&&Object.hasOwn(x.nutrients,nk)?x.nutrients[nk]:m[i];r[k]=Number.isFinite(v)?v:0;}); return r; })};
 }
 function eaterReq(day, slot) { // API §3 `eater`: главный едок — цели дня и что уже съел сегодня (без веса, возраста, пола, имён)
   const p = mainEater(), t = personTargets(p), cl = (v, a, b) => Math.max(a, Math.min(b, v)), u = S.plan && S.plan.days[day] ? eaterDay(day, slot) : {};
@@ -1300,7 +1324,7 @@ function mealCard(day, i, m) {
      ${dishVisual(d, 'meal-photo')}
      <span class="mtype">${m[1]}${sl.status === 'eaten' ? ' · съедено' : sl.status === 'skipped' ? ' · пропущено' : ''}</span>
      <span class="mname">${esc(d.name)}</span>
-     <span class="meal-facts"><span class="meal-time">${typeof RacionAtelier!=='undefined'?RacionAtelier.art('rest'):''}<b>${d.time}</b><small>мин</small></span><span>${r0(n.g)} г<small>на всех</small></span><span>${r0(n.kcal)}<small>ккал</small></span><span>${d.diff}/10<small>сложность</small></span></span>
+     <span class="meal-facts"><span class="meal-time">${typeof RacionAtelier!=='undefined'?RacionAtelier.art('rest'):''}<b>${d.time}</b><small>мин</small></span><span>${r0(n.kcal)}<small>ккал${S.people.length>1?' на всех':''}</small></span><span>${d.diff}/10<small>сложность</small></span></span>
    </button>
    ${day<=todayIdx()?`<div class="meal-status-actions"><button data-meal-status="${day}:${i}:skipped" aria-pressed="${sl.status==='skipped'}">${ic('skip')}<span>Пропущено</span></button><button data-meal-status="${day}:${i}:eaten" aria-pressed="${sl.status==='eaten'}">${ic('take')}<span>Съедено</span></button></div>`:''}
   </article>`;
@@ -1351,7 +1375,7 @@ function mealPage(day, i) { // блюдо — отдельное полноэк�
    <div class="grid4"><div><b>${r0(n.kcal)}</b><span>ккал</span></div><div><b>${r0(n.p)}</b><span>белки, грамм</span></div><div><b>${r0(n.f)}</b><span>жиры, грамм</span></div><div><b>${r0(n.c)}</b><span>углеводы, грамм</span></div></div>
    <div class="facts"><div><em>Готовка</em><b>${d.time} мин</b></div><div><em>Стоимость</em><b>≈ ${r0(famCost(d) / 10) * 10} ₽</b></div></div>
    ${S.marks.notes[d.id] ? `<p class="note">${ic('heart', 'sm')} ${esc(S.marks.notes[d.id])}</p>` : ''}
-   ${d.nutritionMissing?.length?'<p class="hint">Для части ингредиентов состав указан не полностью. Соответствующие показатели аналитики помечены как неполные.</p>':''}<section class="recipe-block recipe-ingredients"><h4>${ic('pantry')}Ингредиенты на всех · ${r0(n.g)} г</h4><ul class="ing">${d.ing.map(x => `<li><span>${esc(x.name)}</span><b>${fmtAmt(x, x.g * ff)}</b></li>`).join('')}${d.salt || d.saltOrig ? '<li><span>Соль</span><b>по вкусу</b></li>' : ''}</ul></section>
+   ${d.nutritionMissing?.length?'<p class="hint">Для части ингредиентов состав указан не полностью. Соответствующие показатели аналитики помечены как неполные.</p>':''}<section class="recipe-block recipe-ingredients"><h4>${ic('pantry')}Ингредиенты на всех · ${r0(n.g)} г до готовки</h4><ul class="ing">${d.ing.map(x => `<li><span>${esc(x.name)}</span><b>${fmtAmt(x, x.g * ff)}</b></li>`).join('')}${d.salt || d.saltOrig ? '<li><span>Соль</span><b>по вкусу</b></li>' : ''}</ul></section>
    ${stepsOf(d).length ? `<section class="recipe-block recipe-method"><h4>${ic('cooking')}Как готовить</h4>${RacionAtelier.cookingGuide(stepsOf(d))}</section>` : ''}
    ${S.people.length > 1 ? `<h4>Порции по людям</h4><ul class="ing">${S.people.map((p, k) => `<li><span>${esc(p.name)}</span><b>${r0(base.g * fs[k])} г · ${r0(base.kcal * fs[k])} ккал</b></li>`).join('')}</ul>` : ''}
    ${day <= ti ? `<div class="actions two"><button class="btn${sl.status === 'skipped' ? ' primary' : ' ghost'}" data-st="skipped">${ic('skip')} Пропущено</button><button class="btn${sl.status === 'eaten' ? ' primary' : ' ghost'}" data-st="eaten">${ic('take')} Съедено</button></div>` : ''}
@@ -1375,6 +1399,7 @@ function dayPassport(day) { // только калории, БЖУ и клетч
   sheet(`<p class="eyebrow">Паспорт дня</p><h2 class="pg-title">${DOW[dt.getDay()]}, ${dt.getDate()} ${MON[dt.getMonth()]}</h2>
   <div class="grid4"><div><b>${r0(t.kcal)}</b><span>ккал</span></div><div><b>${r0(t.p)}</b><span>белки, грамм</span></div><div><b>${r0(t.f)}</b><span>жиры, грамм</span></div><div><b>${r0(t.c)}</b><span>углеводы, грамм</span></div></div>
   <p>Клетчатка ${r0(t.fib)} г на всех</p>
+  ${filled===all&&fam.E-t.kcal>=50?`<p class="hint">До ориентира на день: ${r0(fam.E-t.kcal)} ккал${S.people.length>1?' на всех':''}. Можно добавить то, что вам подходит.</p>`:''}
   ${filled < all ? `<p class="hint">Собрано ${filled} из ${all} приёмов.</p>` : ''}
   <h4>Приёмы дня</h4><ul class="ing">${pattern().map((m, i) => { const sl = S.plan.days[day].slots[i]; return `<li><span>${m[1]}${sl ? ' · ' + esc(sl.dish.name) : ''}</span><b>${sl ? r0(nut(sl.dish, famFactor(sl.dish, i)).kcal) + ' ккал' : '—'}</b></li>`; }).join('')}</ul>
   ${S.people.length > 1 ? `<h4>По людям</h4><ul class="ing">${S.people.map(p => { const sh = personTargets(p).E / fam.E, ad = (planAddons()[day] || []).filter(x => x.pid === p.id).reduce((o, x) => { ['kcal', 'p', 'f', 'c'].forEach(k => o[k] += x.n[k]); return o; }, {kcal: 0, p: 0, f: 0, c: 0}); return `<li><span>${esc(p.name)}</span><b>${r0(tm.kcal * sh + ad.kcal)} ккал · Б ${r0(tm.p * sh + ad.p)} · Ж ${r0(tm.f * sh + ad.f)} · У ${r0(tm.c * sh + ad.c)}</b></li>`; }).join('')}</ul>` : ''}`, null, {full: true});
@@ -1387,7 +1412,7 @@ function analyticsSnapshot(plan, day, i, current, previous=null) {
   return RacionAnalytics.makeDay(day, addDays(plan.start, i), persons, {
     targets: p => previous?.people[p.id]?.targets || RacionAnalytics.targets(p, personTargets(p), microNorm(p, S.settings.norms), S.settings.norms),
     limits: p => previous?.people[p.id]?.limits || RacionAnalytics.limits(p, personTargets(p), microNorm(p, S.settings.norms), S.settings.norms),
-    factors: (dish, slot) => persons.map(p => Math.min(2.5, Math.max(.5, (previous?.people[p.id]?.targets?.kcal||personTargets(p).E) * pat[slot][2] / 100 / (nut(dish).kcal || 1)))),
+    factors: (dish, slot) => persons.map(p => {const target=(previous?.people[p.id]?.targets?.kcal||personTargets(p).E)*pat[slot][2]/100,base=nut(dish);return current?portionScale(base,pat[slot][0],target):Math.min(2.5,Math.max(.5,target/(base.kcal||1)));}),
     addons: current ? planAddons()[i] || [] : []
   }, plan.meals);
 }
@@ -2361,7 +2386,7 @@ function viewSettings() {
     <label class="field"><span><em>Тип питания</em><select id="st-diet">${[['all','Обычное'],['nopork','Без свинины'],['pesc','Без мяса, с рыбой'],['veg','Вегетарианское'],['vegan','Веганское'],['nofish','Без рыбы'],['nodairy','Без молочного'],['noeggs','Без яиц']].map(([k, t]) => `<option value="${k}"${st.diet === k ? ' selected' : ''}>${t}</option>`).join('')}</select></span></label>
     <div class="field col"><em>Запрещённые продукты для всей семьи</em><div class="chipin"><input id="st-forb" placeholder="Например, грибы"><button class="btn ghost sm" id="st-forb-add">Добавить</button></div>${st.forbidden.length ? `<div class="chips">${st.forbidden.map((w, i) => `<button class="chip x" data-rmforb="${i}">${esc(w)}</button>`).join('')}</div>` : ''}</div></div>
     <h4>Время готовки по приёмам</h4><div class="panel collect-cooking">${cookingControls()}</div>
-    <h4>Техника для готовки</h4><p class="hint">Отметьте то, чем можете пользоваться дома. Настройка сохранится для нового подбора пачек.</p><div class="panel">${[['stove','Плита'],['oven','Духовка'],['microwave','Микроволновка'],['multicooker','Мультиварка'],['steamer','Пароварка'],['blender','Блендер'],['toaster','Тостер']].map(([k,t])=>`<label class="field check"><input type="checkbox" data-equipment="${k}"${(st.equipment||['stove']).includes(k)?' checked':''}><span>${t}</span></label>`).join('')}</div>
+    <h4>Техника для готовки</h4><p class="hint">Отметьте, чего у вас нет. Хотя бы один из трёх основных приборов нужен для готовки.</p><div class="panel">${[['stove','Нет плиты'],['oven','Нет духовки'],['multicooker','Нет мультиварки']].map(([k,t])=>`<label class="field check"><input type="checkbox" data-equipment-unavailable="${k}"${!(st.equipment||['stove']).includes(k)?' checked':''}><span>${t}</span></label>`).join('')}<details><summary>Дополнительная техника</summary>${[['microwave','Микроволновка'],['steamer','Пароварка'],['blender','Блендер'],['toaster','Тостер']].map(([k,t])=>`<label class="field check"><input type="checkbox" data-equipment="${k}"${(st.equipment||[]).includes(k)?' checked':''}><span>${t}</span></label>`).join('')}</details></div>
     <h4>Аллергии в семье</h4><p class="hint">Отмеченное убирается из блюд у всех членов семьи.</p><div class="panel">${ALLERGENS.map(([k, t]) => `<label class="field check"><input type="checkbox" data-alg="${k}"${(st.allergens || []).includes(k) ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
   if (pg === 'life') body = `<div class="life-people">${S.people.map(p=>`<button class="person-tile" data-life-person="${esc(p.id)}"><span class="mono">${esc(p.name.slice(0,1).toUpperCase())}</span><span><b>${esc(p.name)}</b><small>Работа, тренировки и цель</small></span>${ic('chev')}</button>`).join('')}</div>`;
   if (pg === 'tastes') body = tastesHtml();
@@ -2406,7 +2431,15 @@ function viewSettings() {
   if (pg === 'tastes') bindTastes(v);
   on('#st-diet', 'onchange', e => { st.diet = e.target.value; save(); });
   v.querySelectorAll('[data-sec]').forEach(b=>b.onclick=()=>{S.collect.sectionsBySlot[pattern().length+':'+b.dataset.slot]=Array.from({length:+b.dataset.sec+1},(_,i)=>i);save();render();});
-  v.querySelectorAll('[data-equipment]').forEach(b=>b.onchange=()=>{st.equipment=Array.from(v.querySelectorAll('[data-equipment]:checked'),x=>x.dataset.equipment);save();});
+  v.querySelectorAll('[data-equipment-unavailable], [data-equipment]').forEach(b=>b.onchange=()=>{
+    const available=Array.from(v.querySelectorAll('[data-equipment-unavailable]:not(:checked)'),x=>x.dataset.equipmentUnavailable);
+    if(!available.length){
+      b.checked=!b.checked;
+      toast('Оставьте хотя бы один прибор: плиту, духовку или мультиварку.');
+      return;
+    }
+    st.equipment=[...available,...Array.from(v.querySelectorAll('[data-equipment]:checked'),x=>x.dataset.equipment)];save();
+  });
   on('#st-week-budget','onchange',e=>{st.weeklyBudget=Math.max(0,+e.target.value||0);S.collect.budget=st.weeklyBudget*(S.plan?.len||st.planLen||7)/7;st.packDailyBudget=Math.round(st.weeklyBudget/famK()/7);save();});
   on('#st-food-preference','onchange',e=>{st.foodPreference=e.target.value;save();});
   const fa = () => { const x = $('#st-forb').value.trim(); if (x) { st.forbidden.push(x); save(); render(); } };
