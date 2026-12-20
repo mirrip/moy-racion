@@ -156,7 +156,15 @@ function nut(dish, factor = 1) {
 const CUISINES = ['Русская', 'Средиземноморская', 'Европейская', 'Азиатская', 'Восточная'];
 const SEC_TIME = [['15', 'минут'], ['30', 'минут'], ['60', 'минут'], ['∞', 'без лимита']]; // подписи на кнопках сложности
 const SECTIONS = [['Простое', 'до 15 мин'], ['Среднее', 'до 30 мин'], ['Сложное', 'до часа'], ['Шедевр', 'любое время']];
-const sectionOf = d => d.section != null ? d.section : d.time <= 15 && d.diff <= 2 ? 0 : d.time <= 30 && d.diff <= 5 ? 1 : d.time <= 60 && d.diff <= 7 ? 2 : 3;
+// Reviewed recipe waits. Positive numbers are a lower bound, not an exact total; -1 means overnight.
+const RECIPE_WAIT_MIN = Object.freeze({"adzhika_domashnyaya_2344":60,"baklazhan_bolgarski_4837":120,"barley_mushroom_veg_7713":120,"bean_pomegranate_salad_4832":360,"beans_carrot_stew_3030":360,"beans_mushroom_tomato_7788":360,"beans_on_toast_8822":-1,"beans_rice_corn_4847":-1,"beans_sesame_s2_8809":240,"beans_sweet_potato_2552":360,"berry_jelly_honey_3266":180,"berry_oat_almond_2062":10,"bf_pearl_barley_mushroom_bake_1892":120,"black_beans_pepper_4834":-1,"cabbage_beans_paprika_4869":360,"chia_mango_3611":120,"chia_pudding_berries_5817":120,"chia_puding_s_malinoj_15646":120,"chickpea_mash_4193":240,"chili_beans_corn_4845":-1,"chili_colorado_beef_7713":360,"chili_con_carne_5162":360,"corn_bean_lime_2845":240,"couscous_veg_maroc_5011":-1,"dried_fruit_bar_2964":30,"egyptian_tamiya_7114":480,"enchiladas_chicken_beans_4848":360,"fasol_griby_4855":-1,"ful_medames_1507":-1,"ful_medames_5513":480,"gigantes_beans_7714":-1,"gigantes_plaki_1496":-1,"gigantes_plaki_7041":480,"gigantes_plaki_7302":-1,"gigantes_plaki_9438":-1,"hrvatska_fasol_7744":480,"idli_chutney_7218":480,"kapusta_fasol_4851":-1,"kassule_s_utkoy_7732":360,"korean_carrot_7201":60,"koulslo_yogurt_2042":15,"kurica_fasol_tomat_2947":-1,"lobio_oreh_1234":-1,"lobio_red_beans_2203":-1,"lobio_walnut_cilantro_4850":360,"mango_yogurt_honey_9426":10,"marin_mushrooms_7481":120,"marinated_zucchini_6042":30,"mexican_breakfast_8816":-1,"mexican_corn_soup_2404":-1,"mexican_peppers_3374":240,"mexico_eggs_4824":480,"minestrone_italian_9145":360,"mushrooms_beans_tomato_8088":-1,"mushrooms_marinated_7052":120,"oat_apricot_balls_2073":20,"oat_energy_balls_6207":20,"overnight_ovsyanka_5572":360,"pea_puree_onion_5510":120,"pearl_barley_prunes_carrot_5523":120,"peas_stew_onion_7812":240,"perlovka_veshenki_7734":60,"persimmon_smoothie_7302":360,"pkhali_green_beans_7391":30,"plov_beans_pumpkin_7724":360,"polezniy_zavtrak_7323":-1,"pollock_beans_4848":-1,"pollock_pea_stew_3748":240,"porotos_granados_5520":360,"puding_iz_semjan_chia_s_grushej_3149":120,"pumpkin_barley_mush_7229":120,"quesadilla_beans_cheese_5283":-1,"s1_milk_banana_cinnamon_7422":10,"sardine_bean_toast_8815":-1,"shampinyony_marin_7766":30,"skyr_bran_berries_5505":10,"spicy_beans_spinach_5848":-1,"sup_fasol_4832":-1,"svekolnik_6033":20,"turkey_beans_tomato_8422":-1,"turkey_chili_beans_4849":360,"tushenaya_indeika_fasol_2938":-1,"veg_bean_ragout_7719":360,"veg_chili_6612":360,"white_bean_smoky_soup_4863":360});
+const recipeWait = d => Object.hasOwn(RECIPE_WAIT_MIN,d.id) ? RECIPE_WAIT_MIN[d.id] : null;
+const knownTimeBound = d => recipeWait(d)===-1?Infinity:Math.max(d.time,recipeWait(d)??0);
+const durationSection = (t, diff) => t <= 15 && diff <= 2 ? 0 : t <= 30 && diff <= 5 ? 1 : t <= 60 && diff <= 7 ? 2 : 3;
+const sectionOf = d => Math.max(d.section ?? durationSection(d.time,d.diff),durationSection(knownTimeBound(d),d.diff));
+const recipeTimeText = d => recipeWait(d)===-1?'Замочить или оставить на ночь':recipeWait(d)?'Ожидание от '+recipeWait(d)+' мин':d.time+' мин';
+const recipeTimeFact = d => '<div><em>'+(recipeWait(d)!=null?'Подготовка':'Готовка')+'</em><b>'+recipeTimeText(d)+'</b></div>';
+
 // Проверяем и раздел сервера, и реальные пределы: ошибочная метка «15 минут» не пропустит 25-минутное блюдо.
 function cookingFits(d, slot) {
   if(Number.isInteger(d.equipmentMask)){
@@ -166,7 +174,7 @@ function cookingFits(d, slot) {
   const selected = secs(slot), section = sectionOf(d), limits = [[15, 2], [30, 5], [60, 7], [Infinity, Infinity]];
   if (!selected.includes(section) || !limits[section]) return false;
   const [time, diff] = limits[section];
-  return Number.isFinite(d.time) && d.time >= 0 && d.time <= time && Number.isFinite(d.diff) && d.diff >= 0 && d.diff <= diff;
+  return Number.isFinite(d.time) && d.time >= 0 && knownTimeBound(d) <= time && Number.isFinite(d.diff) && d.diff >= 0 && d.diff <= diff;
 }
 const ALLERGENS = [['milk', 'Молоко (белок)'], ['lactose', 'Лактоза'], ['eggs', 'Яйца'], ['nuts', 'Орехи'], ['peanut', 'Арахис'], ['fish', 'Рыба'], ['seafood', 'Морепродукты'], ['gluten', 'Глютен'], ['soy', 'Соя'], ['sesame', 'Кунжут'], ['citrus', 'Цитрусы']];
 const ALG_ING = {milk: ['cottage', 'yogurt', 'kefir', 'milk', 'cheese', 'sourcream', 'butter'], lactose: ['cottage', 'yogurt', 'kefir', 'milk', 'sourcream'], eggs: ['eggs'], nuts: ['walnuts', 'almonds'], fish: ['salmon', 'mackerel', 'cod', 'tuna'], gluten: ['oat', 'bulgur', 'pasta', 'bread', 'lavash'], soy: ['tofu'], citrus: ['lemon', 'orange']};
@@ -345,12 +353,31 @@ const PORTION_INPUT_CAP = Object.freeze({b:450,l:550,d:550,s:250});
 const PORTION_CLASS_KCAL = Object.freeze({b:[400,550],l:[450,650],d:[400,600],s:[150,275]});
 function portionScale(base, meal, targetKcal) {
   if(!(base?.kcal>0)||!(base?.g>0)||!(targetKcal>0))return 0;
-  return Math.min(2.5,targetKcal/base.kcal,(PORTION_INPUT_CAP[meal]??550)/base.g);
+  const maxScale=portionBand(base,meal)==='light'?1.35:2.5;
+  return Math.min(maxScale,targetKcal/base.kcal,(PORTION_INPUT_CAP[meal]??550)/base.g);
 }
 function portionBand(base, meal) {
   if(!(base?.kcal>0)||!(base?.g>0)||!PORTION_CLASS_KCAL[meal])return null;
   const kcal=base.kcal*Math.min(1,PORTION_INPUT_CAP[meal]/base.g),[light,hearty]=PORTION_CLASS_KCAL[meal];
   return kcal<light?'light':kcal<hearty?'medium':'hearty';
+}
+const PORTION_LABEL={light:'Лёгкое',medium:'Среднее',hearty:'Сытное'};
+function recipeEquipmentMarks(mask) {
+  if(!Number.isInteger(mask)||mask<0||mask>127)return null;
+  return [['Плита',1],['Духовка',2],['Мультиварка',8]].map(([label,bit])=>({label,required:!!(mask&bit)}));
+}
+function portionNeeds(base,meal,targets) {
+  return targets.map(x=>{
+    const target=Number.isFinite(x.kcal)&&x.kcal>0?x.kcal:0,f=portionScale(base,meal,target);
+    const kcal=f?f*base.kcal:0;
+    return {f,kcal,missingKcal:Math.max(0,target-kcal)};
+  });
+}
+function individualMealPenalty(base,meal,targets) {
+  if(!(base?.kcal>0)||!(base?.g>0))return 1.25;
+  const active=targets.filter(x=>x.kcal>0);
+  const ratios=portionNeeds(base,meal,active).map((x,i)=>x.missingKcal/active[i].kcal);
+  return 1.25*(ratios.length?ratios.reduce((a,b)=>a+b,0)/ratios.length:0);
 }
 function slotFactor(dish, slotIdx) {
   const base=nut(dish),meal=pattern()[slotIdx][0];
@@ -503,7 +530,7 @@ function homeBonus(d, day) { return S.collect.homeOn ? -.75 * RacionPantry.cover
 function achievableMealPenalty(d,ctx){
   const n=nut(d,famFactor(d,ctx.slot)),t=ctx.tg||{};
   const short=(actual,target)=>target>0?Math.max(0,1-actual/target):0;
-  return 1.25*short(n.kcal,t.E)+0.35*short(n.p,t.P);
+  return individualMealPenalty(nut(d),pattern()[ctx.slot][0],portions(ctx.slot))+0.35*short(n.p,t.P);
 }
 const rank = (list, ctx) => list.map(d => [d, scoreDish(d, ctx.tg) + achievableMealPenalty(d,ctx) + budgetPenalty(d, ctx.slot) + homeBonus(d, ctx.day) + (varietyOk(d, ctx.day, ctx.slot) ? 0 : 0.5)]).sort((a, b) => a[1] - b[1]).map(x => x[0]);
 function pickCircle(which, ctx) { // сначала блюда без повтора основы дня, потом любые
@@ -1324,7 +1351,7 @@ function mealCard(day, i, m) {
      ${dishVisual(d, 'meal-photo')}
      <span class="mtype">${m[1]}${sl.status === 'eaten' ? ' · съедено' : sl.status === 'skipped' ? ' · пропущено' : ''}</span>
      <span class="mname">${esc(d.name)}</span>
-     <span class="meal-facts"><span class="meal-time">${typeof RacionAtelier!=='undefined'?RacionAtelier.art('rest'):''}<b>${d.time}</b><small>мин</small></span><span>${r0(n.kcal)}<small>ккал${S.people.length>1?' на всех':''}</small></span><span>${d.diff}/10<small>сложность</small></span></span>
+     <span class="meal-facts"><span class="meal-time">${typeof RacionAtelier!=='undefined'?RacionAtelier.art('rest'):''}<b>${recipeWait(d)!=null?esc(recipeTimeText(d)):d.time}</b><small>${recipeWait(d)==null?'мин':''}</small></span><span>${r0(n.kcal)}<small>ккал${S.people.length>1?' на всех':''}</small></span><span>${d.diff}/10<small>сложность</small></span></span>
    </button>
    ${day<=todayIdx()?`<div class="meal-status-actions"><button data-meal-status="${day}:${i}:skipped" aria-pressed="${sl.status==='skipped'}">${ic('skip')}<span>Пропущено</span></button><button data-meal-status="${day}:${i}:eaten" aria-pressed="${sl.status==='eaten'}">${ic('take')}<span>Съедено</span></button></div>`:''}
   </article>`;
@@ -1370,10 +1397,15 @@ function mealPage(day, i) { // блюдо — отдельное полноэк�
   const sl = S.plan.days[day].slots[i]; if (!sl) return;
   const d = sl.dish, m = pattern()[i], ff = famFactor(d, i), n = nut(d, ff), ti = todayIdx();
   const dt = new Date(addDays(S.plan.start, day) + 'T12:00:00'), fs = slotFactor(d, i), tot = fs.reduce((a, b) => a + b, 0), base = nut(d);
+  const equip=recipeEquipmentMarks(d.equipmentMask), band=PORTION_LABEL[portionBand(base,m[0])];
+  const gaps=sl.status==='skipped'?[]:portionNeeds(base,m[0],portions(i)).map((x,k)=>({...x,name:S.people[k].name})).filter(x=>x.missingKcal>=50);
   sheet(`<p class="eyebrow">${m[1]} · ${DOW[dt.getDay()]}, ${dt.getDate()} ${MON[dt.getMonth()]}${sl.status === 'eaten' ? ' · съедено' : sl.status === 'skipped' ? ' · пропущено' : ''}</p>
    <section class="recipe-hero">${dishVisual(d, 'recipe-photo')}<h2 class="pg-title">${esc(d.name)}</h2></section>
    <div class="grid4"><div><b>${r0(n.kcal)}</b><span>ккал</span></div><div><b>${r0(n.p)}</b><span>белки, грамм</span></div><div><b>${r0(n.f)}</b><span>жиры, грамм</span></div><div><b>${r0(n.c)}</b><span>углеводы, грамм</span></div></div>
-   <div class="facts"><div><em>Готовка</em><b>${d.time} мин</b></div><div><em>Стоимость</em><b>≈ ${r0(famCost(d) / 10) * 10} ₽</b></div></div>
+   <div class="facts">${recipeTimeFact(d)}<div><em>Стоимость</em><b>≈ ${r0(famCost(d) / 10) * 10} ₽</b></div></div>
+   ${band?`<p class="hint">Обычная порция: <b>${band}</b></p>`:''}
+   ${equip?`<p class="hint" aria-label="Техника по рецепту">${equip.map(x=>x.label+': '+(x.required?'нужна':'не нужна')).join(' · ')}</p>`:'<p class="hint">Для этого сохранённого рецепта требования к технике не указаны.</p>'}
+   ${gaps.length?`<p class="hint">До ориентира этого приёма: ${gaps.map(x=>esc(x.name)+' · '+r0(x.missingKcal)+' ккал').join('; ')}. Можно выбрать более сытное блюдо или дополнение отдельно.</p>`:''}
    ${S.marks.notes[d.id] ? `<p class="note">${ic('heart', 'sm')} ${esc(S.marks.notes[d.id])}</p>` : ''}
    ${d.nutritionMissing?.length?'<p class="hint">Для части ингредиентов состав указан не полностью. Соответствующие показатели аналитики помечены как неполные.</p>':''}<section class="recipe-block recipe-ingredients"><h4>${ic('pantry')}Ингредиенты на всех · ${r0(n.g)} г до готовки</h4><ul class="ing">${d.ing.map(x => `<li><span>${esc(x.name)}</span><b>${fmtAmt(x, x.g * ff)}</b></li>`).join('')}${d.salt || d.saltOrig ? '<li><span>Соль</span><b>по вкусу</b></li>' : ''}</ul></section>
    ${stepsOf(d).length ? `<section class="recipe-block recipe-method"><h4>${ic('cooking')}Как готовить</h4>${RacionAtelier.cookingGuide(stepsOf(d))}</section>` : ''}
@@ -1738,7 +1770,7 @@ async function autoCollect() {
         for (const relaxed of [false, true, 'repeat']) {
           const list = all.filter(d => !isBanned(d) && !(S.cool[d.id] > Date.now()) && fitsSlot(d, ctx, relaxed));
           if (list.length) {
-            const score = d => scoreDish(d, ctx.tg) + autoTastePenalty(d) + budgetPenalty(d, slot) + homeBonus(d, day)+objective(d,slot);
+            const score = d => scoreDish(d, ctx.tg) + achievableMealPenalty(d,ctx) + autoTastePenalty(d) + budgetPenalty(d, slot) + homeBonus(d, day)+objective(d,slot);
             const rated = list.map(d => [d, score(d)]).sort((a, b) => a[1] - b[1]).map(x => x[0]);
             const diverse = rated.filter(d => varietyOk(d, day, slot)); return diverse[0] || rated[0];
           }
@@ -1890,7 +1922,7 @@ function cardHtml(d, m, slot, under, collapsed=false) { // under — следу�
     <div class="dc-head"><h3 class="cname">${esc(d.name)}</h3></div></div>
    <div class="dc-body">
     <div class="grid4 kb"><div><b>${r0(n.kcal)}</b><span>ккал</span></div><div><b>${r0(n.p)}</b><span>белки, грамм</span></div><div><b>${r0(n.f)}</b><span>жиры, грамм</span></div><div><b>${r0(n.c)}</b><span>углев., г</span></div></div>
-    <div class="facts"><div><em>Готовка</em><b>${d.time} мин</b></div><div><em>Стоимость</em><b>≈ ${r0(famCost(d) / 10) * 10} ₽</b></div></div>
+    <div class="facts">${recipeTimeFact(d)}<div><em>Стоимость</em><b>≈ ${r0(famCost(d) / 10) * 10} ₽</b></div></div>
     <div class="ingbox" id="ingbox">${S.marks.notes[d.id] ? `<p class="note">${esc(S.marks.notes[d.id])}</p>` : ''}<p class="ingh">Ингредиенты · на ${S.people.length > 1 ? 'всю семью' : 'вас'}</p><ul class="ings">${ing}</ul>
      ${stepsOf(d).length ? `<p class="ingh">Как готовить</p>${RacionAtelier.cookingGuide(stepsOf(d))}` : ''}</div>
    </div></div></article>`;
