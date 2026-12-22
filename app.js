@@ -701,29 +701,50 @@ const KEY_ERRORS = ['no_key', 'key_not_found', 'expired', 'device_mismatch', 'bl
 class ApiError extends Error { constructor(code, msg, data) { super(msg || API_MSG[code] || API_MSG.server_error); this.code = code; this.data = data || {}; } }
 const apiIdentity = () => MINI_APP?'telegram:'+ (telegramSession?.telegram_id||''): S.settings.serverUrl.trim()+'\n'+S.settings.accessKey;
 const staleRequest = () => new ApiError('stale_response','Параметры запроса изменились');
+const TRANSPORT_KEY='moy-racion-transport-v1';
+const READ_RETRY_ROUTES=new Set(['/v1/key','/v1/products','/v1/market/catalog','/v1/ondemand/pack','/v1/ondemand/list','/v1/ondemand/authorize','/v1/plan/check','/v1/pack/photos']);
+function transportChoice(){
+ try{const t=JSON.parse(localStorage.getItem(TRANSPORT_KEY)||'null');return t&&t.until>Date.now()&&['direct','relay'].includes(t.mode)?t.mode:null;}catch{return null;}
+}
+function rememberTransport(mode){
+ try{localStorage.setItem(TRANSPORT_KEY,JSON.stringify({mode,until:Date.now()+(mode==='relay'?12:24)*3600000}));}catch{}
+}
 const Server = {
   on: () => MINI_APP||!!S.settings.serverUrl,
   base: () => MINI_APP?DEFAULT_SERVER:S.settings.serverUrl.trim().replace(/\/$/, ''),
   relay: () => /^https:\/\/script\.google(usercontent)?\.com\/macros\//.test(Server.base()),
   async call(path, body, opts = {}) {
-    const keyed = opts.keyed !== false, t0 = performance.now(), relay = this.relay(), owner=S, identity=apiIdentity(), current=()=>S===owner&&apiIdentity()===identity;
+    const keyed=opts.keyed!==false,t0=performance.now(),owner=S,identity=apiIdentity(),current=()=>S===owner&&apiIdentity()===identity;
     if(keyed&&MINI_APP&&!telegramSession)throw new ApiError('miniapp_session_expired','Откройте приложение заново из Telegram.');
-    const req = keyed ? Object.assign({},body||{},MINI_APP?{miniapp_session:telegramSession.token}:{key:S.settings.accessKey,device:deviceId()}) : body;
-    let res, j; const ac = new AbortController(), tm = setTimeout(() => ac.abort(), opts.timeout || 30000); // зависшее соединение не держит карточку (нейросеть на сервере — до 25 с)
-    // Переходник: путь — в ?p=, тело — обычный текст (без Content-Type: Apps Script не отвечает на предварительный запрос CORS)
-    const url = relay ? this.base() + '?p=' + encodeURIComponent(path) : this.base() + path;
-    try {
-      res = await fetch(url, opts.get ? {method: 'GET', signal: ac.signal} : relay ? {method: 'POST', body: JSON.stringify(req), signal: ac.signal}
-        : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(req), signal: ac.signal});
-      j = await res.json().catch(() => ({ok: false, error: 'server_error'}));
-    } catch (e) { if(!current())throw staleRequest();if(!opts.quiet)logApi(path, req, {ok: false, error: 'net', message: e.message}, t0); throw new ApiError('net'); }
-    finally { clearTimeout(tm); }
+    const req=keyed?Object.assign({},body||{},MINI_APP?{miniapp_session:telegramSession.token}:{key:S.settings.accessKey,device:deviceId()}):body;
+    const preferred=!MINI_APP&&this.base()===DEFAULT_SERVER;
+    const cached=preferred?transportChoice():null,safe=READ_RETRY_ROUTES.has(path)||opts.get===true;
+    const direct=preferred&&(cached==='direct'||(cached===null&&safe));
+    const request=async(mode,timeout)=>{
+      const to=mode==='direct'?OLD_SERVER:this.base(),relay=mode!=='direct'&&this.relay();
+      const url=relay?to+'?p='+encodeURIComponent(path):to+path;
+      const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),timeout);
+      try{
+        // text/plain JSON is a simple cross-origin POST on our known Worker, without a separate preflight.
+        const init=opts.get?{method:'GET',signal:ac.signal}:relay||mode==='direct'?{method:'POST',body:JSON.stringify(req),signal:ac.signal}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(req),signal:ac.signal};
+        const res=await fetch(url,init);let j;
+        try{j=await res.json();if(mode==='direct'&&typeof j?.ok!=='boolean')throw Error('direct_non_api');}catch{if(mode==='direct')throw Error('direct_non_json');j={ok:false,error:'server_error'};}
+        return {res,j};
+      }finally{clearTimeout(tm);}
+    };
+    let res,j;
+    try{
+      if(direct){
+        try{const out=await request('direct',cached==='direct'?(opts.timeout||30000):Math.min(opts.timeout||30000,path==='/v1/key'?6500:12000));res=out.res;j=out.j;rememberTransport('direct');}
+        catch(e){if(!current())throw staleRequest();rememberTransport('relay');if(!safe)throw e;const out=await request('relay',opts.timeout||30000);res=out.res;j=out.j;}
+      }else{const out=await request('relay',opts.timeout||30000);res=out.res;j=out.j;}
+    }catch(e){if(!current())throw staleRequest();if(!opts.quiet)logApi(path,req,{ok:false,error:'net',message:e.message},t0);throw new ApiError('net');}
     if(!current())throw staleRequest();
     if(!opts.quiet)logApi(path, req, j, t0, res.status);
     if (j && j.ok) return j;
     const code = (j && j.error) || 'server_error';
     if (code === 'rate_limited' && !opts.retried) { await sleep(Math.min(10, +j.retry_after || 2) * 1000); if(!current())throw staleRequest();return this.call(path, body, Object.assign({}, opts, {retried: true})); }
-    if (code === 'server_error' && (res.status >= 500 || relay) && !opts.retried) return this.call(path, body, Object.assign({}, opts, {retried: true})); // разовый сбой сети между Cloudflare и сервером
+    if (code === 'server_error' && (res.status >= 500 || this.relay()) && safe && !opts.retried) return this.call(path, body, Object.assign({}, opts, {retried: true})); // разовый сбой сети между Cloudflare и сервером
     if (KEY_ERRORS.includes(code)) S.access = Object.assign({}, S.access || {}, {error: code, until: j.until || (S.access && S.access.until), checkedAt: Date.now()});
     if(MINI_APP&&['miniapp_session_expired','miniapp_paid_required','expired','blocked'].includes(code)){telegramGate=code;telegramSession=null;}
     throw new ApiError(code, (code in API_MSG && !['bad_request', 'not_found', 'server_error'].includes(code)) ? API_MSG[code] : (j && j.message) || API_MSG[code], j);
@@ -741,7 +762,7 @@ function feedback(d, action) { // отзывы копятся и уходят в
 async function checkKey(silent) { // POST /v1/key — при вводе ключа и перед сбором
   if (!hasAccessCredential()) { S.access = {error: 'no_key', checkedAt: Date.now()}; save(); throw new ApiError('no_key'); }
   const identity=apiIdentity(),j = await Server.call('/v1/key', {});if(apiIdentity()!==identity)throw staleRequest();
-  poolFill.deniedSig=null;
+  poolFill.deniedSig=null;packBackgroundError=null;
   S.access = {pack_delivery:j.pack_delivery||null,packs_enabled:!!j.packs_enabled,pack_period:j.pack_period||null,market_epoch:j.market_epoch||null,plan: j.plan, until: j.until, days_left: j.days_left, expires_at: j.expires_at || null, portable:!!j.portable, display_name:j.display_name||'', ai_left: j.ai_limit === null ? null : j.ai_left_today, bound_now: !!j.bound_now, checkedAt: Date.now()};
   if (j.tastes && Array.isArray(j.tastes.w) && !S.taste.pendingLvl) S.taste.lvl = j.tastes.w; // неотправленные вкусы уйдут с запасом
   save();
@@ -991,7 +1012,14 @@ async function poolFill() { // один запрос на пополнение; 
   })().finally(() => { poolFill.p = null; });
   return poolFill.p;
 }
-function schedulePool() { clearTimeout(schedulePool.t); schedulePool.t = setTimeout(() => { if (S.pool && S.pool.sig === poolSig() && !poolWant(S.pool)) return; poolFill(); }, 1200); }
+let packBackgroundError=null;
+function backgroundPool(){
+ if(!S.onboarded||!hasAccessCredential())return;
+ const sig=poolSig();
+ if(packBackgroundError?.sig===sig&&['pack_unavailable','bad_request','equipment_missing',...KEY_ERRORS].includes(packBackgroundError.code))return;
+ return Promise.resolve(poolFill()).then(()=>{if(packBackgroundError?.sig===sig)packBackgroundError=null;}).catch(e=>{if(sig===poolSig())packBackgroundError={sig,code:e.code||'net'};});
+}
+function schedulePool() { clearTimeout(schedulePool.t); schedulePool.t = setTimeout(() => { if (S.pool && S.pool.sig === poolSig() && !poolWant(S.pool)) return; backgroundPool(); }, 1200); }
 function poolPick(ctx, peek) { // первое подходящее блюдо запаса: сначала без повтора основы дня
   const P = poolState(), q = (P.q[ctx.type] || []).filter(id => getDish(id));
   for (const strict of [true, false]) for (const id of q) {
@@ -1949,7 +1977,7 @@ async function startFeed(day, slot, manual, accessPending = false) {
   if (S.feed === F && F.active && !accessPending) prepareFeedBackground(F);
 }
 function prepareFeedBackground(F) {
-  poolFill();
+  backgroundPool();
   if (!homeNames().length || !Server.on() || S.plan.homeFor === homeNames().join('|')) return;
   const plan = S.plan, home = homeNames(); plan.homeFor = home.join('|');
   (async () => {
@@ -2830,7 +2858,7 @@ async function openTelegramMiniApp(){
   const result=await Server.call('/v1/miniapp/session',{init_data:tg.initData},{keyed:false,quiet:true,timeout:15000});
   if(!/^[a-f0-9]{64}$/.test(result.token||'')||!/^\d{1,20}$/.test(result.telegram_id||''))throw new Error('telegram_response');
   telegramSession=result;KEY='moy-racion-tg-v1:'+result.telegram_id;S=loadState();migrate();S.settings.accessKey='';
-  await checkKey(true);render();warmPackPhotos();poolFill();
+  await checkKey(true);render();warmPackPhotos();backgroundPool();
  }catch(error){telegramGate=error?.code||'telegram_open_from_bot';telegramSession=null;render();}
 }
 
@@ -2857,7 +2885,7 @@ if (S.feed?.active && S.feed.accessPending) authorizeFeed(S.feed);
 if(typeof RacionPackPhotos!=='undefined'){
  RacionPackPhotos.observe();navigator.storage?.persisted?.().then(v=>{if(photoPersistent===null){photoPersistent=v;paintPackPhotos();}}).catch(()=>{});
 }
-warmPackPhotos();poolFill(); window.addEventListener('online', () => {warmPackPhotos(false,true);poolFill();}); // запас блюд докачивается сразу при открытии и при появлении сети
+warmPackPhotos();backgroundPool(); window.addEventListener('online', () => {warmPackPhotos(false,true);backgroundPool();}); // запас блюд докачивается сразу при открытии и при появлении сети
 if ('serviceWorker' in navigator && location.protocol === 'https:' && !location.hostname.endsWith('claude.ai') && !location.hostname.includes('claudeusercontent')) { // новая версия сайта: сервис-воркер обновляется при каждом открытии, страница один раз перезагружается на свежие файлы
   const had = !!navigator.serviceWorker.controller; let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !reloaded) { reloaded = true; location.reload(); } });
