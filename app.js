@@ -10,18 +10,44 @@ function onDemandSettings(){
  const allowed=(values,x)=>values.includes(x)?x:null;
  const time=Object.fromEntries(Object.keys(ON_MEALS).map(k=>[k,allowed([15,30,60,null],q.time?.[k])]));
  const allergies=new Set(S.settings.allergens||[]);
- return {time,price:allowed([60,100,150,220,null],q.price),difficulty:allowed([2,5,7,null],q.difficulty),
+ return {time,price:allowed([60,100,150,220,350,null],q.price),difficulty:allowed([2,5,7,null],q.difficulty),
   density:['light','medium','dense','any'].includes(q.density)?q.density:'any',
   stove:(S.settings.equipment||['stove']).includes('stove'),oven:(S.settings.equipment||['stove']).includes('oven'),
   preference:S.settings.foodPreference||'balanced',allergens:ALLERGENS.reduce((m,[k],i)=>m|(allergies.has(k)?1<<i:0),0),diet:DIET_API[S.settings.diet]||'all',
   forbid:[...new Set((S.settings.forbidden||[]).map(x=>x.trim()).filter(Boolean))].sort(),variant:Number.isInteger(q.variant)&&q.variant>=0&&q.variant<=9?q.variant:0};
+}
+// The server still receives one existing price ceiling, never family data.
+function normalizedFamilyBudget(weekly,equivalent,shares,selected){
+ const limit=Number.isFinite(weekly)&&weekly>0&&Number.isFinite(equivalent)&&equivalent>0;
+ const weights=shares.map(x=>Math.max(0,Number(x)||0)),sum=weights.reduce((a,b)=>a+b,0)||1;
+ const daily=limit?weekly/7:null,perEquivalent=limit?daily/equivalent:null;
+ const byMeal=weights.map(w=>limit?perEquivalent*w/sum:null);
+ // Use the smallest existing enclosing price band for the most expensive meal.
+ // The enclosing band generates candidates; the local exact day check stays strict.
+ const requested=limit?[100,150,220,350].find(x=>x+1e-8>=Math.max(...byMeal))??null:null;
+ const price=selected==null?requested:requested==null?selected:Math.min(selected,requested);
+ return {daily,equivalent,perEquivalent,byMeal,price,selected};
+}
+function familyBudgetProfile(){
+ const pat=pattern(),weights=pat.map(m=>BUDGET_SHARE[pat.length]?.[m[0]]??m[2]);
+ return normalizedFamilyBudget(Number(weeklyBudget()),famK(),weights,onDemandSettings().price);
+}
+function onDemandRequestSettings(){
+ const f=onDemandSettings();
+ return {...f,price:familyBudgetProfile().price};
+}
+function familyBudgetHint(){
+ const b=familyBudgetProfile();if(b.daily==null)return 'Семейный бюджет без ограничения.';
+ const cap=b.price==null?'без потолка':('до '+b.price+' ₽');
+ return 'На семью в день ≈ '+r0(b.daily)+' ₽; расчёт на '+r1(b.equivalent)+' условных порций. Подбор: '+cap+' за обычную порцию. Сумма дня проверяется по фактическим порциям.';
 }
 function onDemandControls() {
  const f=onDemandSettings(), sel=(id,desc,options,v)=>`<label class="field"><span><em>${desc}</em><select data-ondemand="${id}">${options.map(([x,t])=>`<option value="${x===null?'':x}"${x===v?' selected':''}>${t}</option>`).join('')}</select></span></label>`;
  const times=[[15,'До 15 минут'],[30,'До 30 минут'],[60,'До 60 минут'],[null,'Без лимита']];
  return Object.entries(ON_MEALS).map(([m,t])=>sel('time-'+m,t,times,f.time[m])).join('')+
  sel('difficulty','Сложность',[[2,'Только простое'],[5,'До средней'],[7,'До высокой'],[null,'Любая']],f.difficulty)+
- sel('price','Цена обычной порции',[[60,'До 60 ₽'],[100,'До 100 ₽'],[150,'До 150 ₽'],[220,'До 220 ₽'],[null,'Без лимита']],f.price)+
+ sel('price','Цена обычной порции',[...(f.price===60?[[60,'До 60 ₽ (прежний лимит)']]:[]),[100,'До 100 ₽'],[150,'До 150 ₽'],[220,'До 220 ₽'],[350,'До 350 ₽'],[null,'Без лимита']],f.price)+
+ '<p class="hint" id="family-budget-hint">'+esc(familyBudgetHint())+'</p>'+
  sel('density','Калорийность на 100 г',[['any','Любая'],['light','Лёгкие'],['medium','Средние'],['dense','Сытные']],f.density)+sel('variant','Вариант пачки',Array.from({length:10},(_,i)=>[i,'Вариант '+(i+1)]),f.variant);
 }
 
@@ -316,12 +342,12 @@ const ADDONS = [['kefir', 200], ['cottage', 100], ['yogurt', 150], ['tofu', 100]
 let addonMemo = {k: '', v: []};
 function planAddons() { // И5: личные добавки — обычные продукты человеку, у которого за неделю отстают кальций или белок (без объяснений)
   if (!S.plan) return [];
-  const key = JSON.stringify([S.plan.days.map(d => d.slots.map(sl => sl ? sl.dish.id + (sl.unsafe ? '!' : '') : '')), S.people, S.settings.diet, S.settings.allergens, S.settings.forbidden, S.plan.meals]);
+  const key = JSON.stringify([S.plan.days.map(d => d.slots.map(sl => sl ? sl.dish.id + (sl.unsafe ? '!' : '') + (sl.status||'') : '')), S.people, S.settings.diet, S.settings.allergens, S.settings.forbidden, S.plan.meals, weeklyBudget(), S.priceSources?.selected, S.priceSources?.market?.version,S.priceSources?.prices]);
   if (addonMemo.k === key) return addonMemo.v;
   const pat = pattern(), list = ADDONS.map(([id, g]) => ING[id] && {id, g, d: {id: 'add_' + id, name: ING[id].name, types: 's', ing: [Object.assign({}, ING[id], {g})]}}).filter(a => a && allowedByDiet(a.d));
   const wk = S.people.map(() => ({ca: 0, p: 0, share: 0})), out = [];
   S.plan.days.forEach((dd, day) => {
-    const res = []; out.push(res);
+    const res = []; out.push(res);let extraSpend=0;const cap=onDemandMode()&&weeklyBudget()>0?weeklyBudget()/7:Infinity;const dayBase=Number.isFinite(cap)?familyDayPrice(day):0;
     const dayT = S.people.map(() => ({na: 0, ret: 0, ca: 0, fe: 0, d: 0}));
     dd.slots.forEach((sl, i) => { if (!sl || sl.unsafe) return; const n = nut(sl.dish), b = perBase(sl.dish);
       S.people.forEach((p, j) => { const q = portionScale(n,pat[i][0],personTargets(p).E * pat[i][2]/100); wk[j].ca += n.ca * q; wk[j].p += n.p * q; wk[j].share += pat[i][2] / 100;
@@ -334,10 +360,11 @@ function planAddons() { // И5: личные добавки — обычные �
         const per = (ING[a0.id].kcal || 1) / 100, step = a0.g >= 100 ? 50 : 10, g = Math.min(a0.g, Math.floor(0.05 * t.E / per / step) * step); // не больше 5 % энергии дня
         if (g < (a0.g >= 100 ? 100 : 15)) continue;
         const a = {id: a0.id, g, d: {id: a0.d.id, name: a0.d.name, types: 's', ing: [Object.assign({}, ING[a0.id], {g})]}};
-        const x = nut(a.d), b = perBase(a.d), T = dayT[j];
+        const x = nut(a.d), b = perBase(a.d), T = dayT[j],addPrice=a.d.ing.reduce((sum,i)=>sum+(storeIngredient(i).price||0)*i.g/1000,0);
+        if(dayBase+extraSpend+addPrice>cap+1e-7)continue;
         if (T.na + b.naIng > naDayE(t.E) || T.ret + b.ret > SAFE.ret_day || T.ca + b.ca > caDay() || T.fe + b.fe > feDayE(t.E) || T.d + b.d > SAFE.d_day) continue;
         T.na += b.naIng; T.ret += b.ret; T.ca += b.ca; T.fe += b.fe; T.d += b.d; w.ca += x.ca; w.p += x.p;
-        res.push({pid: p.id, name: p.name, ing: a.d.ing[0], g: a.g, n: x}); n++; }
+        res.push({pid: p.id, name: p.name, ing: a.d.ing[0], g: a.g, n: x});extraSpend+=addPrice; n++; }
     });
   });
   addonMemo = {k: key, v: out}; return out;
@@ -350,6 +377,7 @@ function safePlace(day, slotIdx, dish, extra) { // ставит блюдо то�
   if(monthlyMode()&&(!monthlyHas(dish?.id)||!weekGrantValid()||day>=weekGrant.days))return {ok:false,why:'Для добавления нужен действующий ключ и дата в пределах доступа.'};
   if (!dish || !dish.types.includes(pattern()[slotIdx][0]) || !cookingFits(dish, slotIdx)) return {ok: false, why: 'Блюдо не подходит под выбранный приём, время готовки или сложность.'};
   const r = safeFit(dish, day, slotIdx); if (!r.ok) return r;
+  if(!familyBudgetFits(dish,day,slotIdx))return {ok:false,why:'budget',message:'Блюдо не укладывается в оставшийся дневной бюджет семьи.'};
   S.plan.days[day].slots[slotIdx] = Object.assign({dish: withSalt(dish), status: null}, extra || {});
   return r;
 }
@@ -479,7 +507,7 @@ function healthOk(d, slotIdx, tg) {
 const BUDGET_SHARE = {3: {b: 28, l: 44, d: 28}, 4: {b: 25, l: 40, s: 10, d: 25}, 5: {b: 25, l: 40, s: 5, d: 25}};
 const famK = () => Math.max(0.5, S.people.reduce((s, p) => s + personTargets(p).E, 0) / 2000); // число «базовых людей»
 const dishCost = d => d.cost != null ? d.cost : nut(d).price; // цена базовой порции, ₽
-const famCost = d => dishCost(d) * famK(); // стоимость на семью
+const famCost = (d,slotIdx) => Number.isInteger(slotIdx)?nut(d,famFactor(d,slotIdx)).price:dishCost(d)*famK(); // стоимость фактических порций, если известен приём
 function weeklyBudget(){return S.settings.weeklyBudget??((+S.collect.budget||0)*7/(S.plan?.len||S.settings.planLen||7));}
 const baseBudget = () => (+S.collect.budget || 0) / famK(); // бюджет на базового человека на период рациона
 function budgetLeft() { // остаток на базового человека: бюджет минус cost всех взятых блюд рациона
@@ -489,9 +517,47 @@ function budgetLeft() { // остаток на базового человека
 function mealsLeft() { const out = {}; if (!S.plan) return out; const pat = pattern(); S.plan.days.forEach(d => d.slots.forEach((sl, i) => { if (!sl) { const t = pat[i][0]; out[t] = (out[t] || 0) + 1; } })); return out; }
 const lowBudget = () => +S.collect.budget > 0 && baseBudget() / (S.settings.planLen || 7) * 7 < 2000;
 function slotBudget(slotIdx) { const t = pattern()[slotIdx][0]; return (+S.collect.budget || 0) / S.plan.len * (BUDGET_SHARE[S.plan.meals][t] || 10) / 100; }
-function budgetPenalty(d, slotIdx) {
-  const lim = slotBudget(slotIdx); if (!lim) return 0;
-  const p = famCost(d);
+let familyBudgetMemo=null;
+function familyBudgetFrame(day,slotIdx){
+ if(!onDemandMode()||!S.plan?.days[day])return {limit:Infinity,preferred:Infinity};
+ const b=familyBudgetProfile();if(b.daily==null)return {limit:Infinity,preferred:Infinity};
+ const slots=S.plan.days[day].slots,pat=pattern();
+ const stamp=JSON.stringify([S.packBank?.id,apiIdentity(),S.people,S.settings.onDemand,S.settings.diet,S.settings.allergens,S.settings.forbidden,S.settings.equipment,S.banned,S.priceSources?.selected,S.priceSources?.market?.version,S.pricesAt,b.daily,pat.map(m=>m[0])]);
+ if(!familyBudgetMemo||familyBudgetMemo.stamp!==stamp||familyBudgetMemo.priceRef!==S.priceSources?.prices){
+  const dishes=monthlyDishes();
+  // Reserve at least the cheapest eligible choice for each remaining meal.
+  // Local nutrition and preference checks still run normally at selection.
+  const minimum=pat.map((m,i)=>{
+   let best=Infinity;
+   for(const d of dishes)if(d.types.includes(m[0])&&!isBanned(d)&&allowedByDiet(d)&&cookingFits(d,i)){
+    const c=dishPrice(d,i);if(Number.isFinite(c)&&c>=0)best=Math.min(best,c);
+   }
+   return Number.isFinite(best)?best:0;
+  });
+  familyBudgetMemo={stamp,minimum,priceRef:S.priceSources?.prices};
+ }
+ let used=0,reserve=0,weight=0;const share=pat.map(m=>BUDGET_SHARE[pat.length]?.[m[0]]??m[2]);
+ for(let i=0;i<slots.length;i++){
+  const sl=slots[i];
+  if(i===slotIdx){weight+=share[i];continue;}
+  if(sl&&sl.status!=='skipped'&&!sl.unsafe)used+=dishPrice(sl.dish,i);
+  else if(!sl){reserve+=familyBudgetMemo.minimum[i]||0;weight+=share[i];}
+ }
+ const rest=b.daily-used;
+ return {limit:Math.max(0,rest-reserve),preferred:Math.max(0,rest*(share[slotIdx]||0)/Math.max(1,weight)),used,reserve,daily:b.daily};
+}
+function familyBudgetFits(d,day,slotIdx){
+ if(!onDemandMode())return true;
+ const {limit}=familyBudgetFrame(day,slotIdx);
+ const price=dishPrice(d,slotIdx);
+ return Number.isFinite(price)&&price>=0&&price<=limit+1e-7;
+}
+function familyDayPrice(day){
+ return (S.plan?.days[day]?.slots||[]).reduce((sum,sl,i)=>sum+(sl&&!sl.unsafe&&sl.status!=='skipped'?dishPrice(sl.dish,i):0),0);
+}
+function budgetPenalty(d, slotIdx,day) {
+  const lim = onDemandMode()&&Number.isInteger(day)?familyBudgetFrame(day,slotIdx).preferred:slotBudget(slotIdx); if (!lim||!Number.isFinite(lim)) return 0;
+  const p = famCost(d,slotIdx);
   return p > lim * 1.6 ? 99 : p > lim * 1.15 ? 0.25 : 0;
 }
 
@@ -545,8 +611,8 @@ function fitsSlot(d, ctx, relaxed) {
   if (!d || !d.types.includes(ctx.type) || isBanned(d) || !allowedByDiet(d)) return false;
   if (ctx.seen.has(d.id) || (relaxed !== 'repeat' && usedInPlan(d.id))) return false; // И2: в крайнем случае повтор блюда недели лучше пустого приёма
   if (!cookingFits(d, ctx.slot)) return false;
-  if (d.src !== 'server' && budgetPenalty(d, ctx.slot) >= 99) return false; // цену новых блюд подбирает сервер по budget_left
-  if (!safeFit(d, ctx.day, ctx.slot).ok) return false;
+  if (d.src !== 'server' && budgetPenalty(d, ctx.slot,ctx.day) >= 99) return false; // цену новых блюд подбирает сервер по budget_left
+  if (!safeFit(d, ctx.day, ctx.slot).ok||!familyBudgetFits(d,ctx.day,ctx.slot)) return false;
   if (!relaxed && !softOk(d, ctx.day, ctx.slot)) return false; // И9: мягкие пределы — только при обычном подборе
   return healthOk(d, ctx.slot, ctx.tg);
 }
@@ -562,7 +628,7 @@ function achievableMealPenalty(d,ctx){
   const short=(actual,target)=>target>0?Math.max(0,1-actual/target):0;
   return individualMealPenalty(nut(d),pattern()[ctx.slot][0],portions(ctx.slot))+0.35*short(n.p,t.P);
 }
-const rank = (list, ctx) => list.map(d => [d, scoreDish(d, ctx.tg) + achievableMealPenalty(d,ctx) + budgetPenalty(d, ctx.slot) + homeBonus(d, ctx.day) + (varietyOk(d, ctx.day, ctx.slot) ? 0 : 0.5)]).sort((a, b) => a[1] - b[1]).map(x => x[0]);
+const rank = (list, ctx) => list.map(d => [d, scoreDish(d, ctx.tg) + achievableMealPenalty(d,ctx) + budgetPenalty(d, ctx.slot,ctx.day) + homeBonus(d, ctx.day) + (varietyOk(d, ctx.day, ctx.slot) ? 0 : 0.5)]).sort((a, b) => a[1] - b[1]).map(x => x[0]);
 function pickCircle(which, ctx) { // сначала блюда без повтора основы дня, потом любые
   const ids = libMerged(ctx.type, which, ctx.slot);
   for (const strict of [true, false]) for (const id of ids) { const d = getDish(id); if (fitsSlot(d, ctx) && (!strict || varietyOk(d, ctx.day, ctx.slot))) return d; }
@@ -843,7 +909,7 @@ function monthlyRequest(){
  if(S.settings.packDailyBudget==null)S.settings.packDailyBudget=Math.round(weeklyBudget()/famK()/7);
  const pat=pattern(),sections={};
  for(const m of ['b','l','d','s']){const lists=pat.flatMap((p,i)=>p[0]===m?[secs(i)]:[]);sections[m]=lists.length?lists.reduce((a,b)=>a.filter(x=>b.includes(x))):[0,1,2,3];}
- return {budget_per_day:S.settings.packDailyBudget||0,preference:S.settings.foodPreference||'balanced',diet:DIET_API[S.settings.diet]||'all',equipment:S.settings.equipment||['stove'],allergies:S.settings.allergens||[],forbid:S.settings.forbidden||[],sections_by_meal:sections,...(onDemandMode()?{snapshot_filters:onDemandSettings()}:null)};
+ return {budget_per_day:onDemandMode()?Math.floor(familyBudgetProfile().perEquivalent||0):S.settings.packDailyBudget||0,preference:S.settings.foodPreference||'balanced',diet:DIET_API[S.settings.diet]||'all',equipment:S.settings.equipment||['stove'],allergies:S.settings.allergens||[],forbid:S.settings.forbidden||[],sections_by_meal:sections,...(onDemandMode()?{snapshot_filters:onDemandRequestSettings()}:null)};
 }
 function monthlyBankCurrent(){return typeof RacionPacks!=='undefined'&&S.packBank?.owner===apiIdentity()&&RacionPacks.current(S.packBank,monthlyRequest(),S.access?.pack_period);}
 function monthlyHas(id){return monthlyBankCurrent()&&S.packBank.ids.includes(id);}
@@ -1488,7 +1554,7 @@ function mealPage(day, i) { // блюдо — отдельное полноэк�
   sheet(`<p class="eyebrow">${m[1]} · ${DOW[dt.getDay()]}, ${dt.getDate()} ${MON[dt.getMonth()]}${sl.status === 'eaten' ? ' · съедено' : sl.status === 'skipped' ? ' · пропущено' : ''}</p>
    <section class="recipe-hero">${dishVisual(d, 'recipe-photo')}<h2 class="pg-title">${esc(d.name)}</h2></section>
    <div class="grid4"><div><b>${r0(n.kcal)}</b><span>ккал</span></div><div><b>${r0(n.p)}</b><span>белки, грамм</span></div><div><b>${r0(n.f)}</b><span>жиры, грамм</span></div><div><b>${r0(n.c)}</b><span>углеводы, грамм</span></div></div>
-   <div class="facts">${recipeTimeFact(d)}<div><em>Стоимость</em><b>≈ ${r0(famCost(d) / 10) * 10} ₽</b></div></div>
+   <div class="facts">${recipeTimeFact(d)}<div><em>Стоимость</em><b>≈ ${r0(dishPrice(d,i))} ₽</b></div></div>
    ${band?`<p class="hint">Обычная порция: <b>${band}</b></p>`:''}
    ${equip?`<p class="hint" aria-label="Техника по рецепту">${equip.map(x=>x.label+': '+(x.required?'нужна':'не нужна')).join(' · ')}</p>`:'<p class="hint">Для этого сохранённого рецепта требования к технике не указаны.</p>'}
    ${gaps.length?`<p class="hint">До ориентира этого приёма: ${gaps.map(x=>esc(x.name)+' · '+r0(x.missingKcal)+' ккал').join('; ')}. Можно выбрать более сытное блюдо или дополнение отдельно.</p>`:''}
@@ -1856,7 +1922,7 @@ async function autoCollect() {
         for (const relaxed of [false, true, 'repeat']) {
           const list = all.filter(d => !isBanned(d) && !(S.cool[d.id] > Date.now()) && fitsSlot(d, ctx, relaxed));
           if (list.length) {
-            const score = d => scoreDish(d, ctx.tg) + achievableMealPenalty(d,ctx) + autoTastePenalty(d) + budgetPenalty(d, slot) + homeBonus(d, day)+objective(d,slot);
+            const score = d => scoreDish(d, ctx.tg) + achievableMealPenalty(d,ctx) + autoTastePenalty(d) + budgetPenalty(d, slot,day) + homeBonus(d, day)+objective(d,slot);
             const rated = list.map(d => [d, score(d)]).sort((a, b) => a[1] - b[1]).map(x => x[0]);
             const diverse = rated.filter(d => varietyOk(d, day, slot)); return diverse[0] || rated[0];
           }
@@ -1877,7 +1943,7 @@ async function autoCollect() {
   finally {
     nutrientCache=null;autoRun = null; delete S.ui.autoProgress;
     const empty = plan.days.slice(0,monthlyMode()?weekGrant?.days||0:plan.len).reduce((n, d) => n + d.slots.filter(x => !x).length, 0);
-    S.ui.autoResult = failure || (job.cancelled ? 'Сбор остановлен. Выбранные блюда сохранены.' : empty ? `Добавлено блюд: ${added}. Осталось приёмов: ${empty}. Подходящих вариантов в выбранных условиях не хватило — их можно подобрать вручную.` : 'Рацион собран автоматически. Любое блюдо можно заменить.');
+    S.ui.autoResult = failure || (job.cancelled ? 'Сбор остановлен. Выбранные блюда сохранены.' : empty ? `Добавлено блюд: ${added}. Осталось приёмов: ${empty}. Подходящих вариантов в выбранных условиях или бюджете не хватило. Новые блюда сверх лимита не добавлены.` : 'Рацион собран автоматически. Любое блюдо можно заменить.');
     if (!empty) S.ui.tab = 'plan'; save(); render(); toast(empty ? S.ui.autoResult : 'Рацион собран автоматически');
   }
 }
@@ -1910,7 +1976,7 @@ async function addDesired(name, type, dates = []) {
       if (S.plan !== plan) break;
       if (!d || !d.types.includes(type) || isBanned(d) || !allowedByDiet(d) || !cookingFits(d, slot)) { lastError = 'Блюдо не подходит под выбранный приём, время готовки или исключения.'; continue; }
       favorite = d;
-      if (!safePlace(day, slot, d, {fromDesired: true}).ok) { lastError = 'Блюдо не подходит по ограничениям этого дня.'; continue; }
+      if (!safePlace(day, slot, d, {fromDesired: true}).ok) { lastError = 'Блюдо не подходит по ограничениям или бюджету этого дня.'; continue; }
       libTake(d, type); feedback(d, 'take'); if (!S.seenEver.includes(d.id)) S.seenEver.push(d.id); added++; save();
     }
   } catch(e){lastError=e.message;if(KEY_ERRORS.includes(e.code))accessSheet(e.code,()=>addDesired(name,type,dates),e.message);} finally { addDesired.busy = false; save(); render(); }
@@ -2011,7 +2077,7 @@ function cardHtml(d, m, slot, under, collapsed=false) { // under — следу�
     <div class="dc-head"><h3 class="cname">${esc(d.name)}</h3></div></div>
    <div class="dc-body">
     <div class="grid4 kb"><div><b>${r0(n.kcal)}</b><span>ккал</span></div><div><b>${r0(n.p)}</b><span>белки, грамм</span></div><div><b>${r0(n.f)}</b><span>жиры, грамм</span></div><div><b>${r0(n.c)}</b><span>углев., г</span></div></div>
-    <div class="facts">${recipeTimeFact(d)}<div><em>Стоимость</em><b>≈ ${r0(famCost(d) / 10) * 10} ₽</b></div></div>
+    <div class="facts">${recipeTimeFact(d)}<div><em>Стоимость</em><b>≈ ${r0(dishPrice(d,slot))} ₽</b></div></div>
     <div class="ingbox" id="ingbox">${S.marks.notes[d.id] ? `<p class="note">${esc(S.marks.notes[d.id])}</p>` : ''}<p class="ingh">Ингредиенты · на ${S.people.length > 1 ? 'всю семью' : 'вас'}</p><ul class="ings">${ing}</ul>
      ${stepsOf(d).length ? `<p class="ingh">Как готовить</p>${RacionAtelier.cookingGuide(stepsOf(d))}` : ''}</div>
    </div></div></article>`;
@@ -2115,7 +2181,7 @@ async function goSlot(day, slot) { const F = S.feed; F.day = day; F.slot = slot;
 function place(dish) {
   const F = S.feed, pat = pattern(); if (F.accessPending) return false;
   const r = safePlace(F.day, F.slot, dish, {manual: F.manual});
-  if (!r.ok) { toast(`«${dish.name}» не подходит для этого дня`); return false; }
+  if (!r.ok) { toast(r.message||`«${dish.name}» не подходит для этого дня`); return false; }
   if (S.collect.cook2 && 'ld'.includes(pat[F.slot][0]) && F.day + 1 < S.plan.len && !S.plan.days[F.day + 1].slots[F.slot] && !safePlace(F.day + 1, F.slot, dish, {leftover: true}).ok) toast('На завтра это блюдо не повторяю');
   libTake(dish, pat[F.slot][0]); feedback(dish, 'take');
   if (!S.seenEver.includes(dish.id)) S.seenEver.push(dish.id);
@@ -2352,7 +2418,7 @@ function bindStore(){const b=$('#shop-store');if(!b)return;if(!marketVisit&&hasA
 }
 function dishPrice(d,slot) {
   const factor=famFactor(d,slot),delta=d.ing.reduce((sum,i)=>{const source=storeIngredient(i);return sum+(source.storePriceKnown?(source.price-(+i.price||0))*i.g*factor/1000:0);},0);
-  return Math.max(0,famCost(d)+delta);
+  return Math.max(0,famCost(d,slot)+delta);
 }
 function priceMeals() {
   if(!S.plan)return [];
@@ -2463,12 +2529,12 @@ function cheapen() {
   if(monthlyMode())return toast('Используйте замену конкретного блюда в ценах рациона.');
   const slots = [];
   const sel = shopDays().sel;
-  sel.forEach(di => S.plan.days[di].slots.forEach((sl, i) => { if (sl && !sl.fromDesired && !sl.leftover) slots.push({di, i, price: famCost(sl.dish)}); }));
+  sel.forEach(di => S.plan.days[di].slots.forEach((sl, i) => { if (sl && !sl.fromDesired && !sl.leftover) slots.push({di, i, price: dishPrice(sl.dish,i)}); }));
   slots.sort((a, b) => b.price - a.price);
   let n = 0;
   slots.slice(0, 5).forEach(s => { const type = pattern()[s.i][0], cur = S.plan.days[s.di].slots[s.i];
     const alt = (Server.on() ? Object.values(S.dishStore).filter(x => x.src === 'server') : Object.values(DBMAP)).filter(d => d.types.includes(type) && allowedByDiet(d) && !isBanned(d) && d.id !== cur.dish.id && !usedInPlan(d.id))
-      .map(d => ({d, p: famCost(d)})).filter(x => cookingFits(x.d, s.i) && x.p < s.price * 0.8 && safeFit(x.d, s.di, s.i).ok).sort((a, b) => a.p - b.p)[0];
+      .map(d => ({d, p: dishPrice(d,s.i)})).filter(x => cookingFits(x.d, s.i) && x.p < s.price * 0.8 && safeFit(x.d, s.di, s.i).ok&&familyBudgetFits(x.d,s.di,s.i)).sort((a, b) => a.p - b.p)[0];
     if (alt) { const nx = S.plan.days[s.di + 1], lo = nx && nx.slots[s.i];
       if (lo && lo.leftover && lo.dish.id === cur.dish.id) { nx.slots[s.i] = null; safePlace(s.di + 1, s.i, alt.d, {leftover: true}); }
       S.plan.days[s.di].slots[s.i] = {dish: withSalt(alt.d), status: null, fromDesired: false}; n++; } });
@@ -2555,7 +2621,7 @@ function viewSettings() {
    const st=S.settings, k=b.dataset.ondemand, value=b.value, q=st.onDemand||(st.onDemand={});
    if(k.startsWith('time-')){const t=q.time||(q.time={});t[k.slice(5)]=value?+value:null;}
    else q[k]=k==='density'?value:(value===''?null:+value);
-   save();
+   save();if(k==='price'){const hint=$('#family-budget-hint');if(hint)hint.textContent=familyBudgetHint();}
   });
   v.querySelectorAll('[data-sec]').forEach(b=>b.onclick=()=>{S.collect.sectionsBySlot[pattern().length+':'+b.dataset.slot]=Array.from({length:+b.dataset.sec+1},(_,i)=>i);save();render();});
   v.querySelectorAll('[data-equipment-primary]').forEach(b=>b.onclick=()=>{
@@ -2571,7 +2637,7 @@ function viewSettings() {
     }
     st.equipment=[...available,...Array.from(v.querySelectorAll('[data-equipment]:checked'),x=>x.dataset.equipment)];save();
   });
-  on('#st-week-budget','onchange',e=>{st.weeklyBudget=Math.max(0,+e.target.value||0);S.collect.budget=st.weeklyBudget*(S.plan?.len||st.planLen||7)/7;st.packDailyBudget=Math.round(st.weeklyBudget/famK()/7);save();});
+  on('#st-week-budget','onchange',e=>{st.weeklyBudget=Math.max(0,+e.target.value||0);S.collect.budget=st.weeklyBudget*(S.plan?.len||st.planLen||7)/7;st.packDailyBudget=Math.round(st.weeklyBudget/famK()/7);save();const hint=$('#family-budget-hint');if(hint)hint.textContent=familyBudgetHint();});
   on('#st-food-preference','onchange',e=>{st.foodPreference=e.target.value;save();});
   const fa = () => { const x = $('#st-forb').value.trim(); if (x) { st.forbidden.push(x); save(); render(); } };
   on('#st-forb-add', 'onclick', fa); on('#st-forb', 'onkeydown', e => { if (e.key === 'Enter') fa(); });

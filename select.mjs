@@ -1,6 +1,7 @@
 export const meals='blds';
 export const cuts=[15,30,60,null];
-export const prices=[60,100,150,220,null];
+// Keep 60 for already-installed clients; new UI only offers 100/150/220/350/unlimited.
+export const prices=[60,100,150,220,350,null];
 export const difficulty=[2,5,7,null];
 export const densities=['light','medium','dense'];
 export const diets={all:0,no_pork:32,pescatarian:1,no_fish:2,vegetarian:3,vegan:31,no_dairy:4,no_eggs:8};
@@ -20,7 +21,7 @@ export function getPools(rows,x){
  for(const r of rows){
   if((r.review_reasons?.length??0)||(x.density!=='any'&&r.density_class!==x.density)||!Number.isInteger(r.equipment)||(r.equipment&~(x.oven?3:1))||!Number.isInteger(r.allergens)||(r.allergens&x.allergens)||!Number.isInteger(r.flags)||(r.flags&diets[x.diet])||!Number.isFinite(r.difficulty)||!fits(r.difficulty,x.difficulty)||!Number.isFinite(r.cook_minutes)||!Array.isArray(r.products)||!r.products.length||r.products.some(p=>forbid.has(p)))continue;
   const ahead=x.preference==='meat'?r.flags&1:x.preference==='fish'?r.flags&2:x.preference==='plant'?!(r.flags&3):false;
-  for(let n=0;n<4;n++){const m=meals[n],p=r.per_meal[m];if(p&&Number.isInteger(p.price_band)&&p.price_band>=0&&p.price_band<prices.length&&(x.price===null||p.price_band<=prices.indexOf(x.price))&&fits(r.cook_minutes,x.time[m]))(ahead?prefer[n]:sets[n]).push(r.id);}
+  for(let n=0;n<4;n++){const m=meals[n],p=r.per_meal[m];if(p&&Number.isInteger(p.price_band)&&p.price_band>=0&&p.price_band<5&&(x.price===null||(x.price===350?Number.isFinite(p.cost)&&p.cost<=350:p.price_band<=prices.indexOf(x.price)))&&fits(r.cook_minutes,x.time[m]))(ahead?prefer[n]:sets[n]).push(r.id);}
  }
  return sets.map((v,i)=>prefer[i].concat(v));
 }
