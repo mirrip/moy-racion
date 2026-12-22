@@ -4,6 +4,7 @@ const RacionPacks=(()=>{
  const meals=['b','l','d','s'];
  function signature(request){
   const sorted=a=>[...new Set(a||[])].sort();
+  if(request.snapshot_filters)return JSON.stringify({policy_revision:3,filters:request.snapshot_filters});
   return JSON.stringify({policy_revision:2,diet:request.diet||'all',equipment:sorted(request.equipment),allergies:sorted(request.allergies),forbid:sorted((request.forbid||[]).map(x=>x.trim().toLowerCase()).filter(Boolean)),budget:Math.round(Number(request.budget_per_day)||0),preference:request.preference||'balanced',sections:Object.fromEntries(meals.map(m=>[m,sorted(request.sections_by_meal?.[m])]))});
  }
  function hydrate(response,catalog){
@@ -37,6 +38,7 @@ const RacionPacks=(()=>{
    if(item.cycle===1)primary++;ids.add(item.id);dishes.push(d);
   }
   if(primary!==120)throw Error('Некорректные циклы пачки.');
+  if(p.metadata?.delivery==='on-demand'&&meals.some(m=>p.items.filter(i=>i.meal===m).length!==50||p.items.filter(i=>i.meal===m&&i.cycle===1).length!==30))throw Error('Некорректное распределение блюд в пачке.');
   // Main cycle is always ahead of the reserve, irrespective of transport order.
   for(const cycle of [1,2])for(const item of p.items)if(item.cycle===cycle)q[item.meal].push(item.id);
   return {metadata:p.metadata||null,id:p.id,version:p.version,period:p.period,settingsHash:p.settings_hash,signature:signature(request),ids:[...ids],q,dishes,primaryIds:p.items.filter(x=>x.cycle===1).map(x=>x.id)};

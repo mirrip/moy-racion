@@ -65,14 +65,14 @@ const RacionPackPhotos=(()=>{
    return new Blob([bytes],{type:'image/avif'});
   }catch{return null;}
  }
- async function prepare({id,urls,download,current=()=>true,progress=()=>{}}){
+ async function prepare({id,urls,download,current=()=>true,progress=()=>{},batchSize=20}){
   urls=[...new Set(urls)];
   if(urls.length!==200||!urls.every(supported))throw Error('Для офлайн-пачки нужны все 200 корректных ссылок.');
   const target={id,urls};if(!current())return false;
   const {missing,token,ready}=await begin(target);
   let count=urls.length-missing.length;progress(count,ready===true);
   if(ready)return true;
-  const batches=[];for(let i=0;i<missing.length;i+=20)batches.push(missing.slice(i,i+20));
+  const size=batchSize===50?50:20,batches=[];for(let i=0;i<missing.length;i+=size)batches.push(missing.slice(i,i+size));
   const lane=async()=>{
    while(batches.length&&current()){
     const batch=batches.shift(),asked=new Set(batch);

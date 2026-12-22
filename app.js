@@ -3,6 +3,28 @@
 'use strict';
 // The bot links to the normal website while Telegram sign-in is suspended.
 const MINI_APP=false;
+const ON_MEALS={b:'Завтрак',l:'Обед',d:'Ужин',s:'Перекус'};
+const onDemandMode=()=>['snapshot-v3','snapshot-v3-list'].includes(S.access?.pack_delivery);
+function onDemandSettings(){
+ const q=S.settings.onDemand||{};
+ const allowed=(values,x)=>values.includes(x)?x:null;
+ const time=Object.fromEntries(Object.keys(ON_MEALS).map(k=>[k,allowed([15,30,60,null],q.time?.[k])]));
+ const allergies=new Set(S.settings.allergens||[]);
+ return {time,price:allowed([60,100,150,220,null],q.price),difficulty:allowed([2,5,7,null],q.difficulty),
+  density:['light','medium','dense','any'].includes(q.density)?q.density:'any',
+  stove:(S.settings.equipment||['stove']).includes('stove'),oven:(S.settings.equipment||['stove']).includes('oven'),
+  preference:S.settings.foodPreference||'balanced',allergens:ALLERGENS.reduce((m,[k],i)=>m|(allergies.has(k)?1<<i:0),0),diet:DIET_API[S.settings.diet]||'all',
+  forbid:[...new Set((S.settings.forbidden||[]).map(x=>x.trim()).filter(Boolean))].sort(),variant:Number.isInteger(q.variant)&&q.variant>=0&&q.variant<=9?q.variant:0};
+}
+function onDemandControls() {
+ const f=onDemandSettings(), sel=(id,desc,options,v)=>`<label class="field"><span><em>${desc}</em><select data-ondemand="${id}">${options.map(([x,t])=>`<option value="${x===null?'':x}"${x===v?' selected':''}>${t}</option>`).join('')}</select></span></label>`;
+ const times=[[15,'До 15 минут'],[30,'До 30 минут'],[60,'До 60 минут'],[null,'Без лимита']];
+ return Object.entries(ON_MEALS).map(([m,t])=>sel('time-'+m,t,times,f.time[m])).join('')+
+ sel('difficulty','Сложность',[[2,'Только простое'],[5,'До средней'],[7,'До высокой'],[null,'Любая']],f.difficulty)+
+ sel('price','Цена обычной порции',[[60,'До 60 ₽'],[100,'До 100 ₽'],[150,'До 150 ₽'],[220,'До 220 ₽'],[null,'Без лимита']],f.price)+
+ sel('density','Калорийность на 100 г',[['any','Любая'],['light','Лёгкие'],['medium','Средние'],['dense','Сытные']],f.density)+sel('variant','Вариант пачки',Array.from({length:10},(_,i)=>[i,'Вариант '+(i+1)]),f.variant);
+}
+
 let KEY = MINI_APP?'moy-racion-tg-pending':'moy-racion-v1', telegramSession=null, telegramGate='loading';
 const hasAccessCredential=()=>MINI_APP?!!telegramSession:!!S.settings.accessKey;
 const $ = (s, r = document) => r.querySelector(s);
@@ -118,9 +140,9 @@ S.ui.off = 0; if (S.plan) S.ui.day = Math.max(0, Math.min(S.plan.len - 1, Math.r
 const save = () => {
   syncAnalytics();
   if(MINI_APP&&!telegramSession)return;
-  try { localStorage.setItem(KEY, JSON.stringify(S)); }
-  catch (e) { if (!save.warned) { save.warned = true; toast('Не удалось сохранить данные на устройстве. Проверьте свободное место в браузере.'); } }
-  schedulePool();
+  let written=true;try { localStorage.setItem(KEY, JSON.stringify(S)); }
+  catch (e) { written=false;if (!save.warned) { save.warned = true; toast('Не удалось сохранить данные на устройстве. Проверьте свободное место в браузере.'); } }
+  schedulePool();return written;
 };
 
 /* ---------- Даты ---------- */
@@ -167,11 +189,17 @@ const recipeTimeFact = d => '<div><em>'+(recipeWait(d)!=null?'Подготовк
 
 // Проверяем и раздел сервера, и реальные пределы: ошибочная метка «15 минут» не пропустит 25-минутное блюдо.
 const SELECTION_ARCHIVE = new Set(["adzhika_domashnyaya_2344","baklazhan_bolgarski_4837","barley_mushroom_veg_7713","bean_pomegranate_salad_4832","beans_carrot_stew_3030","beans_mushroom_tomato_7788","beans_on_toast_8822","beans_rice_corn_4847","beans_sesame_s2_8809","beans_sweet_potato_2552","berry_jelly_honey_3266","berry_oat_almond_2062","bf_pearl_barley_mushroom_bake_1892","black_beans_pepper_4834","cabbage_beans_paprika_4869","chia_mango_3611","chia_pudding_berries_5817","chia_puding_s_malinoj_15646","chickpea_mash_4193","chili_beans_corn_4845","chili_colorado_beef_7713","chili_con_carne_5162","corn_bean_lime_2845","couscous_veg_maroc_5011","dried_fruit_bar_2964","egyptian_tamiya_7114","enchiladas_chicken_beans_4848","fasol_griby_4855","ful_medames_1507","ful_medames_5513","gigantes_beans_7714","gigantes_plaki_1496","gigantes_plaki_7041","gigantes_plaki_7302","gigantes_plaki_9438","hrvatska_fasol_7744","idli_chutney_7218","kapusta_fasol_4851","kassule_s_utkoy_7732","korean_carrot_7201","koulslo_yogurt_2042","kurica_fasol_tomat_2947","lobio_oreh_1234","lobio_red_beans_2203","lobio_walnut_cilantro_4850","mango_yogurt_honey_9426","marin_mushrooms_7481","marinated_zucchini_6042","mexican_breakfast_8816","mexican_corn_soup_2404","mexican_peppers_3374","mexico_eggs_4824","minestrone_italian_9145","mushrooms_beans_tomato_8088","mushrooms_marinated_7052","oat_apricot_balls_2073","oat_energy_balls_6207","overnight_ovsyanka_5572","pea_puree_onion_5510","pearl_barley_prunes_carrot_5523","peas_stew_onion_7812","perlovka_veshenki_7734","persimmon_smoothie_7302","pkhali_green_beans_7391","plov_beans_pumpkin_7724","polezniy_zavtrak_7323","pollock_beans_4848","pollock_pea_stew_3748","porotos_granados_5520","puding_iz_semjan_chia_s_grushej_3149","pumpkin_barley_mush_7229","quesadilla_beans_cheese_5283","s1_milk_banana_cinnamon_7422","sardine_bean_toast_8815","shampinyony_marin_7766","skyr_bran_berries_5505","spicy_beans_spinach_5848","sup_fasol_4832","svekolnik_6033","turkey_beans_tomato_8422","turkey_chili_beans_4849","tushenaya_indeika_fasol_2938","veg_bean_ragout_7719","veg_chili_6612","white_bean_smoky_soup_4863"]);
+const PRIMARY_HEAT = Object.freeze([['stove','Нет плиты'],['oven','Нет духовки']]);
+const heatAvailable = equipment => PRIMARY_HEAT.some(([k])=>(equipment||['stove']).includes(k));
 function cookingFits(d, slot) {
-  if(SELECTION_ARCHIVE.has(d.id))return false;
+  if(!heatAvailable(S.settings.equipment)||SELECTION_ARCHIVE.has(d.id))return false;
   if(Number.isInteger(d.equipmentMask)){
     const mask=(S.settings.equipment||['stove']).reduce((n,k)=>n|(({stove:1,oven:2,microwave:4,multicooker:8,steamer:16,blender:32,toaster:64})[k]||0),0);
     if((mask&d.equipmentMask)!==d.equipmentMask)return false;
+  }
+  if(onDemandMode()) {
+    const f=onDemandSettings(),m=pattern()[slot]?.[0],t=f.time[m];
+    return f.stove&&Number.isFinite(d.time)&&d.time>=0&&(t==null||knownTimeBound(d)<=t)&&Number.isFinite(d.diff)&&d.diff>=0&&(f.difficulty==null||d.diff<=f.difficulty);
   }
   const selected = secs(slot), section = sectionOf(d), limits = [[15, 2], [30, 5], [60, 7], [Infinity, Infinity]];
   if (!selected.includes(section) || !limits[section]) return false;
@@ -714,11 +742,11 @@ async function checkKey(silent) { // POST /v1/key — при вводе ключ
   if (!hasAccessCredential()) { S.access = {error: 'no_key', checkedAt: Date.now()}; save(); throw new ApiError('no_key'); }
   const identity=apiIdentity(),j = await Server.call('/v1/key', {});if(apiIdentity()!==identity)throw staleRequest();
   poolFill.deniedSig=null;
-  S.access = {packs_enabled:!!j.packs_enabled,pack_period:j.pack_period||null,market_epoch:j.market_epoch||null,plan: j.plan, until: j.until, days_left: j.days_left, expires_at: j.expires_at || null, portable:!!j.portable, display_name:j.display_name||'', ai_left: j.ai_limit === null ? null : j.ai_left_today, bound_now: !!j.bound_now, checkedAt: Date.now()};
+  S.access = {pack_delivery:j.pack_delivery||null,packs_enabled:!!j.packs_enabled,pack_period:j.pack_period||null,market_epoch:j.market_epoch||null,plan: j.plan, until: j.until, days_left: j.days_left, expires_at: j.expires_at || null, portable:!!j.portable, display_name:j.display_name||'', ai_left: j.ai_limit === null ? null : j.ai_left_today, bound_now: !!j.bound_now, checkedAt: Date.now()};
   if (j.tastes && Array.isArray(j.tastes.w) && !S.taste.pendingLvl) S.taste.lvl = j.tastes.w; // неотправленные вкусы уйдут с запасом
   save();
   if(j.market_epoch)loadMarketCatalog();
-  if (!silent && j.packs_enabled) {
+  if (!silent && j.packs_enabled && !onDemandMode()) {
     try { const catalog=await loadProductCatalog({refresh:true}); if(apiIdentity()!==identity)throw staleRequest(); S.productCatalog=catalog; save(); }
     catch (e) { if (e.code==='stale_response'||KEY_ERRORS.includes(e.code)) throw e; toast('Ключ действует. Справочник продуктов загрузится при сборе.'); }
   }
@@ -794,7 +822,7 @@ function monthlyRequest(){
  if(S.settings.packDailyBudget==null)S.settings.packDailyBudget=Math.round(weeklyBudget()/famK()/7);
  const pat=pattern(),sections={};
  for(const m of ['b','l','d','s']){const lists=pat.flatMap((p,i)=>p[0]===m?[secs(i)]:[]);sections[m]=lists.length?lists.reduce((a,b)=>a.filter(x=>b.includes(x))):[0,1,2,3];}
- return {budget_per_day:S.settings.packDailyBudget||0,preference:S.settings.foodPreference||'balanced',diet:DIET_API[S.settings.diet]||'all',equipment:S.settings.equipment||['stove'],allergies:S.settings.allergens||[],forbid:S.settings.forbidden||[],sections_by_meal:sections};
+ return {budget_per_day:S.settings.packDailyBudget||0,preference:S.settings.foodPreference||'balanced',diet:DIET_API[S.settings.diet]||'all',equipment:S.settings.equipment||['stove'],allergies:S.settings.allergens||[],forbid:S.settings.forbidden||[],sections_by_meal:sections,...(onDemandMode()?{snapshot_filters:onDemandSettings()}:null)};
 }
 function monthlyBankCurrent(){return typeof RacionPacks!=='undefined'&&S.packBank?.owner===apiIdentity()&&RacionPacks.current(S.packBank,monthlyRequest(),S.access?.pack_period);}
 function monthlyHas(id){return monthlyBankCurrent()&&S.packBank.ids.includes(id);}
@@ -803,6 +831,7 @@ let weekGrant=null;
 function weekGrantValid(){return !S.access?.error&&!!weekGrant&&weekGrant.identity===apiIdentity()&&weekGrant.plan===S.plan&&weekGrant.sig===poolSig()&&weekGrant.until>Date.now()&&weekGrant.start===S.plan.start&&weekGrant.planLength===S.plan.len;}
 async function authorizeWeek(){
  weekGrant=null;
+ if(!heatAvailable(S.settings.equipment)){const e=new ApiError('equipment_missing');e.message='В настройках рациона укажите, что у вас есть: плита или духовка.';throw e;}
  if(!Server.on()){if(monthlyMode())throw new ApiError('net');return;}
  const plan=S.plan,identity=apiIdentity();const access=await checkKey(true);
  if(!monthlyMode())return;
@@ -845,32 +874,58 @@ function warmPackPhotos(persist=false,retry=false){
  const urls=bank.ids.map(id=>dishPhoto(S.dishStore[id]||getDish(id)||{id}));
  update(0,false);
  tick.promise=RacionPackPhotos.prepare({
-  id:JSON.stringify([bank.id,bank.version,bank.period]),urls,current:valid,progress:update,
+  id:JSON.stringify([bank.id,bank.version,bank.period]),urls,current:valid,progress:update,batchSize:bank.photoGrant?50:20,
   download:async batch=>{
    if(!valid()||navigator.onLine===false)throw new ApiError('net');
    const ids=batch.map(url=>url.match(/__([a-z0-9_]+)\.avif$/)[1]);
-   const j=await Server.call('/v1/pack/photos',{ids},{timeout:25000,quiet:true});
+   let j;
+   try{j=await Server.call('/v1/pack/photos',{ids,...(bank.photoGrant?{grant:bank.photoGrant}:null)},{timeout:25000,quiet:true,keyed:!bank.photoGrant});}
+   catch(e){if(e.code!=='photo_grant_invalid'||!valid())throw e;
+    bank.photoGrant=null;
+    const groups=[];for(let i=0;i<ids.length;i+=20)groups.push(ids.slice(i,i+20));
+    const files=[];for(const ids of groups){const q=await Server.call('/v1/pack/photos',{ids},{timeout:25000,quiet:true});files.push(...q.files);}
+    j={files};}
    return j.files;
   }
  }).catch(e=>{if(valid()){photoProgress={bank,count:photoProgress?.count||0,ready:false,error:e?.message||'Не удалось сохранить фото. Попробуйте ещё раз.'};paintPackPhotos();}}).finally(()=>{if(photoWork===tick)photoWork=null;});
  photoWork=tick;return tick.promise;
 }
-async function monthlyFill(){
- if(monthlyBankCurrent()){warmPackPhotos();return;}
- if(monthlyFill.p)return monthlyFill.p;
+async function monthlyFill(week=null){
+ if(monthlyBankCurrent()){
+  warmPackPhotos();
+  if(week){const j=await Server.call('/v1/ondemand/authorize',{week});return j.week;}
+  return;
+ }
+ if(monthlyFill.p){const r=await monthlyFill.p;if(week&&!r){const j=await Server.call('/v1/ondemand/authorize',{week});return j.week;}return r;}
  if(!Server.on()||!hasAccessCredential())throw new ApiError('no_key');
  const owner=S,identity=apiIdentity(),request=monthlyRequest(),sig=RacionPacks.signature(request),period=S.access.pack_period;
  monthlyFill.p=(async()=>{
-  let j=await Server.call('/v1/pack',{...request,wire:2},{timeout:45000});
+  const fresh=!!request.snapshot_filters;
+  const local=fresh&&S.access.pack_delivery==='snapshot-v3-list';
+  let j=await Server.call(fresh?(local?'/v1/ondemand/list':'/v1/ondemand/pack'):'/v1/pack',fresh?{filters:request.snapshot_filters,catalogVersion:S.productCatalog?.version,...(week?{week}:{})}:{...request,wire:2},{timeout:45000,quiet:fresh});
+  if(local){const {choose}=await import('./select.mjs');const items=choose(j.sets,request.snapshot_filters.variant);
+   if(!items)throw new ApiError('pack_unavailable',API_MSG.pack_unavailable);
+   const idDigest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(items)));
+   const fp=[...new Uint8Array(idDigest)].slice(0,12).map(v=>v.toString(16).padStart(2,'0')).join('');
+   j={ok:true,wire:2,catalog_version:j.productVersion,products:j.products,week:j.week,pack:{id:'ONL-'+j.version+'-'+fp,
+     version:3,period:j.period,primary_count:120,metadata:{delivery:'on-demand',source:'local'},items:items.map(x=>({...x,dish:j.cards[x.id]}))}};
+  }
   let catalog=S.productCatalog;
-  if(j.wire===2){catalog=await loadProductCatalog({expectedVersion:j.catalog_version});j=RacionPacks.hydrate(j,catalog);}
+  if(j.wire===2){catalog=Array.isArray(j.products)?{version:j.catalog_version,products:j.products}:await loadProductCatalog({expectedVersion:j.catalog_version});j=RacionPacks.hydrate(j,catalog);}
   if(S!==owner||identity!==apiIdentity()||sig!==RacionPacks.signature(monthlyRequest())||period!==S.access.pack_period)throw staleRequest();
   const accepted=RacionPacks.accept(j,request,period),dishes=accepted.dishes.map(fromApi);
   // Everything is validated/adapted before replacing the old bank or queue.
-  dishes.forEach(rememberDish);delete accepted.dishes;accepted.owner=identity;
+  const backup=fresh?{bank:S.packBank,pool:S.pool,history:S.packHistory,catalog:S.productCatalog,store:{...S.dishStore}}:null;
+  dishes.forEach(rememberDish);delete accepted.dishes;accepted.owner=identity;if(j.photo_grant)accepted.photoGrant=j.photo_grant;
   if(j.wire===2)S.productCatalog=catalog;
   S.packBank=accepted;S.packHistory=RacionPacks.history(S.packHistory,accepted);
-  S.pool={sig:poolSig(),monthly:true,q:JSON.parse(JSON.stringify(accepted.q)),done:{}};save();warmPackPhotos();
+  S.pool={sig:poolSig(),monthly:true,q:JSON.parse(JSON.stringify(accepted.q)),done:{}};
+  if(fresh)pruneStore();
+  if(save()===false&&backup){
+   Object.assign(S,{packBank:backup.bank,pool:backup.pool,packHistory:backup.history,productCatalog:backup.catalog,dishStore:backup.store});
+   throw new ApiError('local_storage_full','Не удалось сохранить новую пачку. Предыдущий запас не изменился.');
+  }
+  warmPackPhotos();return j.week;
  })().finally(()=>{monthlyFill.p=null;});
  return monthlyFill.p;
 }
@@ -913,6 +968,7 @@ function poolReq(P, want) { // блюда «вообще»: нормы глав�
   return r;
 }
 async function poolFill() { // один запрос на пополнение; параллельные вызовы ждут тот же запрос
+  if(!heatAvailable(S.settings.equipment))return;
   if(monthlyMode())return monthlyFill();
   if (poolFill.p) return poolFill.p;
   if (!Server.on() || !hasAccessCredential() || !S.people.length || !S.onboarded) return;
@@ -1834,6 +1890,7 @@ async function addDesired(name, type, dates = []) {
   toast(added ? `«${name}»: добавлено на ${added} ${ruDays(added)}${omitted ? '. Не все выбранные даты доступны.' : ''}` : lastError || 'Такого блюда пока нет в базе.');
 }
 async function startCollect() {
+  if(!heatAvailable(S.settings.equipment)){openSettingsPage('diet');toast('Укажите, где готовите: на плите или в духовке.');return;}
   if (S.feed?.active || autoRun || Object.values(S.settings.medical).some(Boolean)) return;
   if (!S.plan) newPlan();
   const first = firstEmpty();
@@ -1861,6 +1918,7 @@ async function authorizeFeed(F, opening = Promise.resolve()) {
   } catch (e) {
     if (S.feed !== F || !F.active) return;
     F.active = false; F.accessPending = false; S.ui.tab = 'collect'; save(); render();
+    if(e.code==='equipment_missing'){openSettingsPage('diet');toast(e.message);return;}
     accessSheet(KEY_ERRORS.includes(e.code) ? e.code : 'net', () => startCollect(), e.code === 'net' ? 'Нет связи с сервером. Добавление блюд доступно после проверки ключа.' : e.message);
   }
 }
@@ -1881,6 +1939,7 @@ function firstEmpty(fromDay = 0) {
 }
 
 async function startFeed(day, slot, manual, accessPending = false) {
+  if(!heatAvailable(S.settings.equipment)){openSettingsPage('diet');toast('Укажите, где готовите: на плите или в духовке.');return;}
   if (autoRun || Object.values(S.settings.medical).some(Boolean)) return;
   if((Server.on()||monthlyMode())&&!accessPending){const opening=startFeed(day,slot,manual,true);return authorizeFeed(S.feed,opening);}
   S.feed = Object.assign({v4: true, seen: {}, used: {}, counter: 0, homeQueue: []}, S.feed && S.feed.v4 ? S.feed : {}, {active: true, navId:'feed_'+crypto.randomUUID(), completed:false, day, slot, manual, card: null, peek: null, loading: true, exhausted: false, aiWarned: false, accessPending, detailsId: null});
@@ -2419,8 +2478,8 @@ function viewSettings() {
     <div class="field col"><em>Длина рациона</em><div class="seg">${[[7,'7 дней'],[3,'3 дня']].map(([k, t]) => `<button class="${st.planLen === k ? 'on' : ''}" data-len="${k}">${t}</button>`).join('')}</div></div>
     <label class="field"><span><em>Тип питания</em><select id="st-diet">${[['all','Обычное'],['nopork','Без свинины'],['pesc','Без мяса, с рыбой'],['veg','Вегетарианское'],['vegan','Веганское'],['nofish','Без рыбы'],['nodairy','Без молочного'],['noeggs','Без яиц']].map(([k, t]) => `<option value="${k}"${st.diet === k ? ' selected' : ''}>${t}</option>`).join('')}</select></span></label>
     <div class="field col"><em>Запрещённые продукты для всей семьи</em><div class="chipin"><input id="st-forb" placeholder="Например, грибы"><button class="btn ghost sm" id="st-forb-add">Добавить</button></div>${st.forbidden.length ? `<div class="chips">${st.forbidden.map((w, i) => `<button class="chip x" data-rmforb="${i}">${esc(w)}</button>`).join('')}</div>` : ''}</div></div>
-    <h4>Время готовки по приёмам</h4><div class="panel collect-cooking">${cookingControls()}</div>
-    <h4>Техника для готовки</h4><p class="hint">Отметьте, чего у вас нет. Хотя бы один из трёх основных приборов нужен для готовки.</p><div class="panel">${[['stove','Нет плиты'],['oven','Нет духовки'],['multicooker','Нет мультиварки']].map(([k,t])=>`<label class="field check"><input type="checkbox" data-equipment-unavailable="${k}"${!(st.equipment||['stove']).includes(k)?' checked':''}><span>${t}</span></label>`).join('')}<details><summary>Дополнительная техника</summary>${[['microwave','Микроволновка'],['steamer','Пароварка'],['blender','Блендер'],['toaster','Тостер']].map(([k,t])=>`<label class="field check"><input type="checkbox" data-equipment="${k}"${(st.equipment||[]).includes(k)?' checked':''}><span>${t}</span></label>`).join('')}</details></div>
+    <h4>Время готовки по приёмам</h4><div class="panel collect-cooking">${onDemandMode()?onDemandControls():cookingControls()}</div>
+    <h4>Техника для готовки</h4><p class="hint">Отметьте, чего у вас нет. Оставьте хотя бы один прибор: плиту или духовку.</p><div class="panel">${!heatAvailable(st.equipment)?'<p class="hint">Сначала укажите, на чём готовите.</p><div class="actions two"><button class="btn ghost" data-equipment-primary="stove">Есть плита</button><button class="btn ghost" data-equipment-primary="oven">Есть духовка</button></div>':PRIMARY_HEAT.map(([k,t])=>`<label class="field check"><input type="checkbox" data-equipment-unavailable="${k}"${!(st.equipment||['stove']).includes(k)?' checked':''}><span>${t}</span></label>`).join('')}<details><summary>Дополнительная техника</summary>${[['microwave','Микроволновка'],['steamer','Пароварка'],['blender','Блендер'],['toaster','Тостер']].map(([k,t])=>`<label class="field check"><input type="checkbox" data-equipment="${k}"${(st.equipment||[]).includes(k)?' checked':''}><span>${t}</span></label>`).join('')}</details></div>
     <h4>Аллергии в семье</h4><p class="hint">Отмеченное убирается из блюд у всех членов семьи.</p><div class="panel">${ALLERGENS.map(([k, t]) => `<label class="field check"><input type="checkbox" data-alg="${k}"${(st.allergens || []).includes(k) ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
   if (pg === 'life') body = `<div class="life-people">${S.people.map(p=>`<button class="person-tile" data-life-person="${esc(p.id)}"><span class="mono">${esc(p.name.slice(0,1).toUpperCase())}</span><span><b>${esc(p.name)}</b><small>Работа, тренировки и цель</small></span>${ic('chev')}</button>`).join('')}</div>`;
   if (pg === 'tastes') body = tastesHtml();
@@ -2464,12 +2523,22 @@ function viewSettings() {
   on('#st-bot', 'onchange', e => { st.botUrl = e.target.value.trim(); save(); });
   if (pg === 'tastes') bindTastes(v);
   on('#st-diet', 'onchange', e => { st.diet = e.target.value; save(); });
+  v.querySelectorAll('[data-ondemand]').forEach(b=>b.onchange=()=>{
+   const st=S.settings, k=b.dataset.ondemand, value=b.value, q=st.onDemand||(st.onDemand={});
+   if(k.startsWith('time-')){const t=q.time||(q.time={});t[k.slice(5)]=value?+value:null;}
+   else q[k]=k==='density'?value:(value===''?null:+value);
+   save();
+  });
   v.querySelectorAll('[data-sec]').forEach(b=>b.onclick=()=>{S.collect.sectionsBySlot[pattern().length+':'+b.dataset.slot]=Array.from({length:+b.dataset.sec+1},(_,i)=>i);save();render();});
+  v.querySelectorAll('[data-equipment-primary]').forEach(b=>b.onclick=()=>{
+    st.equipment=[b.dataset.equipmentPrimary,...(st.equipment||[]).filter(k=>['microwave','steamer','blender','toaster'].includes(k))];save();render();
+  });
   v.querySelectorAll('[data-equipment-unavailable], [data-equipment]').forEach(b=>b.onchange=()=>{
     const available=Array.from(v.querySelectorAll('[data-equipment-unavailable]:not(:checked)'),x=>x.dataset.equipmentUnavailable);
+    if(onDemandMode()&&!available.includes('stove')) {b.checked=!b.checked;toast('Для нового подбора нужна плита; духовка по желанию.');return;}
     if(!available.length){
       b.checked=!b.checked;
-      toast('Оставьте хотя бы один прибор: плиту, духовку или мультиварку.');
+      toast('Оставьте хотя бы один прибор: плиту или духовку.');
       return;
     }
     st.equipment=[...available,...Array.from(v.querySelectorAll('[data-equipment]:checked'),x=>x.dataset.equipment)];save();
