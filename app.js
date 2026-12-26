@@ -3155,16 +3155,10 @@ function viewSettings() {
   if(pg==='diet'&&V578_COLLECTION){const d=weekDraft();const active=S.plan?.days.some(day=>day.slots.some(Boolean));if(active){v.querySelectorAll('input,select,[data-rmforb],#st-forb-add,[data-len]').forEach(e=>e.disabled=true);}else{const feasible=(next,stage=5)=>weekWizardCheck(next,stage).ok;for(const opt of v.querySelectorAll('#st-food-preference option'))if(!opt.selected&&!preferenceAllowed(d.diet,d.allergens,opt.value))opt.disabled=true;for(const opt of v.querySelectorAll('#st-meals option'))if(!opt.selected&&opt.value!=='auto'&&!feasible({...d,meals:+opt.value}))opt.disabled=true;for(const opt of v.querySelectorAll('[data-ondemand] option')){if(opt.selected)continue;const k=opt.closest('select').dataset.ondemand,val=opt.value,next=k.startsWith('time-')?{...d,time:{...d.time,[k.slice(5)]:val?+val:null}}:{...d,[k==='density-manual'?'density':k]:k==='density-manual'?val:val?+val:null};if(!feasible(next))opt.disabled=true;}}}
   on('#st-wipe', 'onclick', () => sheet(`<h3>Удалить все данные?</h3><p>Профили, рацион, пометки и ключ будут удалены с этого устройства.</p><div class="actions two"><button class="btn ghost" id="w-no">Отмена</button><button class="btn primary" id="w-yes">Удалить</button></div>`, b => { $('#w-no', b).onclick = closeSheet; $('#w-yes', b).onclick = async () => {try{await STAGE_STORE.eraseVerified(KEY,{confirmed:true});location.reload();}catch(e){toast(storageMessage(e));}}; }));
 }
-// Temporary owner test control V581; remove before public onboarding.
-const OWNER_RESET_FINGERPRINTS=new Set(['68adb874a38fa6d4dcabc8490dc40da0fb662bd7a251b17ded5e680aae37e225','fab52bb15d93bce2f2a90707014aab55c7dc295fb9a913010326100e244da3de']);
-async function ownerResetAllowed(){
- if(MINI_APP||!S.settings.accessKey||!S.access||S.access.error||S.access.days_left<=0)return false;
- const key=S.settings.accessKey.trim().toUpperCase(),access=S.access,owner=S;
- if(access.plan==='owner')return true;
- if(!crypto.subtle)return false;
- const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key)))].map(x=>x.toString(16).padStart(2,'0')).join('');
- return S===owner&&S.access===access&&S.settings.accessKey.trim().toUpperCase()===key&&OWNER_RESET_FINGERPRINTS.has(hash);
-}
+// Temporary reset control V582: visible to all ordinary local profiles.
+// This does not grant or change server authorization; the next collection
+// still uses the unchanged key validation and weekly endpoint.
+async function ownerResetAllowed(){return !MINI_APP&&S.onboarded===true&&Array.isArray(S.people)&&S.people.length>0;}
 function ownerClearCurrentRation(expected){
  requireVerifiedMutation();if(S.plan!==expected||!expected?.days?.some(d=>d.slots.some(Boolean)))return false;
  const today=menuToday(),completed=[];let dates=[];
