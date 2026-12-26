@@ -1,0 +1,3 @@
+// A user-confirmed closed old lot is observed available now; its actual historic
+// acquisition date remains null in fridge. Calendar-only projection is explicit.
+export function observedClosedLot(l,startDay){if(!l||!Number.isInteger(startDay)||l.acquiredDay!==null||l.verified!==true||l.opened!==false||l.openedDay!==null||l.dateSource!=='user_label_closed'||!Number.isInteger(l.labelThroughDay)||l.labelThroughDay!==l.usableThroughDay||l.usableThroughDay<startDay||!Number.isInteger(l.afterOpenDays)||l.afterOpenDays<1||!Number.isFinite(l.g)||l.g<=0||typeof l.lotId!=='string'||!l.lotId)return l;return {...l,acquiredDay:startDay,actualAcquiredDay:null,acquiredDayObservedOnly:true};}
