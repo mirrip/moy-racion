@@ -110,7 +110,7 @@ async function weeklyCollect({forceRefresh=false}={}){
    // Keep the existing site's safety checks, using authoritative family factors.
    auditPlanSafety();const unsafe=S.plan.days.flatMap(d=>d.slots).filter(sl=>sl.unsafe);
    if(unsafe.length)throw Error('Не удалось подтвердить действующие ограничения рациона. Предыдущий план и холодильник сохранены.');
-   S.ui.autoResult='Недельный рацион собран. Покупки рассчитаны по холодильнику.'+(draft.nutritionIncomplete?' Данные о части микроэлементов неполные; показатели расчётные.':'');
+   S.ui.autoResult='Недельный рацион собран. Покупки рассчитаны по холодильнику.';
    S.weeklyPriorApproved=true;delete S.simDiagnosticPrior;S.weeklyPrior=draft.days.flatMap(d=>d.slots.map(sl=>({id:sl.dish.id,meal:sl.originalMeal})));S.ui.tab='plan';S.firstCollect=S.firstCollect||menuToday();
    return true;
   });
@@ -1884,7 +1884,7 @@ function viewPlan() {
   const end = new Date(addDays(S.plan.start, S.plan.len - 1) + 'T12:00:00');
   v.innerHTML = `${appbar('Рацион', `${S.plan.len} дн. · по ${end.getDate()} ${MON[end.getMonth()]}`)}${weightCard()}${b12Card()}
   <nav class="strip" aria-label="Дни рациона, смена дня в 01:00 МСК">${strip}</nav>
-  ${weeklyNutritionNotice()}${weeklyStockNotice()}<p class="dayhint">${dlabel}${off === 0 ? ' · сегодня' : ''}</p>
+  ${weeklyNutritionAlert()}${weeklyStockNotice()}<p class="dayhint">${dlabel}${off === 0 ? ' · сегодня' : ''}</p>
   <div class="meals">${meals}${filled ? addonCard(day) : ''}</div>`;
   bindStrip(); bindNotes(v);bindMealStatus(v);
   const gc = $('#go-collect'); if (gc) gc.onclick = goCollect;
@@ -2204,7 +2204,7 @@ let autoRun = null;
 function cookingControls() { const pat=pattern(); return pat.map((m, slot) => `<div class="meal-difficulty"><span class="meal-difficulty-title">${ic(({b:'breakfast',l:'lunch',d:'dinner',s:'snack'})[m[0]])}<span>${m[1]}${m[0] === 's' && pat.filter(x => x[0] === 's').length > 1 ? ' ' + (pat.slice(0, slot + 1).filter(x => x[0] === 's').length) : ''}</span></span><div class="secgrid">${SECTIONS.map(([title], i) => `<button class="secbtn${Math.max(...secs(slot))===i ? ' on' : ''}" data-slot="${slot}" data-sec="${i}" aria-pressed="${Math.max(...secs(slot))===i}" aria-label="${m[1]}: ${title}"><b>${SEC_TIME[i][0]}</b><small>${SEC_TIME[i][1]}</small></button>`).join('')}</div></div>`).join(''); }
 function viewCollect(){
  const med=Object.values(S.settings.medical).some(Boolean),busy=!!autoRun,pat=pattern(),filled=S.plan?S.plan.days.reduce((n,d)=>n+d.slots.filter(Boolean).length,0):0;
- $('#view').innerHTML=appbar('Ваша неделя','Подбор по вашим предпочтениям')+'<div class="collect-summary"><span><b>7 дней</b><small>'+pat.length+' приёмов в день</small></span><span class="collect-filled"><b>'+filled+' / '+(7*pat.length)+'</b><small>блюд собрано</small></span></div>'+(med?'<div class="warn box">При отмеченном состоянии здоровья автоматический подбор не подходит.</div>':'')+'<section class="collect-setup"><div class="panel collect-main"><h3>'+(weeklyBudget()>0?Math.round(weeklyBudget())+' ₽':'Без ограничения')+' · '+pat.length+' приёма в день</h3><button class="btn ghost wide" id="c-pack-settings">Настройки подбора</button></div><div class="collect-actions"><button class="btn primary wide big" id="c-auto" '+((busy||med)?'disabled':'')+'>Собрать неделю</button></div></section>'+rationCostNotice()+(busy?'<div class="auto-progress" role="status">'+esc(S.ui.autoProgress||'Подбираем блюда…')+'<button class="linkbtn" id="c-auto-stop">Остановить</button></div>':'')+(S.ui.autoResult?'<p class="hint auto-result" role="status">'+esc(S.ui.autoResult)+'</p>':'');
+ $('#view').innerHTML=appbar('Ваша неделя','Подбор по вашим предпочтениям')+'<div class="collect-summary"><span><b>7 дней</b><small>'+pat.length+' приёмов в день</small></span><span class="collect-filled"><b>'+filled+' / '+(7*pat.length)+'</b><small>блюд собрано</small></span></div>'+(med?'<div class="warn box">При отмеченном состоянии здоровья автоматический подбор не подходит.</div>':'')+'<section class="collect-setup"><div class="panel collect-main"><h3>'+(weeklyBudget()>0?Math.round(weeklyBudget())+' ₽':'Без ограничения')+' · '+pat.length+' приёма в день</h3><button class="btn ghost wide" id="c-pack-settings">Настройки подбора</button></div><div class="collect-actions"><button class="btn primary wide big" id="c-auto" '+((busy||med)?'disabled':'')+'>Собрать неделю</button></div></section>'+rationCostNotice()+(busy?'<div class="auto-progress" role="status">'+esc(S.ui.autoProgress||'Подбираем блюда…')+'<button class="linkbtn" id="c-auto-stop">Остановить</button></div>':'')+(S.ui.autoResult?'<p class="hint auto-result" role="status">'+esc(S.ui.autoResult.replace(/^Недельный рацион собран\. Покупки рассчитаны по холодильнику\. Данные о части микроэлементов неполные; показатели расчётные\.$/,'Недельный рацион собран. Покупки рассчитаны по холодильнику.'))+'</p>':'');
  $('#c-pack-settings').disabled=busy;$('#c-pack-settings').onclick=weekWizardStart;$('#c-auto').onclick=autoCollect;
  if(busy)$('#c-auto-stop').onclick=()=>{autoRun.cancelled=true;$('#c-auto-stop').disabled=true;};
 }
@@ -2718,6 +2718,12 @@ function fridgeAllocation(items=S.fridge.items){
  }
  const days=S.plan?S.plan.days.map((_,i)=>i).filter(i=>!S.shop.bought[dayDate(i)]):[],rows=days.length?shopList(days):[];
  return items.map((item,index)=>{const row=rows.find(r=>RacionPantry.find({items:[item]},r.i)),used=item.amount==null?0:Math.min(item.amount,row?.need||0);return {item,index,used,free:item.amount==null?null:Math.max(0,item.amount-used)};});
+}
+// The meal plan shows actionable exceptions only; detailed ranges stay in Analytics.
+function weeklyNutritionAlert(){
+ const r=currentWeekly()?.nutritionReview;
+ if(!r||(r.withinTarget!==false&&r.individualWithinTarget!==false))return '';
+ return '<p class="hint" role="status">Некоторые показатели вне нормы. Подробнее в аналитике.</p>';
 }
 function weeklyNutritionNotice(){
  const draft=currentWeekly(),r=draft?.nutritionReview;if(!r||!draft.nutritionIncomplete&&!r.bounded&&r.withinTarget!==false&&r.individualWithinTarget!==false)return '';
