@@ -3133,6 +3133,7 @@ function viewSettings() {
   on('#st-sub-save','onclick',async e=>{const b=e.currentTarget,n=$('#st-sub-name')?.value.trim();if(!n){toast('Укажите имя');return;}b.disabled=true;try{const j=await Server.call('/v1/key/profile',{name:n,request_id:crypto.randomUUID()});S.access=Object.assign({},S.access||{},{display_name:j.display_name});save();toast('Имя сохранено');}catch(e){toast(e.message);}finally{b.disabled=false;}});
   on('#st-srv', 'onchange', e => { st.serverUrl = e.target.value.trim(); S.access = null; save(); render(); });
   on('#st-bot', 'onchange', e => { st.botUrl = e.target.value.trim(); save(); });
+  if (pg === 'key') bindOwnerReset();
   if (pg === 'tastes') bindTastes(v);
   on('#st-diet', 'onchange', e => {const val=e.target.value;if(pg==='diet'&&V578_COLLECTION)return changeGeneralDiet(q=>{q.diet=val;});st.diet=val;save();render();});
   v.querySelectorAll('[data-ondemand]').forEach(b=>b.onchange=()=>{
@@ -3154,6 +3155,43 @@ function viewSettings() {
   if(pg==='diet'&&V578_COLLECTION){const d=weekDraft();const active=S.plan?.days.some(day=>day.slots.some(Boolean));if(active){v.querySelectorAll('input,select,[data-rmforb],#st-forb-add,[data-len]').forEach(e=>e.disabled=true);}else{const feasible=(next,stage=5)=>weekWizardCheck(next,stage).ok;for(const opt of v.querySelectorAll('#st-food-preference option'))if(!opt.selected&&!preferenceAllowed(d.diet,d.allergens,opt.value))opt.disabled=true;for(const opt of v.querySelectorAll('#st-meals option'))if(!opt.selected&&opt.value!=='auto'&&!feasible({...d,meals:+opt.value}))opt.disabled=true;for(const opt of v.querySelectorAll('[data-ondemand] option')){if(opt.selected)continue;const k=opt.closest('select').dataset.ondemand,val=opt.value,next=k.startsWith('time-')?{...d,time:{...d.time,[k.slice(5)]:val?+val:null}}:{...d,[k==='density-manual'?'density':k]:k==='density-manual'?val:val?+val:null};if(!feasible(next))opt.disabled=true;}}}
   on('#st-wipe', 'onclick', () => sheet(`<h3>Удалить все данные?</h3><p>Профили, рацион, пометки и ключ будут удалены с этого устройства.</p><div class="actions two"><button class="btn ghost" id="w-no">Отмена</button><button class="btn primary" id="w-yes">Удалить</button></div>`, b => { $('#w-no', b).onclick = closeSheet; $('#w-yes', b).onclick = async () => {try{await STAGE_STORE.eraseVerified(KEY,{confirmed:true});location.reload();}catch(e){toast(storageMessage(e));}}; }));
 }
+// Temporary owner test control V581; remove before public onboarding.
+const OWNER_RESET_FINGERPRINTS=new Set(['68adb874a38fa6d4dcabc8490dc40da0fb662bd7a251b17ded5e680aae37e225','fab52bb15d93bce2f2a90707014aab55c7dc295fb9a913010326100e244da3de']);
+async function ownerResetAllowed(){
+ if(MINI_APP||!S.settings.accessKey||!S.access||S.access.error||S.access.days_left<=0)return false;
+ const key=S.settings.accessKey.trim().toUpperCase(),access=S.access,owner=S;
+ if(access.plan==='owner')return true;
+ if(!crypto.subtle)return false;
+ const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key)))].map(x=>x.toString(16).padStart(2,'0')).join('');
+ return S===owner&&S.access===access&&S.settings.accessKey.trim().toUpperCase()===key&&OWNER_RESET_FINGERPRINTS.has(hash);
+}
+function ownerClearCurrentRation(expected){
+ requireVerifiedMutation();if(S.plan!==expected||!expected?.days?.some(d=>d.slots.some(Boolean)))return false;
+ const today=menuToday(),completed=[];let dates=[];
+ for(const [di,d] of expected.days.entries()){
+  const date=addDays(expected.start,di);dates.push(date);
+  for(const [si,sl] of d.slots.entries())if(sl&&['eaten','skipped'].includes(sl.status)){
+   completed.push({date,slot:si,meal:PATTERNS[expected.meals]?.[si]?.[0]||null,status:sl.status,recipe:structuredClone(sl.dish),factors:structuredClone(sl.plannedFactors||null),requestId:expected.weekRequestId||null});
+   if(sl.status==='eaten'&&weekMarks(sl.dish).rare)S.rareLog=[...new Set([...(S.rareLog||[]),date])];
+  }
+  if(date===today){const ate=d.slots.map(sl=>sl?.status==='eaten'?sl:null);if(ate.some(Boolean))S.analytics.days[date]=analyticsSnapshot(expected,{...d,slots:ate},di,false,S.analytics.days[date]);else if(!S.lastWeek?.days?.some((h,j)=>addDays(S.lastWeek.start,j)===date&&h.slots.some(Boolean)))delete S.analytics.days[date];}
+ }
+ // Completed actions remain in durable local history; the latest discarded full
+ // plan is separately recoverable for QA, never reintroduced as active meals.
+ S.ownerTestResetHistory=[...(S.ownerTestResetHistory||[]),...completed];
+ S.ownerTestResetBackup={at:Date.now(),plan:structuredClone(expected),forecast:structuredClone(S.weeklyForecast||null),shop:structuredClone(S.shop),confirmed:structuredClone(Object.fromEntries(dates.filter(d=>S.weeklyConfirmed?.[d]).map(d=>[d,S.weeklyConfirmed[d]]))),prior:structuredClone(S.weeklyPrior||null),priorApproved:!!S.weeklyPriorApproved};
+ S.plan=null;S.feed=null;delete S.weeklyForecast;delete S.weeklyLastConnection;delete S.weeklyPrior;delete S.weeklyPriorApproved;delete S.weeklyPurchaseUndo;
+ // Reset only shopping-view flags and pending undo. Actual purchases, their
+ // request-scoped receipts and all physical refrigerator stock stay untouched.
+ for(const date of dates)delete S.shop.bought[date];S.shop.checked={};S.shop.itemPurchases={};S.shop.lastBought=null;S.shop.receiptId=null;S.shop.range='all';
+ S.ui.day=0;S.ui.off=0;delete S.ui.autoResult;delete S.ui.autoProgress;S.ui.tab='collect';S.ui.set=null;return true;
+}
+function bindOwnerReset(){const b=$('#owner-reset-ration');if(!b)return;
+ ownerResetAllowed().then(ok=>{if(!b.isConnected||!ok)return;b.hidden=false;b.disabled=!S.plan?.days?.some(d=>d.slots.some(Boolean))||!!autoRun;}).catch(()=>{});
+ b.onclick=async()=>{if(!await ownerResetAllowed()||autoRun||verifiedBusy||!S.plan?.days?.some(d=>d.slots.some(Boolean)))return;const expected=S.plan;
+  sheet('<h3>Очистить текущий рацион?</h3><p>Удалится только текущий план и связанный список покупок. Купленные продукты, ключ, профили, настройки и история сохранятся. Можно будет собрать неделю заново.</p><div class="actions two"><button class="btn ghost" id="owner-reset-no">Отмена</button><button class="btn primary" id="owner-reset-yes">Очистить рацион</button></div>',root=>{ $('#owner-reset-no',root).onclick=closeSheet;$('#owner-reset-yes',root).onclick=async()=>{if(!await ownerResetAllowed()||autoRun||verifiedBusy||S.plan!==expected){closeSheet();toast('Рацион изменился. Повторите проверку.');return;}closeSheet();try{const ok=await verifiedMutation(()=>ownerClearCurrentRation(expected));if(ok){render();toast('Рацион очищен. Можно собрать новую неделю.');}}catch(e){toast(e.message);}};});};
+}
+
 function keyPageHtml() {
   const st = S.settings, A = S.access, fmtD = s => { if (!s) return ''; const d = new Date(s + 'T12:00:00'); return `${d.getDate()} ${MONG[d.getMonth()]}`; };
   let card;
@@ -3167,7 +3205,7 @@ function keyPageHtml() {
     <p class="hint">${A?.portable?'Этот ключ можно вводить в разных браузерах и в установленном приложении. Срок везде общий. Не передавайте ключ другим людям.':'Для старого ключа с привязкой к браузеру смену устройства выполняет администратор. Ключ из пользовательского бота работает в разных браузерах.'}</p>
     ${st.botUrl ? `<a class="btn ghost wide" href="${esc(st.botUrl)}" target="_blank" rel="noopener">Открыть Telegram-бота</a>` : ''}
     <div class="panel"><label class="field"><span><em>Имя для подписки</em><input id="st-sub-name" maxlength="80" value="${esc(A?.display_name||S.people[0]?.name||'')}" placeholder="Имя или псевдоним"></span></label><p class="hint">Имя будет видно администратору. Возраст и email не отправляются.</p><button class="btn ghost wide" id="st-sub-save">Сохранить имя</button></div><h4>Для разработчика</h4><div class="panel"><label class="field"><span><em>Адрес сервера</em><input id="st-srv" autocomplete="off" value="${esc(st.serverUrl)}" placeholder="https://….workers.dev"></span></label>
-    <label class="field"><span><em>Ссылка на Telegram-бота</em><input id="st-bot" autocomplete="off" value="${esc(st.botUrl)}" placeholder="https://t.me/…"></span></label></div>`;
+    <label class="field"><span><em>Ссылка на Telegram-бота</em><input id="st-bot" autocomplete="off" value="${esc(st.botUrl)}" placeholder="https://t.me/…"></span></label></div><button class="btn ghost wide danger" id="owner-reset-ration" hidden disabled>Очистить рацион</button>`;
 }
 /* ---------- Мои вкусы: тест, круги, пометки, обмен ---------- */
 function tastesHtml() {
