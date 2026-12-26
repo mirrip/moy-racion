@@ -414,7 +414,7 @@ function onDemandControls() {
  sel('difficulty','Сложность',[[2,'Только простое'],[5,'До средней'],[7,'До высокой'],[null,'Любая']],f.difficulty)+
  sel('price','Цена обычной порции',[...(f.price===60?[[60,'До 60 ₽ (прежний лимит)']]:[]),[100,'До 100 ₽'],[150,'До 150 ₽'],[220,'До 220 ₽'],[350,'До 350 ₽'],[null,'Без лимита']],f.price)+
  '<p class="hint" id="family-budget-hint">'+esc(familyBudgetHint())+'</p>'+
- (()=>{const p=onDemandDensityProfile(),names={auto:'Автоматически',light:'Лёгкие',medium:'Средние',dense:'Сытные'},manual=S.settings.onDemand?.densityManual||'auto';return '<p class="hint">'+esc(densityProfileHint(p))+'</p>'+(p.advanced?'<details><summary>Расширенные настройки плотности блюда</summary>'+sel('density-manual','Калорийность на 100 г',p.allowed.map(k=>[k,names[k]]),p.allowed.includes(manual)?manual:'auto')+'</details>':'');})()+sel('variant','Вариант пачки',Array.from({length:10},(_,i)=>[i,'Вариант '+(i+1)]),f.variant);
+ (()=>{const p=onDemandDensityProfile(),names={auto:'Автоматически',light:'Лёгкие',medium:'Средние',dense:'Сытные'},manual=S.settings.onDemand?.densityManual||'auto';return '<p class="hint">'+esc(densityProfileHint(p))+'</p>'+(p.advanced?'<details><summary>Расширенные настройки плотности блюда</summary>'+sel('density-manual','Калорийность на 100 г',p.allowed.map(k=>[k,names[k]]),p.allowed.includes(manual)?manual:'auto')+'</details>':'');})()+(V578_COLLECTION?'':sel('variant','Вариант пачки',Array.from({length:10},(_,i)=>[i,'Вариант '+(i+1)]),f.variant));
 }
 
 let KEY = MINI_APP?'moy-racion-tg-pending':'moy-racion-v1', telegramSession=null, telegramGate='loading';
@@ -1541,7 +1541,7 @@ function navUrl(r){let hash=r.feedId?r.tab+'/selection':r.tab+(r.set?'/'+r.set:'
 function navSaveScroll(){const current=history.state?.racionNav;if(current){const sc=$('#scroller');history.replaceState({...history.state,racionNav:{...current,scroll:sc?.scrollTop||0}},'');}const top=navSheets.get(navSheetIds.at(-1));if(top)top.scroll=$('#sheet-body')?.scrollTop||0;}
 function navRecord(route,replace=false){if(!navReady||navRestoring)return;if(navPendingRoot){navQueued=route;return;}if(!replace)navSaveScroll();const same=history.state?.racionNav&&navSignature(history.state.racionNav.route)===navSignature(route);if(!replace&&!same)navIndex++;history[replace||same?'replaceState':'pushState']({racionNav:{v:1,index:navIndex,route,scroll:replace||same?history.state?.racionNav?.scroll||0:0}},'',navUrl(route));}
 function navParents(target){const root=navRoot(),list=[root],add=r=>{if(navSignature(list.at(-1))!==navSignature(r))list.push(r);};const screen=tab=>({...root,tab});
- if(target.tab==='settings'){add(screen('settings'));if(target.set==='person'||target.set==='life-person'){
+ if(target.tab==='settings'&&target.set==='weekly-selection'){add(screen('collect'));}else if(target.tab==='settings'){add(screen('settings'));if(target.set==='person'||target.set==='life-person'){
   if(target.set==='life-person'&&target.lifeReturn!=='person')add({...screen('settings'),set:'life'});
   else {if(target.personReturn!=='root')add({...screen('settings'),set:target.personReturn||'family'});if(target.set==='life-person')add({...target,set:'person',feedId:null,overlays:[]});}
  }else if(target.set)add({...screen('settings'),set:target.set});}
@@ -1695,7 +1695,7 @@ function render() {
   if(verifiedBusy)return;
   if(!['shop','shopping-list','prices'].includes(S.ui.tab))marketVisit=false;
   if(!navSync())return;
-  if(weekSettingsDraft&&!(S.ui.tab==='settings'&&S.ui.set==='diet'))weekSettingsDraft=null;
+  if(weekSettingsDraft&&!(S.ui.tab==='settings'&&S.ui.set==='weekly-selection'))weekSettingsDraft=null;
   if(MINI_APP&&telegramSession&&Date.parse(telegramSession.expires_at)<=Date.now()){telegramSession=null;telegramGate='miniapp_session_expired';}
   if(MINI_APP&&!telegramSession){
     const waiting=telegramGate==='loading',paid=telegramGate==='miniapp_paid_required'||telegramGate==='expired';
@@ -2998,7 +2998,7 @@ function weekDraft(){
  const st=S.settings,q=st.onDemand||{};
  return {step:0, reached:0, meals:mealsCount(),diet:st.diet,allergens:[...(st.allergens||[])],forbidden:[...(st.forbidden||[])],oven:(st.equipment||[]).includes('oven'),preference:compatiblePreference(st.diet,st.allergens,st.foodPreference||'balanced'),preferenceReset:!preferenceAllowed(st.diet,st.allergens,st.foodPreference||'balanced'),legacyPrice:q.price===60,budget:Math.round(weeklyBudget()),price:q.price===60?100:q.price??null,difficulty:q.difficulty??null,time:Object.fromEntries(Object.keys(ON_MEALS).map(k=>[k,q.time?.[k]??null])),density:['light','medium','dense','auto'].includes(q.densityManual)?q.densityManual:'auto'};
 }
-function weekWizardStart(){weekSettingsDraft=weekDraft();openSettingsPage('diet');}
+function weekWizardStart(){weekSettingsDraft=weekDraft();openSettingsPage('weekly-selection');}
 function weekWizardCheck(d,stage,macros=true){
  if(S.people.length>8)return {ok:false,reason:'family_size_limit'};
  if(S.people.some(p=>p.age<18))return {ok:false,reason:'child_preview_unavailable'};
@@ -3032,7 +3032,7 @@ function weekWizardError(a){
 }
 function weekWizardView(){
  const d=weekSettingsDraft??=weekDraft(),v=$('#view'),step=d.step,base=weekWizardCheck(d,step);
- if(['family_size_limit','child_preview_unavailable'].includes(base.reason)){v.innerHTML=appbar('Настройки рациона','Недельный сбор',{back:true})+'<div class="panel"><p class="warn box" role="status">'+esc(weekWizardError(base))+'</p></div>';return;}
+ if(['family_size_limit','child_preview_unavailable'].includes(base.reason)){v.innerHTML=appbar('Настройки подбора','Недельный сбор',{back:true})+'<div class="panel"><p class="warn box" role="status">'+esc(weekWizardError(base))+'</p></div>';return;}
  const ts=S.people.map(p=>personTargets(p).E);
  const disabledOpt=(prop,val)=>{const copy={...d,[prop]:val};if(prop==='price'&&(!Number.isSafeInteger(copy.budget)||copy.budget<0||copy.budget>500000))copy.budget=0;const stage=prop==='price'?3:prop==='meals'?0:prop==='diet'?1:prop==='density'?5:4;const a=weekWizardCheck(copy,stage);return !a.ok&&!Object.is(d[prop],val);};
  const select=(key,label,values,selected,disabled=()=>false)=>'<label class="field"><span><em>'+esc(label)+'</em><select data-week="'+key+'">'+values.map(([k,t])=>'<option value="'+esc(k??'')+'"'+(Object.is(k,selected)?' selected':'')+(disabled(k)?' disabled':'')+'>'+esc(t+(disabled(k)?' — недоступно':''))+'</option>').join('')+'</select></span></label>';
@@ -3044,7 +3044,7 @@ function weekWizardView(){
  body='<div class="panel"><label class="field"><span><em>Бюджет семьи на неделю, ₽</em><input type="number" id="week-budget" inputmode="numeric" min="0" max="500000" step="1" required value="'+d.budget+'"></span></label><p class="hint">'+('Например: '+Math.round(S.people.reduce((sum,p)=>sum+personTargets(p).E,0)/100)*100+' ₽ в неделю. 0 — без ограничения.')+'</p>'+(d.legacyPrice?'<p class="hint">Прежний предел порции 60 ₽ больше не поддерживается. Проверьте выбранный предел перед сохранением.</p>':'')+'<p class="warn box" role="status" id="week-budget-warning" hidden></p>'+select('price','Цена обычной порции',WEEK_PRICES,d.price,k=>disabledOpt('price',k))+'</div>';}
  if(step===4){const roles=d.meals===3?['b','l','d']:['b','l','d','s'];body='<div class="panel">'+roles.map(m=>select('time-'+m,ON_MEALS[m],WEEK_TIMES,d.time[m],k=>!Object.is(d.time[m],k)&&!weekWizardCheck({...d,time:{...d.time,[m]:k}},4).ok)).join('')+select('difficulty','Сложность',WEEK_DIFFICULTY,d.difficulty,k=>disabledOpt('difficulty',k))+'<button class="btn ghost wide" id="week-relax">Снять ограничения времени и сложности</button></div>';}
  if(step===5){const dense=V71Settings.densityFor(ts,d.meals);const allowed=d.diet==='vegan'?[]:['light','medium','dense'].filter(x=>(x!=='light'||dense.maximum<=(d.meals===3?1500:d.meals===4?1700:1950))&&weekWizardCheck({...d,density:x},5).ok);const labels={light:'Лёгкие',medium:'Средние',dense:'Сытные'};const densityChoices=[['auto','Автоматически'],...allowed.map(x=>[x,labels[x]])];if(d.density!=='auto'&&!allowed.includes(d.density))densityChoices.push([d.density,labels[d.density]||d.density]);body='<div class="panel"><h3>Параметры на неделю</h3><p>Семья · '+S.people.length+' · '+d.meals+' приёма в день</p><p>Бюджет: '+(d.budget||'Без ограничения')+'</p><p>Плотность автоматически: '+({light:'лёгкие',medium:'средние',dense:'сытные',any:'любые'}[dense.preferred])+'</p><p class="hint">'+(base.counts?base.counts.map((n,i)=>d.meals===3&&i===3?'':ON_MEALS['blds'[i]]+': '+n).filter(Boolean).join(' · '):'')+'</p>'+(allowed.length||d.density!=='auto'?'<details'+(d.density==='auto'?'':' open')+'><summary>Глубокие настройки плотности</summary>'+select('density','Плотность',densityChoices,d.density,k=>k!=='auto'&&!allowed.includes(k))+'</details>':'')+'</div>';}
- v.innerHTML=appbar('Настройки рациона','Шаг '+(step+1)+' из 6',{back:true})+'<nav class="strip" aria-label="Шаги настройки">'+WEEK_STEPS.map((t,i)=>'<button data-week-step="'+i+'" class="'+(i===step?'on':'')+'" '+(i>d.reached?'disabled':'')+' aria-current="'+(i===step?'step':'false')+'">'+esc(t)+'</button>').join('')+'</nav>'+body+(step===1&&d.preferenceReset?'<p class="hint">Несовместимый вкусовой приоритет заменён на «Разнообразно». Ограничения питания сохранены.</p>':'')+(base.ok?'':'<p class="warn box" role="status">'+esc(weekWizardError(base))+'</p>')+'<div class="actions two"><button id="week-prev" class="btn ghost" '+(!step?'disabled':'')+'>Назад</button><button id="week-next" class="btn primary" '+(!base.ok?'disabled':'')+'>'+(step===5?'Сохранить':'Дальше')+'</button></div>';
+ v.innerHTML=appbar('Настройки подбора','Шаг '+(step+1)+' из 6',{back:true})+'<nav class="strip" aria-label="Шаги настройки">'+WEEK_STEPS.map((t,i)=>'<button data-week-step="'+i+'" class="'+(i===step?'on':'')+'" '+(i>d.reached?'disabled':'')+' aria-current="'+(i===step?'step':'false')+'">'+esc(t)+'</button>').join('')+'</nav>'+body+(step===1&&d.preferenceReset?'<p class="hint">Несовместимый вкусовой приоритет заменён на «Разнообразно». Ограничения питания сохранены.</p>':'')+(base.ok?'':'<p class="warn box" role="status">'+esc(weekWizardError(base))+'</p>')+'<div class="actions two"><button id="week-prev" class="btn ghost" '+(!step?'disabled':'')+'>Назад</button><button id="week-next" class="btn primary" '+(!base.ok?'disabled':'')+'>'+(step===5?'Сохранить':'Дальше')+'</button></div>';
  v.querySelectorAll('[data-week-step]').forEach(b=>b.onclick=()=>{d.step=+b.dataset.weekStep;render();});
  v.querySelectorAll('[data-week]').forEach(b=>b.onchange=()=>{const k=b.dataset.week, val=b.value; if(k.startsWith('time-'))d.time[k.slice(5)]=val?+val:null;else d[k]=['price','difficulty','meals'].includes(k)?val?+val:null:val;if(k==='diet'&&!preferenceAllowed(d.diet,d.allergens,d.preference)){d.preference='balanced';d.preferenceReset=true;}d.reached=Math.min(d.reached,step);render();});
  v.querySelectorAll('[data-week-alg]').forEach(b=>b.onchange=()=>{const k=b.dataset.weekAlg;d.allergens=b.checked?[...new Set([...d.allergens,k])]:d.allergens.filter(x=>x!==k);if(!preferenceAllowed(d.diet,d.allergens,d.preference)){d.preference='balanced';d.preferenceReset=true;}d.reached=Math.min(d.reached,step);render();});
@@ -3071,7 +3071,7 @@ function viewSettings() {
     v.querySelectorAll('[data-person]').forEach(b=>b.onclick=()=>editPerson(S.people.find(p=>p.id===b.dataset.person)));const add=$('#st-add-root');if(add)add.onclick=()=>editPerson(null);
     return;
   }
-  if(pg==='diet'){weekWizardView();return;}
+  if(pg==='weekly-selection'){weekWizardView();return;}
   if(pg==='person'){viewPersonSettings();return;}
   if(pg==='life-person'){viewLifePerson();return;}
   const title = SET_PAGES.find(x => x[0] === pg)?.[1] || 'Настройки';
@@ -3082,10 +3082,10 @@ function viewSettings() {
   if (pg === 'family') body = `<ul class="people">${S.people.map(p => { const t = personTargets(p); return `<li><button data-person="${p.id}"><span class="mono">${esc(p.name.slice(0, 1).toUpperCase())}</span><span><b>${esc(p.name)}</b><small>${p.sex === 'm' ? 'М' : 'Ж'}, ${p.age} лет, ${p.weight} кг · ${r0(t.E)} ккал, белок ${r0(t.P)} г</small></span>${ic('chev', 'sm')}</button></li>`; }).join('')}</ul>
     ${S.people.length < 10 ? '<button class="btn ghost wide" id="st-add">Добавить человека</button>' : '<p class="hint">Максимум 10 человек.</p>'}
     <p class="hint">Блюда общие для всей семьи, порции считаются по нормам каждого.</p>`;
-  if (pg === 'diet') body = `<div class="panel"><label class="field"><span><em>Бюджет на неделю для семьи, ₽</em><input id="st-week-budget" type="number" inputmode="numeric" min="0" step="100" value="${Math.round(weeklyBudget())}"></span></label><p class="hint">Ориентир по базовым ценам. Упаковки и холодильник уточняют стоимость закупки.</p>
+  if (pg === 'diet') body = `<div class="panel"><label class="field"><span><em>Бюджет на неделю для семьи, ₽</em><input id="st-week-budget" type="number" inputmode="numeric" min="0" step="100" value="${Math.round(weeklyBudget())}"></span></label><p class="hint">Например: ${Math.round(S.people.reduce((sum,p)=>sum+personTargets(p).E,0)/100)*100} ₽ в неделю. 0 — без ограничения.</p>
 <label class="field"><span><em>Вкусовой приоритет</em><select id="st-food-preference">${[['balanced','Разнообразно'],['meat','Больше мясных блюд'],['fish','Больше рыбы'],['plant','Больше растительных блюд']].map(([k,t])=>`<option value="${k}"${(st.foodPreference||'balanced')===k?' selected':''}>${t}</option>`).join('')}</select></span></label><p class="hint">Предпочтение увеличивает долю блюд, но не запрещает остальные продукты.</p>
     <label class="field"><span><em>Приёмов пищи в день</em><select id="st-meals">${[3,4,5].map(n => `<option value="${n}"${st.meals === n && !st.mealsAuto ? ' selected' : ''}>${n}</option>`).join('')}<option value="auto"${st.mealsAuto ? ' selected' : ''}>Автоматически по норме белка</option></select></span></label>
-    <div class="field col"><em>Длина рациона</em><div class="seg">${[[7,'7 дней'],[3,'3 дня']].map(([k, t]) => `<button class="${st.planLen === k ? 'on' : ''}" data-len="${k}">${t}</button>`).join('')}</div></div>
+    <div class="field col"><em>Длина рациона</em><div class="seg"><button class="on" data-len="7" disabled>7 дней</button></div></div>
     <label class="field"><span><em>Тип питания</em><select id="st-diet">${[['all','Обычное'],['nopork','Без свинины'],['pesc','Без мяса, с рыбой'],['veg','Вегетарианское'],['vegan','Веганское'],['nofish','Без рыбы'],['nodairy','Без молочного'],['noeggs','Без яиц']].map(([k, t]) => `<option value="${k}"${st.diet === k ? ' selected' : ''}>${t}</option>`).join('')}</select></span></label>
     <div class="field col"><em>Запрещённые продукты для всей семьи</em><div class="chipin"><input id="st-forb" placeholder="Например, грибы"><button class="btn ghost sm" id="st-forb-add">Добавить</button></div>${st.forbidden.length ? `<div class="chips">${st.forbidden.map((w, i) => `<button class="chip x" data-rmforb="${i}">${esc(w)}</button>`).join('')}</div>` : ''}</div></div>
     <h4>Время готовки по приёмам</h4><div class="panel collect-cooking">${onDemandMode()?onDemandControls():cookingControls()}</div>
@@ -3111,6 +3111,7 @@ function viewSettings() {
     <button class="btn ghost wide" id="sys-copy">Скопировать запрос и ответ</button>` : '<div class="empty"><h3>Запросов ещё не было</h3><p>Они появятся после проверки ключа или подбора нового блюда.</p></div>'}`;
   }
   if (pg === 'privacy') body = `<section class="panel privacy-documents"><h3>Документы сервиса</h3><p class="hint">Документы появятся здесь после публикации владельцем сервиса.</p></section>` +  `<p class="hint">Рацион, холодильник, семья и вкусы хранятся на этом устройстве. Удаление ниже не удаляет серверные данные подписки.</p><button class="btn ghost wide danger" id="st-wipe">Удалить все данные</button>`;
+  if(pg==='diet'&&V578_COLLECTION){const active=S.plan?.days.some(d=>d.slots.some(Boolean));body=(active?'<p class="hint">Текущий рацион сохранён. Параметры можно менять после завершения недели; при новой аллергии не употребляйте неподходящие блюда.</p>':'<p class="hint">Общие параметры рациона. Перед следующим сбором приложение проверит их совместимость.</p>')+body;}
   v.innerHTML = `${appbar(title, 'Настройки', {back: true})}${body}`;
   v.querySelectorAll('[data-life-person]').forEach(b=>b.onclick=()=>openSettingsPage('life-person',{personId:b.dataset.lifePerson,lifeReturn:'life'}));
   v.querySelectorAll('[data-theme-set]').forEach(b => b.onclick = () => { S.theme = b.dataset.themeSet; save(); render(); });
@@ -3118,9 +3119,10 @@ function viewSettings() {
   v.querySelectorAll('[data-person]').forEach(b => b.onclick = () => editPerson(S.people.find(p => p.id === b.dataset.person)));
   const on = (sel, ev, fn) => { const el = $(sel); if (el) el[ev] = fn; };
   on('#st-add', 'onclick', () => editPerson(null));
-  on('#st-meals', 'onchange', e => { if (e.target.value === 'auto') st.mealsAuto = true; else { st.mealsAuto = false; st.meals = +e.target.value; } planShapeChanged(); });
+  const changeGeneralDiet=async fn=>{if(pg!=='diet'||!V578_COLLECTION)return; if(S.plan?.days.some(d=>d.slots.some(Boolean))){render();toast('Текущая неделя сохранена. Измените настройки после её завершения.');return;}try{await verifiedMutation(()=>{fn(S.settings);S.settings.planLen=7;S.settings.weekSettingsVersion=0;S.settings.foodPreference=compatiblePreference(S.settings.diet,S.settings.allergens,S.settings.foodPreference||'balanced');if(S.plan&&!S.plan.days.some(d=>d.slots.some(Boolean)))S.plan=null;return true;});render();}catch(e){render();toast(e.message);}};
+  on('#st-meals', 'onchange', e => {const val=e.target.value;if(pg==='diet'&&V578_COLLECTION)return changeGeneralDiet(q=>{q.mealsAuto=val==='auto';if(!q.mealsAuto)q.meals=+val;}); if(val==='auto')st.mealsAuto=true;else{st.mealsAuto=false;st.meals=+val;}planShapeChanged();});
   v.querySelectorAll('[data-len]').forEach(b => b.onclick = () => { st.planLen = +b.dataset.len; planShapeChanged(); });
-  v.querySelectorAll('[data-alg]').forEach(b => b.onchange = () => { const k = b.dataset.alg, a = st.allergens = st.allergens || []; b.checked ? a.includes(k) || a.push(k) : a.splice(a.indexOf(k), 1); save(); render(); });
+  v.querySelectorAll('[data-alg]').forEach(b => b.onchange = () => {const k=b.dataset.alg,checked=b.checked;if(pg==='diet'&&V578_COLLECTION)return changeGeneralDiet(q=>{q.allergens=checked?[...new Set([...(q.allergens||[]),k])]:(q.allergens||[]).filter(x=>x!==k);});const a=st.allergens=st.allergens||[];checked?a.includes(k)||a.push(k):a.splice(a.indexOf(k),1);save();render();});
   on('#st-acc-check','onclick',async e=>{
     const button=e.currentTarget;if(button.disabled)return;button.disabled=true;button.textContent='Проверяем…';
     const input=$('#st-acc');input.disabled=true;st.accessKey=input.value.trim();const identity=apiIdentity();save();
@@ -3132,22 +3134,24 @@ function viewSettings() {
   on('#st-srv', 'onchange', e => { st.serverUrl = e.target.value.trim(); S.access = null; save(); render(); });
   on('#st-bot', 'onchange', e => { st.botUrl = e.target.value.trim(); save(); });
   if (pg === 'tastes') bindTastes(v);
-  on('#st-diet', 'onchange', e => { st.diet = e.target.value; save(); render(); });
+  on('#st-diet', 'onchange', e => {const val=e.target.value;if(pg==='diet'&&V578_COLLECTION)return changeGeneralDiet(q=>{q.diet=val;});st.diet=val;save();render();});
   v.querySelectorAll('[data-ondemand]').forEach(b=>b.onchange=()=>{
-   const st=S.settings, k=b.dataset.ondemand, value=b.value, q=st.onDemand||(st.onDemand={});
-   if(k.startsWith('time-')){const t=q.time||(q.time={});t[k.slice(5)]=value?+value:null;}
+   const st=S.settings, k=b.dataset.ondemand, value=b.value;
+   if(pg==='diet'&&V578_COLLECTION)return changeGeneralDiet(q=>{const a=q.onDemand||(q.onDemand={});if(k.startsWith('time-'))(a.time||(a.time={}))[k.slice(5)]=value?+value:null;else if(k==='density-manual')a.densityManual=value;else a[k]=value===''?null:+value;});
+   const q=st.onDemand||(st.onDemand={});if(k.startsWith('time-')){const t=q.time||(q.time={});t[k.slice(5)]=value?+value:null;}
    else if(k==='density-manual')q.densityManual=value;else q[k]=value===''?null:+value;
    save();render();
   });
   v.querySelectorAll('[data-sec]').forEach(b=>b.onclick=()=>{S.collect.sectionsBySlot[pattern().length+':'+b.dataset.slot]=Array.from({length:+b.dataset.sec+1},(_,i)=>i);save();render();});
-  v.querySelectorAll('[data-equipment]').forEach(b=>b.onchange=()=>{st.equipment=['stove',...Array.from(v.querySelectorAll('[data-equipment]:checked'),x=>x.dataset.equipment)];save();render();});
-  on('#st-week-budget','onchange',e=>{st.weeklyBudget=Math.max(0,+e.target.value||0);S.collect.budget=st.weeklyBudget*(S.plan?.len||st.planLen||7)/7;st.packDailyBudget=Math.round(st.weeklyBudget/famK()/7);save();render();});
-  on('#st-food-preference','onchange',e=>{st.foodPreference=e.target.value;save();});
-  const fa = () => { const x = $('#st-forb').value.trim(); if (x) { st.forbidden.push(x); save(); render(); } };
+  v.querySelectorAll('[data-equipment]').forEach(b=>b.onchange=()=>{const eq=['stove',...Array.from(v.querySelectorAll('[data-equipment]:checked'),x=>x.dataset.equipment)];if(pg==='diet'&&V578_COLLECTION)return changeGeneralDiet(q=>{q.equipment=eq;});st.equipment=eq;save();render();});
+  on('#st-week-budget','onchange',e=>{const val=Number(e.target.value);if(!Number.isSafeInteger(val)||val<0||val>500000||e.target.value.trim()===''){render();return toast('Введите бюджет от 0 до 500 000 ₽.');}if(pg==='diet'&&V578_COLLECTION)return changeGeneralDiet(q=>{q.weeklyBudget=val;S.collect.budget=val;q.packDailyBudget=Math.round(val/famK()/7);});st.weeklyBudget=val;S.collect.budget=val*(S.plan?.len||st.planLen||7)/7;st.packDailyBudget=Math.round(val/famK()/7);save();render();});
+  on('#st-food-preference','onchange',e=>{const val=e.target.value;if(pg==='diet'&&V578_COLLECTION)return changeGeneralDiet(q=>{q.foodPreference=val;});st.foodPreference=val;save();});
+  const fa = () => { const x=$('#st-forb').value.trim();if(x){if(pg==='diet'&&V578_COLLECTION)return changeGeneralDiet(q=>{q.forbidden=[...new Set([...(q.forbidden||[]),x])];});st.forbidden.push(x);save();render();}};
   on('#st-forb-add', 'onclick', fa); on('#st-forb', 'onkeydown', e => { if (e.key === 'Enter') fa(); });
-  v.querySelectorAll('[data-rmforb]').forEach(b => b.onclick = () => { st.forbidden.splice(+b.dataset.rmforb, 1); save(); render(); });
+  v.querySelectorAll('[data-rmforb]').forEach(b => b.onclick = () => {const i=+b.dataset.rmforb;if(pg==='diet'&&V578_COLLECTION)return changeGeneralDiet(q=>{q.forbidden.splice(i,1);});st.forbidden.splice(i,1);save();render();});
   v.querySelectorAll('[data-med]').forEach(b => b.onchange = () => { st.medical[b.dataset.med] = b.checked; save(); });
   on('#sys-copy', 'onclick', async () => { const t = Array.from(v.querySelectorAll('pre.code')).map(x => x.textContent).join('\n\n'); try { await navigator.clipboard.writeText(t); toast('Скопировано'); } catch (e) { toast('Не удалось скопировать'); } });
+  if(pg==='diet'&&V578_COLLECTION){const d=weekDraft();const active=S.plan?.days.some(day=>day.slots.some(Boolean));if(active){v.querySelectorAll('input,select,[data-rmforb],#st-forb-add,[data-len]').forEach(e=>e.disabled=true);}else{const feasible=(next,stage=5)=>weekWizardCheck(next,stage).ok;for(const opt of v.querySelectorAll('#st-food-preference option'))if(!opt.selected&&!preferenceAllowed(d.diet,d.allergens,opt.value))opt.disabled=true;for(const opt of v.querySelectorAll('#st-meals option'))if(!opt.selected&&opt.value!=='auto'&&!feasible({...d,meals:+opt.value}))opt.disabled=true;for(const opt of v.querySelectorAll('[data-ondemand] option')){if(opt.selected)continue;const k=opt.closest('select').dataset.ondemand,val=opt.value,next=k.startsWith('time-')?{...d,time:{...d.time,[k.slice(5)]:val?+val:null}}:{...d,[k==='density-manual'?'density':k]:k==='density-manual'?val:val?+val:null};if(!feasible(next))opt.disabled=true;}}}
   on('#st-wipe', 'onclick', () => sheet(`<h3>Удалить все данные?</h3><p>Профили, рацион, пометки и ключ будут удалены с этого устройства.</p><div class="actions two"><button class="btn ghost" id="w-no">Отмена</button><button class="btn primary" id="w-yes">Удалить</button></div>`, b => { $('#w-no', b).onclick = closeSheet; $('#w-yes', b).onclick = async () => {try{await STAGE_STORE.eraseVerified(KEY,{confirmed:true});location.reload();}catch(e){toast(storageMessage(e));}}; }));
 }
 function keyPageHtml() {
@@ -3388,7 +3392,7 @@ function planShapeChanged() {
   else { if (S.plan && !S.plan.days.some(d => d.slots.some(Boolean))) S.plan = null; save(); render(); }
 }
 function openSettingsPage(page,extra={}) {
-  if(page==='diet'&&S.ui.set!=='diet'&&!weekSettingsDraft)weekSettingsDraft=weekDraft();
+  if(page==='weekly-selection'&&S.ui.set!=='weekly-selection'&&!weekSettingsDraft)weekSettingsDraft=weekDraft();
   S.ui.tab='settings';S.ui.set=page;Object.assign(S.ui,extra);save();render();focusSettingsHeading();
 }
 function focusSettingsHeading(){const heading=$('#view .appbar h1');if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});}}
