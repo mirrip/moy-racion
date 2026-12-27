@@ -12,7 +12,7 @@ export function precheckStockCapacity(ctx,catalog,manifest){
   const q=by.get(id),mandatory=Math.min(g,b.mandatoryUse?.[id]||0),priority=Math.min(g,Math.max(mandatory,b.priorityUse?.[id]||0));
   if(!q||!Number.isInteger(q.recipes)||q.recipes<0||!Number.isFinite(q.onePersonUpper)||q.onePersonUpper<0||!Number.isFinite(g)||g<0)throw Error('stock_capacity_invalid');
   const cap=q.onePersonUpper*n;
-  if(q.recipes===0){warnings.push({id,reason:'no_recipe_catalog',grams:g,originalMandatory:mandatory,originalPriority:priority,upper:0,unavoidableMandatory:mandatory});if(mandatory<=E)for(const k of keys)if(b[k])delete b[k][id];continue;}
+  if(q.recipes===0){warnings.push({id,reason:'no_recipe_catalog',grams:g,originalMandatory:mandatory,originalPriority:priority,upper:0,unavoidableMandatory:mandatory});/* Diagnostic only: even a zero-eligible product remains represented in the compatible-stock request; never remove a physical amount here. */continue;}
   // Upper is a conservative V496 model diagnostic. Do not equate it with feasibility or make it a new hard limit.
   if(priority>cap+E)warnings.push({id,reason:'capacity_upper',grams:g,originalMandatory:mandatory,originalPriority:priority,upper:cap,unavoidableMandatory:Math.max(0,mandatory-cap)});
  }
