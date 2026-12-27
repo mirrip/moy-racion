@@ -2133,6 +2133,277 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 .stock-card.stock-reserved{border-color:#c4a84e;box-shadow:inset 4px 0 0 #c4a84e,var(--surface-polish)}
 .stream-dish .dish-visual{width:100%;aspect-ratio:4/3;overflow:hidden}
 
+
+/* V587 design-refine — append after the existing inline style rules.
+   Only garden theme. No JS/DOM, no purchase/date/stock/solver change. */
+:root[data-theme="garden"] {
+  --ux-text: #f4f0e2;
+  --ux-secondary: #cad9c9;
+  --ux-muted: #b7c9b8;
+  --ux-focus: #f3dfa9;
+}
+
+/* Shared composition: keep existing photo and green surfaces. */
+:root[data-theme="garden"] #view > .appbar:not(.appbar-simple) {
+  min-height: 72px;
+  padding-block: 12px;
+  margin-bottom: 16px;
+}
+:root[data-theme="garden"] .appbar h1 { line-height: 1.12; overflow-wrap: anywhere; }
+:root[data-theme="garden"] .appbar .eyebrow { font-size: .6875rem; line-height: 1.45; }
+:root[data-theme="garden"] .appbar .iconbtn { flex: 0 0 44px; }
+:root[data-theme="garden"] #view > .hint { color: var(--ux-muted); font-size: .8125rem; line-height: 1.55; }
+:root[data-theme="garden"] #nav .tab { min-height: 68px; font-size: .6875rem; line-height: 1.25; }
+:root[data-theme="garden"] #nav .tab[aria-current="page"] { font-weight: 650; }
+:root[data-theme="garden"] #nav .tab:focus-visible { outline-offset: -3px; }
+
+/* Existing empty states: one concise visual focal point, intact content. */
+:root[data-theme="garden"] :is(.empty,.report-empty) { gap: 12px; padding: 22px; }
+:root[data-theme="garden"] :is(.empty,.report-empty) h3 {
+  font-size: clamp(1.75rem, 5.8vw, 2rem); line-height: 1.15; margin-block: 0;
+}
+:root[data-theme="garden"] :is(.empty,.report-empty) > p:not(.eyebrow) {
+  margin-block: 0; color: var(--ux-secondary); font-size: .875rem; line-height: 1.55;
+}
+:root[data-theme="garden"] :is(.empty,.report-empty) > .btn { margin-top: 6px; min-height: 48px; }
+:root[data-theme="garden"] .report-empty summary { min-height: 44px; }
+
+/* Ration and Feed: photo stays edge-to-edge; names and meal data are secondary. */
+:root[data-theme="garden"] .meals { gap: 14px; }
+:root[data-theme="garden"] .meal:has(.meal-photo) .mname {
+  line-height: 1.4; font-size: 1.1875rem; overflow-wrap: anywhere;
+}
+:root[data-theme="garden"] .meal :is(.mtype,.meta,.ingbox) { color: var(--ux-muted); }
+:root[data-theme="garden"] .meal .macro { flex-wrap: wrap; }
+:root[data-theme="garden"] .meal-status-actions > button { min-height: 44px; }
+:root[data-theme="garden"] .dcard .cname {
+  font-size: clamp(1.5rem, 5.8vw, 1.75rem); line-height: 1.2; overflow-wrap: anywhere;
+}
+:root[data-theme="garden"] .dcard .dc-actions :is(.fb,button) { min-height: 44px; }
+
+/* Products overview / Shopping list — do not touch product search or fridge form. */
+:root[data-theme="garden"] .fridge-entry { min-height: 64px; }
+:root[data-theme="garden"] .shopping-entry { min-height: 84px; padding: 16px; }
+:root[data-theme="garden"] .shopping-entry small { font-size: .75rem; color: var(--ux-muted); }
+:root[data-theme="garden"] .product-budget { padding: 18px; }
+:root[data-theme="garden"] .product-budget strong {
+  font-size: clamp(1.875rem, 7vw, 2.25rem); font-variant-numeric: tabular-nums;
+}
+:root[data-theme="garden"] .shop li button[data-check] {
+  min-height: 60px; padding: 10px 12px;
+  grid-template-columns: 22px minmax(0,1fr) auto; gap: 3px 8px;
+}
+:root[data-theme="garden"] .shop .nm { font-size: .9375rem; line-height: 1.35; }
+:root[data-theme="garden"] .shop .am { font-size: .8125rem; line-height: 1.4; }
+:root[data-theme="garden"] .shop .pr { font-size: .875rem; white-space: normal; text-align: right; }
+:root[data-theme="garden"] .shop li > :is([data-item-buy],[data-item-undo],a) {
+  min-height: 44px; align-content: center;
+}
+:root[data-theme="garden"] .shop li > a { font-size: .75rem; line-height: 1.3; }
+:root[data-theme="garden"] .shop li.shop-item-confirmed > b {
+  min-width: 0; font-size: .875rem; overflow-wrap: anywhere;
+}
+:root[data-theme="garden"] .shopping-options summary { min-height: 44px; font-size: .875rem; }
+
+/* Analytics — readability before density; retain range/state and caution. */
+:root[data-theme="garden"] .insight-daily small {
+  white-space: normal; font-size: .75rem; line-height: 1.4; color: var(--ux-muted);
+}
+:root[data-theme="garden"] .insight-daily b { white-space: normal; overflow-wrap: anywhere; }
+:root[data-theme="garden"] .insight-daily em { font-size: .6875rem; color: var(--ux-muted); }
+:root[data-theme="garden"] .insight-group small { font-size: .75rem; line-height: 1.4; }
+:root[data-theme="garden"] :is(.insight-mode-tabs,.insight-scope-tabs) button { min-height: 44px; }
+:root[data-theme="garden"] .analytics-caution p { font-size: .8125rem; line-height: 1.55; }
+
+/* Collection — screen controls and hierarchy only; no changes to input values. */
+:root[data-theme="garden"] .collect-budget em small { font-size: .75rem; }
+:root[data-theme="garden"] .collect-budget .budgetnote { font-size: .75rem; }
+:root[data-theme="garden"] .collect-options > summary { min-height: 44px; }
+:root[data-theme="garden"] .collect-setup .collect-actions .btn { font-size: .875rem; min-height: 48px; }
+
+/* Settings / subscription. Maintain existing routes and confirmations. */
+:root[data-theme="garden"] :is(.profile,.people button,.rows .row,.person-tile) {
+  min-height: 56px;
+}
+:root[data-theme="garden"] :is(.profile,.people button,.rows .row,.person-tile) small {
+  line-height: 1.4; color: var(--ux-muted); overflow-wrap: anywhere;
+}
+:root[data-theme="garden"] .settings-people { gap: 10px; }
+:root[data-theme="garden"] .privacy-documents h3 { line-height: 1.3; }
+
+/* Mobile: wrap rather than clip the labels; avoid touch target compression. */
+@media(max-width: 430px) {
+  :root[data-theme="garden"] .insight-daily > div {
+    grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px;
+  }
+  :root[data-theme="garden"] .shop li:has(>a) { flex-wrap: wrap; }
+  :root[data-theme="garden"] .shop li:has(>a) > a { flex-basis: 100%; text-align: right; padding-inline: 12px; }
+}
+@media(max-width: 350px) {
+  :root[data-theme="garden"] :is(.empty,.report-empty) { padding: 16px; }
+  :root[data-theme="garden"] .shop li button[data-check] { padding-inline: 8px; }
+  :root[data-theme="garden"] .collect-setup .collect-main .meal-difficulty {
+    grid-template-columns: minmax(0,1fr); gap: 6px;
+  }
+  :root[data-theme="garden"] .collect-setup .meal-difficulty-title { font-size: .75rem; }
+}
+@media(min-width: 700px) {
+  :root[data-theme="garden"] .meals { gap: 18px; }
+  :root[data-theme="garden"] #view > .appbar:not(.appbar-simple) { min-height: 84px; }
+}
+
+/* Motion/focus: keep all real statuses / undo timer and no hidden controls. */
+:root[data-theme="garden"] :is(.appbar,.meals,.shop,.collect-setup,.insight-card,.rows)
+  :is(button,input,select,textarea,summary,a):focus-visible {
+  outline: 2px solid var(--ux-focus); outline-offset: 3px;
+}
+:root[data-theme="garden"] .shop li button[data-check]:focus-visible { outline-offset: -3px; }
+@media(prefers-reduced-motion: reduce) {
+  :root[data-theme="garden"] :is(#nav,.appbar,.meals,.dcard,.shop,.collect-setup,.insight-card,.rows)
+   :is(.btn,.iconbtn,.daychip,.tab-ic,.fb,.row,.secbtn) {
+    transition: none !important;
+  }
+}
+
+/* Additive only; uses the existing garden tokens. No per-product controls. */
+.stock-suggestions{margin:0 0 1rem;max-height:17rem;overflow:auto;border:1px solid var(--line,#c9d8cb);border-radius:12px;background:var(--panel,#fffdf6)}
+.stock-suggestion{display:flex;align-items:center;min-height:44px;padding:12px 14px;cursor:pointer;font:inherit;color:inherit;border-bottom:1px solid var(--line,#c9d8cb)}
+.stock-suggestion:last-child{border-bottom:0}.stock-suggestion[aria-selected="true"],.stock-suggestion:hover{background:var(--soft,#edf3e9)}
+#fridge-name:focus-visible{outline:2px solid var(--green,#276442);outline-offset:2px}
+
+
+/* V589 follow-up — disabled purchases show a different affordance; no logic changes. */
+:root[data-theme="garden"] .shop li button[data-check]:disabled::before {
+  background:#16382d; border-color:#819886; box-shadow:none;
+}
+:root[data-theme="garden"] .shop li button[data-check]:disabled {
+  cursor:not-allowed;
+}
+:root[data-theme="garden"] .shop li button[data-check]:disabled .am { color:#b7c9b8; }
+:root[data-theme="garden"] .collect-setup .collect-actions > .btn:only-child { grid-column:1/-1; }
+/* Garden V1 — real V593 visual adaptation only. App handlers, solver and state unchanged. */
+:root[data-theme="garden"]{--garden-ink:#f4efe4;--garden-muted:#a9c2b5;--garden-line:#315145;--garden-panel:#112f26;--garden-gold:#e5d09c}
+:root[data-theme="garden"] body{background:#0b211b radial-gradient(ellipse at 78% -10%,#1d4b37 0,transparent 46%) fixed no-repeat;color:var(--garden-ink)}
+:root[data-theme="garden"] #app{max-width:1000px;background:none;border:0;box-shadow:none;padding-block:20px calc(105px + env(safe-area-inset-bottom))}
+:root[data-theme="garden"] #view>.appbar:not(.appbar-simple),:root[data-theme="garden"] #view>.appbar.appbar-simple{background:none;border:0;box-shadow:none;padding:0 0 8px;min-height:64px;margin:0 0 12px}
+:root[data-theme="garden"] #view>.appbar::before,:root[data-theme="garden"] #view>.appbar::after{display:none}
+:root[data-theme="garden"] #view>.appbar h1{font-size:clamp(29px,4vw,39px);line-height:1.12;letter-spacing:-.04em;text-shadow:none}
+:root[data-theme="garden"] #view>.appbar .eyebrow{letter-spacing:.11em;color:var(--garden-muted)}
+:root[data-theme="garden"] #view>.appbar .iconbtn{background:#17382c;border:1px solid var(--garden-line);border-radius:13px;box-shadow:none}
+:root[data-theme="garden"] #view[data-page="plan"] .strip{gap:7px;padding:0 1px 9px}
+:root[data-theme="garden"] #view[data-page="plan"] .strip .daychip{border-radius:13px;min-height:58px;box-shadow:none;flex:0 0 calc((100% - 42px)/7);min-width:0}
+:root[data-theme="garden"] #view[data-page="plan"] .strip .daychip:not(.on){background:#102e24;border-color:var(--garden-line);color:var(--garden-ink)}
+:root[data-theme="garden"] #view[data-page="plan"] .strip .daychip.on{background:var(--garden-gold);border-color:var(--garden-gold);color:#163127;box-shadow:none}
+:root[data-theme="garden"] #view[data-page="plan"] .strip .daychip .day-state{opacity:.9}
+:root[data-theme="garden"] #view[data-page="plan"] .dayhint{color:var(--garden-muted);margin:7px 0 11px}
+:root[data-theme="garden"] #view[data-page="plan"] .meals{gap:14px}
+:root[data-theme="garden"] #view[data-page="plan"] .meal:has(.meal-photo){border-radius:17px;border-color:var(--garden-line);background:var(--garden-panel);box-shadow:none;overflow:hidden}
+:root[data-theme="garden"] #view[data-page="plan"] .meal .meal-photo{aspect-ratio:unset;height:166px;max-height:166px;border-radius:0}
+:root[data-theme="garden"] #view[data-page="plan"] .meal:has(.meal-photo) .mname{background:transparent;color:var(--garden-ink);padding:11px 14px 6px;font-size:17px;font-weight:650;line-height:1.3}
+:root[data-theme="garden"] #view[data-page="plan"] .meal .meal-facts{background:transparent;gap:12px;padding:7px 14px 10px;min-height:0}
+:root[data-theme="garden"] #view[data-page="plan"] .meal .meal-facts span{line-height:1.2}
+:root[data-theme="garden"] #view[data-page="plan"] .meal-status-actions{padding:7px 12px 10px;border-top:1px solid var(--garden-line);gap:8px}
+:root[data-theme="garden"] #view[data-page="plan"] .meal-status-actions>button{min-height:40px;border-radius:10px;box-shadow:none}
+:root[data-theme="garden"] #view[data-page="plan"] .meal-status-actions>button:last-child{color:#92c9a6}
+:root[data-theme="garden"] #nav{background:#0d2b22f7;border:1px solid #3c5a48;border-radius:20px 20px 0 0;box-shadow:0 -6px 28px #06181077}
+:root[data-theme="garden"] #nav .tab{min-height:55px;box-shadow:none}
+:root[data-theme="garden"] #nav .tab[aria-current="page"]{background:#233e2e;border-radius:12px;color:var(--garden-gold)}
+:root[data-theme="garden"] #view[data-page="shop"] .garden-stats,:root[data-theme="garden"] #view[data-page="shopping-list"] .garden-stats{margin-bottom:13px}
+:root[data-theme="garden"] .garden-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px;background:var(--garden-panel);border:1px solid var(--garden-line);border-radius:16px;padding:15px 16px}
+:root[data-theme="garden"] .garden-stats>div{min-width:0}
+:root[data-theme="garden"] .garden-stats>div+div{border-left:1px solid var(--garden-line);padding-left:12px}
+:root[data-theme="garden"] .garden-stats small{display:block;color:var(--garden-muted);font-size:12px;line-height:1.3}
+:root[data-theme="garden"] .garden-stats strong{display:block;color:var(--garden-gold);font-size:clamp(17px,2.4vw,25px);line-height:1.25;margin-top:5px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+:root[data-theme="garden"] .garden-product-entries{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+:root[data-theme="garden"] .garden-product-entries :is(.fridge-entry,.shopping-entry){height:100%;margin:0;min-height:76px;border-radius:14px;background:var(--garden-panel);border:1px solid var(--garden-line);box-shadow:none}
+:root[data-theme="garden"] #view[data-page="shop"] .product-budget{border-radius:14px;background:var(--garden-panel);border:1px solid var(--garden-line);box-shadow:none;margin-block:12px}
+:root[data-theme="garden"] #view[data-page="shop"] .product-budget strong{font-family:var(--body);font-size:25px}
+:root[data-theme="garden"] #view[data-page="shopping-list"] .shop{border-radius:15px;border:1px solid var(--garden-line);background:var(--garden-panel);box-shadow:none}
+:root[data-theme="garden"] #view[data-page="shopping-list"] .garden-shop-title{display:flex;justify-content:space-between;color:var(--garden-muted);font-size:13px;margin:16px 0 8px}
+:root[data-theme="garden"] #view[data-page="shopping-list"] .shop li button[data-check]{min-height:54px;padding:9px 13px;grid-template-columns:22px minmax(0,1fr) minmax(82px,auto) minmax(64px,auto);gap:10px}
+:root[data-theme="garden"] #view[data-page="shopping-list"] .shop .nm{grid-column:2;grid-row:1;font-size:.9375rem;color:var(--garden-ink)}
+:root[data-theme="garden"] #view[data-page="shopping-list"] .shop .am{grid-column:3;grid-row:1;text-align:right;font-size:.8125rem;color:var(--garden-muted)}
+:root[data-theme="garden"] #view[data-page="shopping-list"] .shop .pr{grid-column:4;grid-row:1;text-align:right;white-space:normal;color:var(--garden-gold)}
+:root[data-theme="garden"] #view[data-page="shopping-list"] .shop li button[data-check]::before{grid-column:1;grid-row:1}
+:root[data-theme="garden"] #view[data-page="shopping-list"] .shop li button[data-check]:disabled .nm{color:#c1d0c6}
+:root[data-theme="garden"] #view[data-page="shopping-list"] .shop li button[data-check]:disabled .pr{color:#a7bba9}
+:root[data-theme="garden"] #view[data-page="fridge"] .stock-list{gap:10px;align-items:start;margin-top:12px}
+:root[data-theme="garden"] #view[data-page="fridge"] .stock-card.garden-stock{display:block;padding:0;border-radius:16px;border:1px solid var(--garden-line);background:var(--garden-panel);box-shadow:none;overflow:hidden}
+:root[data-theme="garden"] .garden-stock summary{min-height:78px;display:grid;grid-template-columns:minmax(0,1fr) max-content 22px;gap:11px;align-items:center;padding:13px 15px;cursor:pointer;list-style:none}
+:root[data-theme="garden"] .garden-stock summary::-webkit-details-marker{display:none}
+:root[data-theme="garden"] .garden-stock summary h3{margin:0 0 3px;font-size:15px;line-height:1.3;overflow-wrap:anywhere}
+:root[data-theme="garden"] .garden-stock summary b{font-size:19px;color:var(--garden-gold);text-align:right;white-space:nowrap;line-height:1.25}
+:root[data-theme="garden"] .garden-stock summary p{margin:3px 0 0;font-size:12px;color:var(--garden-muted)}
+:root[data-theme="garden"] .garden-stock summary p.garden-stock-review{color:#e5cda0;font-weight:650}
+:root[data-theme="garden"] .garden-stock .garden-stock-detail{border-top:1px solid var(--garden-line);padding:10px 12px}
+:root[data-theme="garden"] .garden-stock .stock-actions{gap:6px}
+:root[data-theme="garden"] .garden-stock .stock-actions button{min-height:40px}
+:root[data-theme="garden"] .garden-stock .stock-actions .btn{flex:1}
+:root[data-theme="garden"] .garden-stock .garden-stock-detail>p{margin:8px 0 0;color:var(--garden-muted)}
+:root[data-theme="garden"] .garden-stock[open] summary>.art-icon,:root[data-theme="garden"] .garden-stock[open] summary>svg{transform:rotate(90deg)}
+:root[data-theme="garden"] #fridge-editor{border-radius:16px;box-shadow:none;background:var(--garden-panel);margin-block:9px}
+:root[data-theme="garden"] #fridge-results{border-radius:11px;box-shadow:none}
+:root[data-theme="garden"] #fridge-results .stock-suggestion{min-height:44px}
+:root[data-theme="garden"] #view[data-page="stream"] .favorite-feed{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+:root[data-theme="garden"] #view[data-page="stream"] .stream-dish{background:var(--garden-panel);border:1px solid var(--garden-line);border-radius:16px;padding:0;overflow:hidden;box-shadow:none;display:flex;flex-direction:column}
+:root[data-theme="garden"] #view[data-page="stream"] .stream-dish .dish-visual{aspect-ratio:unset;height:135px;border-radius:0;box-shadow:none}
+:root[data-theme="garden"] #view[data-page="stream"] .stream-dish h3{margin:10px 12px 4px;font-size:15px;line-height:1.3;min-height:40px}
+:root[data-theme="garden"] #view[data-page="stream"] .stream-dish .hint{margin:0 12px 10px;flex:1;font-size:12px}
+:root[data-theme="garden"] #view[data-page="stream"] .stream-dish .actions{padding:8px 10px;border-top:1px solid var(--garden-line);margin:0;gap:7px}
+:root[data-theme="garden"] #view[data-page="stream"] .stream-dish .btn{min-height:40px;font-size:12px;padding-inline:5px}
+:root[data-theme="garden"] .garden-macro-panel{padding:0!important;background:none!important;border:0!important;box-shadow:none!important}
+:root[data-theme="garden"] .garden-macro-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:10px 0}
+:root[data-theme="garden"] .garden-macro-grid>div{background:var(--garden-panel);border:1px solid var(--garden-line);border-radius:14px;padding:13px 14px}
+:root[data-theme="garden"] .garden-macro-grid small{color:var(--garden-muted);display:block;font-size:12px}
+:root[data-theme="garden"] .garden-macro-grid strong{display:block;color:var(--garden-ink);font:650 clamp(14px,2vw,20px)/1.3 var(--body);margin-top:5px;overflow-wrap:anywhere}
+:root[data-theme="garden"] #view[data-page="analytics"] :is(.insight-card,.insight-group){border:1px solid var(--garden-line);background:var(--garden-panel);box-shadow:none;border-radius:15px}
+:root[data-theme="garden"] #view[data-page="collect"] .collect-summary{max-width:none;padding:17px 19px;margin:0 0 13px;background:var(--garden-panel);border:1px solid var(--garden-line);border-radius:16px}
+:root[data-theme="garden"] #view[data-page="collect"] .collect-summary>span{display:flex;flex-direction:column;align-items:flex-start;gap:3px}
+:root[data-theme="garden"] #view[data-page="collect"] .collect-summary .collect-filled{align-items:flex-end}
+:root[data-theme="garden"] #view[data-page="collect"] .collect-summary b{font-family:var(--body);font-size:clamp(21px,4vw,35px);font-weight:650;color:var(--garden-gold)}
+:root[data-theme="garden"] #view[data-page="collect"] .collect-setup{max-width:none;background:var(--garden-panel);border:1px solid var(--garden-line);box-shadow:none;border-radius:16px;padding:15px}
+:root[data-theme="garden"] #view[data-page="settings"]{max-width:740px;margin-inline:auto}
+:root[data-theme="garden"] #view[data-page="settings"] :is(.profile,.rows,.row,.keycard,.panel){border-radius:14px;box-shadow:none}
+:root[data-theme="garden"] #view[data-page="settings"] .profile{background:var(--garden-panel);border-color:var(--garden-line)}
+:root[data-theme="garden"] #view[data-page="settings"] .rows .row{min-height:57px}
+:root[data-theme="garden"] :is(.btn,input,select,.stock-card summary):focus-visible{outline:2px solid var(--garden-gold);outline-offset:3px}
+@media(min-width:850px){:root[data-theme="garden"] #view[data-page="stream"] .favorite-feed{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){
+ :root[data-theme="garden"] #app{padding-inline:13px}
+ :root[data-theme="garden"] #view[data-page="plan"] .strip{gap:4px;padding-bottom:9px}
+ :root[data-theme="garden"] #view[data-page="plan"] .strip .daychip{flex-basis:calc((100% - 24px)/7);min-height:52px;padding-inline:3px;border-radius:10px}
+ :root[data-theme="garden"] #view[data-page="plan"] .meal .meal-photo{height:180px;max-height:180px}
+ :root[data-theme="garden"] .garden-product-entries{grid-template-columns:1fr;gap:8px}
+ :root[data-theme="garden"] .garden-stats{gap:8px;padding:12px 10px}
+ :root[data-theme="garden"] .garden-stats>div+div{padding-left:7px}
+ :root[data-theme="garden"] .garden-stats small{font-size:10px}
+ :root[data-theme="garden"] #view[data-page="shopping-list"] .shop li button[data-check]{min-height:56px;grid-template-columns:21px minmax(0,1fr) auto;grid-template-rows:auto auto;gap:2px 9px}
+ :root[data-theme="garden"] #view[data-page="shopping-list"] .shop .am{grid-column:2;grid-row:2;text-align:left}
+ :root[data-theme="garden"] #view[data-page="shopping-list"] .shop .pr{grid-column:3;grid-row:1/span 2}
+ :root[data-theme="garden"] #view[data-page="shopping-list"] .shop li button[data-check]::before{grid-row:1/span 2}
+ :root[data-theme="garden"] .garden-stock summary{min-height:65px}
+ :root[data-theme="garden"] #view[data-page="stream"] .stream-dish .dish-visual{height:112px}
+ :root[data-theme="garden"] #view[data-page="stream"] .stream-dish h3{font-size:13px;margin-inline:8px}
+ :root[data-theme="garden"] #view[data-page="stream"] .stream-dish .actions{display:flex;flex-wrap:wrap;padding:6px}
+ :root[data-theme="garden"] #view[data-page="stream"] .stream-dish .actions .btn{flex:1 1 100%;min-height:40px}
+ :root[data-theme="garden"] .garden-macro-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+
+/* Browser visual polish; Garden only */
+:root[data-theme="garden"] #view[data-page="fridge"] .garden-stock>summary::before,
+:root[data-theme="garden"] #view[data-page="fridge"] .garden-stock>summary::after,
+:root[data-theme="garden"] .garden-macro-panel::before,
+:root[data-theme="garden"] .garden-macro-panel::after,
+:root[data-theme="garden"] #view[data-page="stream"] .stream-dish::before,
+:root[data-theme="garden"] #view[data-page="stream"] .stream-dish::after{display:none!important;content:none!important}
+:root[data-theme="garden"] #fridge-results{background:#16392b!important;color:#f4efe4!important;border:1px solid #315145!important;max-height:210px}
+:root[data-theme="garden"] #fridge-results .stock-suggestion{background:transparent!important;color:#f4efe4!important;border-color:#315145!important;min-height:44px}
+:root[data-theme="garden"] #fridge-results .stock-suggestion:is(:hover,:focus-visible,[aria-selected="true"]){background:#294637!important;color:#f4efe4!important}
+:root[data-theme="garden"] #fridge-add-product{background:#e5d09c!important;color:#183127!important}
+:root[data-theme="garden"] #fridge-add-product:hover{background:#efdcad!important;color:#183127!important}
+:root[data-theme="garden"] .garden-product-entries :is(.shopping-entry strong,.fridge-entry b){font-family:var(--body);font-size:16px;font-weight:650}
+:root[data-theme="garden"] #view[data-page="plan"] .strip .daychip.on :is(span,b,strong){color:#163127!important}
+
 </style>
 </head><body>
 <a class="skip-link" href="#view">К содержимому</a>
@@ -2145,11 +2416,11 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 <script src="analytics.js?v=20261226-v578"></script>
 <script src="packaging-data.js?v=1797949990"></script>
 <script src="pantry.js?v=1797949990"></script>
-<script src="stock-index-v585.js?v=20261227-v585"></script>
+<script src="stock-index-v585.js?v=20261227-v594-garden"></script>
 <script src="atelier.js?v=20261226-v578"></script>
 <script src="monthly-packs.js?v=1797949990"></script>
 <script src="dish-photos.js?v=1797949990"></script>
 <script src="pack-photos.js?v=1797949990"></script>
-<script type="module" src="main-idb-bootstrap-v579.mjs" data-racion-main-bootstrap data-state-key="moy-racion-v1" data-app-src="app.js?v=20261227-v585"></script>
+<script type="module" src="main-idb-bootstrap-v579.mjs" data-racion-main-bootstrap data-state-key="moy-racion-v1" data-app-src="app.js?v=20261227-v594-garden"></script>
 </body>
 </html>
