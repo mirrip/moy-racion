@@ -5,7 +5,7 @@ export function principalAnchors(ingredients,pm){const a=new Map();let total=0;f
 // The application already sends ALL compatible short-lived stock in mandatoryUse,
  // not just the lots ending this week. priorityUse adds the weekly medium-term share.
  // Ordinary long-term stock never acquires an exception just because it is abundant.
-export function urgentTarget(body,id){const stock=body.stock?.[id]||0,mandatory=body.mandatoryUse?.[id]||0,priority=body.priorityUse?.[id]||0;return Number.isFinite(stock)&&Number.isFinite(mandatory)&&Number.isFinite(priority)?Math.max(0,Math.min(stock,Math.max(mandatory,priority))):0;}
+export function urgentTarget(body,id){const stock=body.stock?.[id]||0,mandatory=body.mandatoryUse?.[id]||0;return Number.isFinite(stock)&&Number.isFinite(mandatory)?Math.max(0,Math.min(stock,mandatory)):0;}
 export function dueInGroup(body,pm,group,id){return groupKey(pm.get(id))===group?urgentTarget(body,id):0;}
 // User-approved V500: 5 total, at most 3 per meal category, no date scheduling.
 export function caps(body){return {week:Math.min(5,body.days),perMeal:Math.min(3,body.days)};}
