@@ -1,3 +1,4 @@
+import {isUndatedDryLot,lotUsableOn,compareUsableLots} from '../candidate-v587/undated-dry-stock.mjs';
 // Pure browser-side chronology: no new recipe, quantity, person or date assumptions.
 const EPS=1e-5, sum=a=>a.reduce((x,y)=>x+y,0), finite=x=>typeof x==='number'&&Number.isFinite(x);
 export function createChronologyScore({days,items,ledger,lots,startDay,productMap,upperDaily,nutrientUpper,principalAnchors,purchaseCalendar,isShort,familyWeekly,windowDays=3}) {
@@ -8,11 +9,11 @@ export function createChronologyScore({days,items,ledger,lots,startDay,productMa
    for(const k of Object.keys(m[d]))m[d][k]+=q.macro[k]; for(const[id,g]of Object.entries(q.grams))uses[d][id]=(uses[d][id]||0)+g;for(const g of q.groups)grp[d][g]=(grp[d][g]||0)+1;}
   let unknown=0,bad=0,excess=0;for(let j=0;j<n.length;j++)for(let d=0;d<days;d++)for(const[k,v]of Object.entries(n[j][d])){if(v.missing)unknown++;const cap=upperDaily[j][k];if(v.value>cap+EPS){bad++;excess+=(v.value/Math.max(EPS,cap)-1)**2}}
   const calendar=purchaseCalendar({len:days,ledger,days:draft},lots,startDay),packBad=calendar.filter(x=>!x.ok),packMass=sum(packBad.map(x=>finite(x.grams)?x.grams:100));
-  const stock=lots.filter(l=>l.verified===true&&finite(l.g)&&l.g>EPS&&Number.isInteger(l.acquiredDay)&&Number.isInteger(l.usableThroughDay)).map(l=>({...l,remaining:l.g,old:true}));
+  const stock=lots.filter(l=>l.verified===true&&finite(l.g)&&l.g>EPS&&(isUndatedDryLot(l)||Number.isInteger(l.acquiredDay)&&Number.isInteger(l.usableThroughDay))).map(l=>({...l,remaining:l.g,old:true}));
   // Use only feasible calendar openings, preserving acquisition day and expiry.
-  for(const p of calendar)if(p.ok)for(const e of p.days||[])if(Number.isInteger(e.day)&&Number.isInteger(e.through)&&finite(e.grams)&&e.grams>EPS)stock.push({id:p.id,remaining:e.grams,acquiredDay:startDay+e.day,usableThroughDay:startDay+e.through,opened:true,old:false,lotId:'new:'+p.id+':'+e.day});
+  for(const p of calendar)if(p.ok)for(const e of p.days||[])if(Number.isInteger(e.day)&&Number.isInteger(e.through)&&finite(e.grams)&&e.grams>EPS)stock.push({id:p.id,remaining:e.grams,acquiredDay:startDay+e.day,usableThroughDay:startDay+e.through,opened:true,verified:true,old:false,lotId:'new:'+p.id+':'+e.day});
   let shortage=0,shortageEvents=0,oldExpiry=0,oldEarly=0,oldUsed=0;
-  for(let d=0;d<days;d++){const now=startDay+d;for(const[id,amount]of Object.entries(uses[d])){let need=amount;const avail=stock.filter(l=>l.id===id&&l.remaining>EPS&&l.acquiredDay<=now&&l.usableThroughDay>=now).sort((a,b)=>a.usableThroughDay-b.usableThroughDay||Number(b.old)-Number(a.old)||a.acquiredDay-b.acquiredDay||String(a.lotId).localeCompare(String(b.lotId)));
+  for(let d=0;d<days;d++){const now=startDay+d;for(const[id,amount]of Object.entries(uses[d])){let need=amount;const avail=stock.filter(l=>l.id===id&&l.remaining>EPS&&lotUsableOn(l,now)).sort(compareUsableLots);
   for(const l of avail){if(need<=EPS)break;if(l.opened===false){l.opened=true;l.openedDay=now;if(l.storage!=='frozen'){if(!Number.isInteger(l.afterOpenDays)||l.afterOpenDays<1){shortageEvents++;continue;}l.usableThroughDay=Math.min(l.usableThroughDay,now+l.afterOpenDays-1);}}const take=Math.min(need,l.remaining);need-=take;l.remaining-=take;if(l.old&&isShort(id)){oldEarly+=d*take;oldUsed+=take;}}
   if(need>EPS){shortageEvents++;shortage+=need;}}for(const l of stock)if(l.old&&l.remaining>EPS&&l.usableThroughDay===now&&isShort(l.id))oldExpiry+=l.remaining;}
   let within=0,adjacent=0;for(let d=0;d<days;d++)for(const[g,v]of Object.entries(grp[d])){within+=Math.max(0,v-1);if(d&&grp[d-1][g])adjacent++;}
