@@ -2529,16 +2529,22 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 }
 :root #view[data-page="plan"] .plan-today-arrow{
  position:absolute;top:50%;transform:translateY(-50%);z-index:3;display:grid;place-items:center;
- min-width:36px;width:36px;height:44px;padding:0;border:0;background:transparent;color:var(--fg);
+ min-width:44px;width:44px;height:48px;padding:0;border:0;border-radius:0;box-shadow:none;
+ background:transparent;color:var(--fg);opacity:1;
 }
 :root #view[data-page="plan"] .plan-today-arrow[hidden]{display:none;}
-:root #view[data-page="plan"] .plan-today-left{left:0;justify-items:start;}
-:root #view[data-page="plan"] .plan-today-right{right:0;justify-items:end;}
-:root #view[data-page="plan"] .plan-today-arrow span{
- display:grid;place-items:center;width:25px;height:30px;border-radius:12px;background:var(--surface);border:1px solid var(--line);
- box-shadow:0 1px 5px var(--shade);font:500 24px/1 var(--body);pointer-events:none;
+:root #view[data-page="plan"] .plan-today-left{left:0;background:linear-gradient(to right,transparent,color-mix(in srgb,var(--good) 9%,transparent),transparent);}
+:root #view[data-page="plan"] .plan-today-right{right:0;background:linear-gradient(to left,transparent,color-mix(in srgb,var(--good) 9%,transparent),transparent);}
+:root #view[data-page="plan"] .plan-today-arrow svg{
+ display:block;width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:2.8;
+ stroke-linecap:round;stroke-linejoin:round;pointer-events:none;
 }
 :root #view[data-page="plan"] .plan-today-arrow:focus-visible{outline:2px solid currentColor;outline-offset:-3px;border-radius:12px;}
+/* Reserve exactly the arrow's 44px gutter, without touching native scroll/snap geometry. */
+:root #view[data-page="plan"] .plan-date-strip[data-plan-today-side="left"]{transform:scaleX(var(--plan-arrow-fit,1));transform-origin:right center;}
+:root #view[data-page="plan"] .plan-date-strip[data-plan-today-side="right"]{transform:scaleX(var(--plan-arrow-fit,1));transform-origin:left center;}
+:root #view[data-page="plan"] .plan-date-strip .daychip>span,
+:root #view[data-page="plan"] .plan-date-strip .daychip>b{transform:scaleX(var(--plan-arrow-counter,1));}
 
 :root #view[data-page="plan"] .plan-date-strip{
  display:flex;gap:0;align-items:stretch;overflow-x:auto;overflow-y:hidden;
@@ -2602,14 +2608,14 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 <div id="toast" role="status" hidden></div>
 <script src="data.js?v=1797949990"></script>
 <script src="nutrition-data.js?v=1797949990"></script>
-<script src="analytics.js?v=20261229-v636"></script>
+<script src="analytics.js?v=20261229-v637"></script>
 <script src="packaging-data.js?v=1797949990"></script>
 <script src="pantry.js?v=1797949990"></script>
 <script src="stock-index-v585.js?v=20261227-v594-garden"></script>
-<script src="atelier.js?v=20261229-v636"></script>
+<script src="atelier.js?v=20261229-v637"></script>
 <script src="monthly-packs.js?v=1797949990"></script>
 <script src="dish-photos.js?v=1797949990"></script>
 <script src="pack-photos.js?v=1797949990"></script>
-<script type="module" src="main-idb-bootstrap-v579.mjs" data-racion-main-bootstrap data-state-key="moy-racion-v1" data-app-src="app.js?v=20261229-v636"></script>
+<script type="module" src="main-idb-bootstrap-v579.mjs" data-racion-main-bootstrap data-state-key="moy-racion-v1" data-app-src="app.js?v=20261229-v637"></script>
 </body>
 </html>
