@@ -384,8 +384,14 @@ function weeklyManualPut(i,amount,acquiredDay=null){requireVerifiedMutation();
  const m=weeklyModules,cat=stockIdentityCatalog();if(!m||cat.version!==RacionStockIndex.catalog.version)throw Error('Справочник ещё не готов. Остатки сохранены.');
  normalizeStockIdentity();
  const p=stockIdentity(i);
- if(!p){if(amount===0){RacionPantry.remove(S.fridge,i);return false;}throw Error('Выберите продукт из списка');}
- const today=weekDayNumber(menuToday());const result=RacionStockIndex.putStock(m,S.fridge,cat,p,amount,today,acquiredDay,crypto.randomUUID());S.fridge=result.fridge;return result.unknownAdded;
+ if(!p){if(amount===0){const ix=S.fridge.items.findIndex(row=>row.id===i.id&&row.name===i.name&&row.unit===i.unit&&row.amount===i.amount);if(ix>=0){S.fridge.items.splice(ix,1);S.fridge.revision=(S.fridge.revision||0)+1;}return false;}throw Error('Выберите продукт из списка');}
+ const today=weekDayNumber(menuToday());
+ // A zero manual amount removes only the targeted physical product. The native operation
+ // clears all its live lots, while receipts, package preferences and the current ration stay intact.
+ const remaining=amount===0?S.fridge.items.filter(row=>stockIdentity(row)?.id!==p.id):null;
+ const result=RacionStockIndex.putStock(m,S.fridge,cat,p,amount,today,acquiredDay,crypto.randomUUID());
+ if(remaining){if(result.fridge.weeklyLots?.lots?.some(l=>l.id===p.id&&l.g>1e-5))throw Error('Не удалось удалить остаток.');result.fridge.items=remaining;}
+ S.fridge=result.fridge;return result.unknownAdded;
 }
 
 const V71Settings=(()=>{
@@ -3007,7 +3013,8 @@ function stockCatalog() {
   return [...map.values()].sort((a,b)=>a.name.localeCompare(b.name,'ru'));
 }
 function openFridge(from='shop') { S.ui.fridgeReturn=from; S.ui.tab='fridge'; S.ui.set=null; save(); render(); if(!weeklyModules)weeklyImports().then(()=>{if(S.ui.tab==='fridge'&&$('#fridge-editor')?.hidden)render();}).catch(()=>{}); }
-function fridgeHtml() { return `<button class="fridge-entry" id="s-fridge"><span class="medal">${ic('fridge')}</span><span><b>Мой холодильник</b><small>Продуктов: ${S.fridge.items.length} · остатки и упаковки</small></span>${ic('chev')}</button>`; }
+function fridgeVisibleItems(items=S.fridge.items){return items.filter(i=>i.amount===null||Number.isFinite(i.amount)&&i.amount>1e-5);}
+function fridgeHtml() { return `<button class="fridge-entry" id="s-fridge"><span class="medal">${ic('fridge')}</span><span><b>Мой холодильник</b><small>Продуктов: ${fridgeVisibleItems().length} · остатки и упаковки</small></span>${ic('chev')}</button>`; }
 function bindFridge() { const b=$('#s-fridge'); if(b)b.onclick=()=>openFridge(); const prices=$('#s-prices');if(prices)prices.onclick=()=>{S.ui.tab='prices';save();render();};bindStore(); }
 function quantityOptions(i,selected) {
   return (i.unit==='ml' ? [['ml','мл'],['l','л']] : i.unit==='pcs' ? [['pcs','шт.'],['g','г'],['kg','кг']] : [['g','г'],['kg','кг']]).map(([v,t])=>`<option value="${v}"${v===selected?' selected':''}>${t}</option>`).join('');
@@ -3213,7 +3220,8 @@ async function fridgeInputLimit609(p,contemplatedRaw,contemplatedUnit){
 }
 
 function viewFridge() {
- const items=S.fridge.items.filter(i=>i.amount===null||i.amount>1e-5).slice().sort((a,b)=>a.name.localeCompare(b.name,'ru'));
+ const fridgeAtRender=S.fridge,revisionAtRender=fridgeAtRender.revision;
+ const items=fridgeVisibleItems().sort((a,b)=>a.name.localeCompare(b.name,'ru'));
  $('#view').innerHTML=`${appbar('Мой холодильник','Остатки для следующих рационов',{back:true})}<button class="btn primary wide" id="fridge-add-product">${ic('plus')} Добавить продукт</button>
  <section class="panel gap" id="fridge-editor" hidden><h2 class="stock-form-title">Остаток продукта</h2><form id="fridge-form">
  <label>Продукт<input id="fridge-name" maxlength="100" autocomplete="off" required placeholder="Название продукта" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="fridge-results"></label><div class="stock-suggestions" id="fridge-results" role="listbox" aria-label="Продукты из каталога"></div>
@@ -3270,7 +3278,7 @@ function viewFridge() {
  $('#fridge-cancel').onclick=()=>render();
  document.querySelectorAll('[data-stock-edit]').forEach(b=>b.onclick=()=>open(items[+b.dataset.stockEdit]));
  document.querySelectorAll('[data-stock-pack]').forEach(b=>b.onclick=()=>packageSheet(items[+b.dataset.stockPack]));document.querySelectorAll('[data-stock-storage]').forEach(b=>b.onclick=()=>weeklyStorageSheet(items[+b.dataset.stockStorage]));
- document.querySelectorAll('[data-stock-remove]').forEach(b=>b.onclick=async()=>{try{await weeklyImports();await verifiedMutation(()=>{weeklyManualPut(items[+b.dataset.stockRemove],0);syncFridgeHome();return true;});render();}catch(e){toast(e.message);}});
+ document.querySelectorAll('[data-stock-remove]').forEach(b=>b.onclick=async()=>{try{const item=items[+b.dataset.stockRemove];if(!item)throw Error('Продукт уже удалён.');await weeklyImports();await verifiedMutation(()=>{if(S.fridge!==fridgeAtRender||S.fridge.revision!==revisionAtRender)throw Error('Остатки изменились. Повторите удаление.');weeklyManualPut(item,0);syncFridgeHome();return true;});render();}catch(e){if(S.fridge!==fridgeAtRender||S.fridge.revision!==revisionAtRender)render();toast(e.message);}});
 }
 
 function selectedPriceStore() { const id=activeShopStore();return {id,name:SHOP_NETWORKS[id].name}; }
