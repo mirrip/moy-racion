@@ -1648,6 +1648,7 @@ function navUrl(r){let hash=r.feedId?r.tab+'/selection':r.tab+(r.set?'/'+r.set:'
 function navSaveScroll(){const current=history.state?.racionNav;if(current){const sc=$('#scroller');history.replaceState({...history.state,racionNav:{...current,scroll:sc?.scrollTop||0}},'');}const top=navSheets.get(navSheetIds.at(-1));if(top)top.scroll=$('#sheet-body')?.scrollTop||0;}
 function navRecord(route,replace=false){if(!navReady||navRestoring)return;if(navPendingRoot){navQueued=route;return;}if(!replace)navSaveScroll();const same=history.state?.racionNav&&navSignature(history.state.racionNav.route)===navSignature(route);if(!replace&&!same)navIndex++;history[replace||same?'replaceState':'pushState']({racionNav:{v:1,index:navIndex,route,scroll:replace||same?history.state?.racionNav?.scroll||0:0}},'',navUrl(route));}
 function navParents(target){const root=navRoot(),list=[root],add=r=>{if(navSignature(list.at(-1))!==navSignature(r))list.push(r);};const screen=tab=>({...root,tab});
+ if(!['plan','analytics','more'].includes(target.tab))add(screen('more'));
  if(target.tab==='settings'&&target.set==='weekly-selection'){add(screen('collect'));}else if(target.tab==='settings'){add(screen('settings'));if(target.set==='person'||target.set==='life-person'){
   if(target.set==='life-person'&&target.lifeReturn!=='person')add({...screen('settings'),set:'life'});
   else {if(target.personReturn!=='root')add({...screen('settings'),set:target.personReturn||'family'});if(target.set==='life-person')add({...target,set:'person',feedId:null,overlays:[]});}
@@ -1660,7 +1661,13 @@ function navInit(){if(navReady||typeof history==='undefined'||!S.onboarded||!S.p
  if(S.feed?.active&&!S.feed.navId)S.feed.navId='feed_'+crypto.randomUUID();
  let desired=navSnapshot(),stored=history.state?.racionNav;navReady=true;
  if(stored?.v===1){navIndex=stored.index;if(navBase(stored.route)===navBase(desired)){navInitialOverlays=stored.route.overlays||[];history.replaceState({racionNav:{...stored,route:{...desired,overlays:navInitialOverlays}}},'',navUrl({...desired,overlays:navInitialOverlays}));}else if(navIndex===0&&!navIsRoot(desired))navRecord(desired);else navRecord(desired,true);return;}
- const hash=location.hash.slice(1).split('/');if(['plan','stream','shop','analytics','collect','settings','fridge','prices','shopping-list'].includes(hash[0])){desired={...desired,tab:hash[0],set:hash[0]==='settings'?(hash[1]||null):null,personId:hash[2]?decodeURIComponent(hash[2]):desired.personId,feedId:null};Object.assign(S.ui,desired);delete S.ui.overlays;delete S.ui.feedId;}
+ const hash=location.hash.slice(1).split('/');if(['plan','stream','shop','analytics','collect','settings','fridge','prices','shopping-list','more'].includes(hash[0])){
+  let personId=desired.personId,malformed=false;try{if(hash[2])personId=decodeURIComponent(hash[2]);}catch{malformed=true;}
+  // A broken copied/deep URL must not stop bootstrap or leave a storage owner
+  // with no interface. Stay in a known view without touching any profile data.
+  desired=malformed?(hash[0]==='settings'?{...navRoot(),tab:'settings',set:'family'}:navRoot()):{...desired,tab:hash[0],set:hash[0]==='settings'?(hash[1]||null):null,personId,feedId:null};
+  Object.assign(S.ui,desired);delete S.ui.overlays;delete S.ui.feedId;
+ }
  const path=navParents(desired);navIndex=0;history.replaceState({racionNav:{v:1,index:0,route:path[0],scroll:0}},'',navUrl(path[0]));for(const route of path.slice(1))navRecord(route);
 }
 function navHideSheet(){const el=$('#sheet');if(el)el.hidden=true;document.body.classList.remove('sheeted');const sc=$('#scroller'),nav=$('#nav');if(sc)sc.inert=false;if(nav)nav.inert=false;closeSheet.after=null;sheet.returnFocus=null;}
@@ -1756,9 +1763,9 @@ function applyTheme() {
 /* Lucide SVG subset (ISC/MIT) plus original navigation glyphs; see site/licenses/lucide.txt. */
 const IC = {"plan":"<rect x=\"3\" y=\"5\" width=\"18\" height=\"16\" rx=\"4\" fill=\"currentColor\" fill-opacity=\".09\"/><path d=\"M7 3v4m10-4v4M3 10h18\"/><path d=\"m8 15 2.5 2.5L16 12\"/>","stream":"<path d=\"M15 18h-5\" /><path d=\"M18 14h-8\" /><path d=\"M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-4 0v-9a2 2 0 0 1 2-2h2\" /><rect width=\"8\" height=\"4\" x=\"10\" y=\"6\" rx=\"1\" />","shop":"<path d=\"M4 9h16l-1.5 10a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2z\" fill=\"currentColor\" fill-opacity=\".1\"/><path d=\"M8 9V6a4 4 0 0 1 8 0v3M9 14h6\"/>","collect":"<path d=\"M5 10h14v7a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4z\" fill=\"currentColor\" fill-opacity=\".1\"/><path d=\"M3 10h18M2 13h3m14 0h3M9 7c-2-2 2-3 0-5m6 5c-2-2 2-3 0-5\"/>","analytics":"<path d=\"M4 20h16M6 16v-4m6 4V8m6 8V4\"/><circle cx=\"6\" cy=\"9\" r=\"1\" fill=\"currentColor\"/><circle cx=\"12\" cy=\"5\" r=\"1\" fill=\"currentColor\"/><circle cx=\"18\" cy=\"2\" r=\"1\" fill=\"currentColor\"/>","gear":"<path d=\"M14 17H5\" />\n  <path d=\"M19 7h-9\" />\n  <circle cx=\"17\" cy=\"17\" r=\"3\" />\n  <circle cx=\"7\" cy=\"7\" r=\"3\" />","look":"<path d=\"M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z\" /><circle cx=\"13.5\" cy=\"6.5\" r=\".5\" fill=\"currentColor\" /><circle cx=\"17.5\" cy=\"10.5\" r=\".5\" fill=\"currentColor\" /><circle cx=\"6.5\" cy=\"12.5\" r=\".5\" fill=\"currentColor\" /><circle cx=\"8.5\" cy=\"7.5\" r=\".5\" fill=\"currentColor\" />","family":"<path d=\"M18 21a8 8 0 0 0-16 0\" /><circle cx=\"10\" cy=\"8\" r=\"5\" /><path d=\"M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3\" />","dish":"<path d=\"m16 2-2.3 2.3a3 3 0 0 0 0 4.2l1.8 1.8a3 3 0 0 0 4.2 0L22 8\" /><path d=\"M15 15 3.3 3.3a4.2 4.2 0 0 0 0 6l7.3 7.3c.7.7 2 .7 2.8 0L15 15Zm0 0 7 7\" /><path d=\"m2.1 21.8 6.4-6.3\" /><path d=\"m19 5-7 7\" />","heart":"<path d=\"M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5\" />","shield":"<path d=\"M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z\" /><path d=\"M9 12h6\" /><path d=\"M12 9v6\" />","key":"<path d=\"M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z\" /><circle cx=\"16.5\" cy=\"7.5\" r=\".5\" fill=\"currentColor\" />","history":"<path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\" /><path d=\"M3 3v5h5\" />","data":"<ellipse cx=\"12\" cy=\"5\" rx=\"9\" ry=\"3\" /><path d=\"M3 5V19A9 3 0 0 0 21 19V5\" /><path d=\"M3 12A9 3 0 0 0 21 12\" />","code":"<path d=\"m18 16 4-4-4-4\" /><path d=\"m6 8-4 4 4 4\" /><path d=\"m14.5 4-5 16\" />","chev":"<path d=\"m9 18 6-6-6-6\" />","back":"<path d=\"m15 18-6-6 6-6\" />","leaf":"<path d=\"M11 20a10 10 0 0010-10 25.9 25.9 0 00-1.04-7.281 1 1 0 00-1.755-.325C15.833 5.5 13 5.5 9.8 6.1A7 7 0 0011 20\" /><path d=\"M2 21a5 5 0 012.911-4.544C7.613 15.212 8.351 15.24 11 13\" />","plus":"<path d=\"M5 12h14\" /><path d=\"M12 5v14\" />","down":"<path d=\"m6 9 6 6 6-6\" />","fridge":"<path d=\"M5 6a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6Z\" /><path d=\"M5 10h14\" /><path d=\"M15 7v6\" />"};
 if(typeof RacionAtelier!=='undefined')Object.assign(IC,RacionAtelier.icons);
-const ic = (n, cls = '') => typeof RacionAtelier!=='undefined'?RacionAtelier.art(n,cls):`<svg class="ic ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n]||IC.leaf}</svg>`;
+const ic = (n, cls = '') => n==='more'?`<svg class="ic ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>`:typeof RacionAtelier!=='undefined'?RacionAtelier.art(n,cls):`<svg class="ic ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n]||IC.leaf}</svg>`;
 function appbar(title, sub, opts = {}) {
-  return `<header class="appbar${opts.back?' appbar-simple':''}">${opts.back ? `<button class="iconbtn" data-back aria-label="Назад">${ic('back')}</button>` : ''}<div class="ab-t"><p class="eyebrow">${ic(({plan:'plan',analytics:'analytics',collect:'collect',stream:'stream',shop:'shop',fridge:'fridge',prices:'price','shopping-list':'shop',settings:'gear'})[S.ui.tab]||'leaf','section-mark')}${sub || 'Мой рацион'}</p><h1 class="gt">${title}</h1></div>${opts.back ? '' : `<button class="iconbtn" data-gear aria-label="Настройки">${ic('gear')}</button>`}</header>`;
+  return `<header class="appbar${opts.back?' appbar-simple':''}">${opts.back ? `<button class="iconbtn" data-back aria-label="Назад">${ic('back')}</button>` : ''}<div class="ab-t"><p class="eyebrow">${ic(({plan:'plan',analytics:'analytics',collect:'collect',stream:'stream',shop:'shop',fridge:'fridge',prices:'price','shopping-list':'shop',settings:'gear',more:'more'})[S.ui.tab]||'leaf','section-mark')}${sub || 'Мой рацион'}</p><h1 class="gt">${title}</h1></div>${opts.back || opts.hideGear ? '' : `<button class="iconbtn" data-gear aria-label="Настройки">${ic('gear')}</button>`}</header>`;
 }
 const kbju = n => `<span class="k"><b>${r0(n.kcal)}</b> ккал</span><span>Б ${r0(n.p)}</span><span>Ж ${r0(n.f)}</span><span>У ${r0(n.c)}</span>`;
 function bindSurfaceLight() {
@@ -1810,7 +1817,8 @@ function render() {
   }
   applyTheme(); if(rollWeek()===false)return;
   const vk = (S.feed && S.feed.active) ? 'feed' : S.ui.tab + (S.ui.set || ''); const changed = vk !== lastView; if (changed) { if(vk==='analytics')S.ui.analyticsTrendOffset=0; const sc = $('#scroller'); if (sc) sc.scrollTop = 0; window.scrollTo(0, 0); lastView = vk; }
-  document.querySelectorAll('.tab').forEach(b => { b.setAttribute('aria-current', b.dataset.tab === S.ui.tab ? 'page' : 'false'); b.disabled = !!autoRun; });
+  const primaryTab=['plan','analytics'].includes(S.ui.tab)?S.ui.tab:'more';
+  document.querySelectorAll('.tab').forEach(b => { b.setAttribute('aria-current', b.dataset.tab === primaryTab ? 'page' : 'false'); b.disabled = !!autoRun; });
   const v = $('#view');
   v.dataset.page = S.feed?.active ? 'feed' : !S.onboarded ? 'onboarding' : S.ui.tab;
   if (!S.onboarded || !S.people.length) { v.innerHTML = viewOnboard(); bindOnboard(); $('#nav').hidden = true; return; }
@@ -1822,8 +1830,35 @@ function render() {
     bindFeed(); $('#nav').hidden = true; return; }
   if (['settings','fridge','prices','shopping-list'].includes(S.ui.tab)) $('#nav').hidden = true;
   document.body.classList.remove('empty-stream');
-  ({plan: viewPlan, stream: viewStream, analytics: viewAnalytics, collect: viewCollect, shop: viewShop, 'shopping-list':viewShoppingList, fridge: viewFridge, prices: viewPrices, settings: viewSettings}[S.ui.tab] || viewPlan)();
+  ({plan: viewPlan, stream: viewStream, analytics: viewAnalytics, collect: viewCollect, shop: viewShop, 'shopping-list':viewShoppingList, fridge: viewFridge, prices: viewPrices, settings: viewSettings, more: viewMore}[S.ui.tab] || viewPlan)();
   bindSurfaceLight();
+}
+
+/* ---------- Ещё: existing public sections, no changes to collection or user data ---------- */
+function moreDestinations(){
+ const settings=Object.fromEntries(SET_PAGES.map(([id,label])=>[id,['settings/'+id,label,SET_IC[id]]]));
+ return [
+ ['collect','Сбор','collect'],['stream','Лента','stream'],
+ ['shop','Продукты','shop'],['fridge','Холодильник','fridge'],
+ ['shopping-list','Список покупок','shop'],['prices','Цены рациона','price'],
+ ['settings/family','Семья','family'],settings.key,
+ settings.life,settings.diet,
+ ['settings/weekly-selection','Настройки подбора','collect'],settings.tastes,
+ settings.health,settings.look,
+ settings.privacy,['settings','Настройки','gear']
+ ].filter(Boolean);
+}
+function openMoreDestination(route){
+ if(autoRun||verifiedBusy||!moreDestinations().some(([r])=>r===route))return;
+ if(route==='settings/weekly-selection'){weekWizardStart();return;}
+ if(route==='settings'||route.startsWith('settings/')){S.ui.prevTab='more';openSettingsPage(route.split('/')[1]||null);return;}
+ if(route==='fridge'){openFridge('more');focusSettingsHeading();return;}
+ S.ui.tab=route;S.ui.set=null;save();render();focusSettingsHeading();
+}
+function viewMore(){
+ const v=$('#view');
+ v.innerHTML=`${appbar('Ещё','Мой рацион',{hideGear:true})}<nav class="more-grid" aria-label="Все разделы">${moreDestinations().map(([route,label,icon])=>`<button type="button" class="more-tile" data-more-route="${esc(route)}"${autoRun?' disabled':''}><span class="more-tile-ic">${ic(icon)}</span><span class="more-tile-label">${esc(label)}</span></button>`).join('')}</nav>`;
+ v.querySelectorAll('[data-more-route]').forEach(button=>button.onclick=()=>openMoreDestination(button.dataset.moreRoute));
 }
 
 /* ---------- Онбординг / форма человека ---------- */
@@ -2263,7 +2298,7 @@ function viewAnalytics() {
     const shortfall = r.state === 'low' ? `До нижней границы ${fmt(r.min - v)} ${u}.` : r.state === 'high' ? `Выше верхней границы на ${fmt(v - r.max)} ${u}.` : '';
     const names = above ? Object.values(alert.people).join(', ') : '';
     return `<article class="nutrient state-${r.state}" data-nutrient="${n.id}" role="button" tabindex="0" aria-haspopup="dialog" aria-label="${esc(n.name)}: открыть календарь"><div class="nutrient-head">${nutrientIdentity(n)}<span class="range-state">${title}</span></div>
-      <div class="nutrient-amount">${unknown ? 'Не менее ' : ''}<b>${fmt(v)} ${esc(u)}</b><span> за выбранный период</span></div>
+      <div class="nutrient-amount">${unknown && v===0 ? '<b>—</b><span> Нет данных</span>' : `${unknown ? 'Не менее ' : ''}<b>${fmt(v)} ${esc(u)}</b><span> за выбранный период</span>`}</div>
       <div class="nutrient-band" role="img" aria-label="${esc(n.name + ': ' + title + '. ' + minimum + '. ' + maximum)}">
         <span class="range-zone range-low${r.min == null ? ' unavailable' : ''}"></span><span class="range-zone range-normal${r.min == null && r.max == null ? ' unavailable' : ''}"></span><span class="range-zone range-high${r.max == null ? ' unavailable' : ''}"></span>
         ${r.position == null ? '' : `<i class="range-marker" style="left:${r.position}%" aria-hidden="true"></i>`}</div>
@@ -3230,13 +3265,13 @@ function weekWizardView(){
 }
 
 function viewSettings() {
-  const st = S.settings, M = S.marks, v = $('#view');let pg=S.ui.set;if(['family','history','system','data'].includes(pg)){pg=pg==='data'?'privacy':null;S.ui.set=pg;}
-  if (!pg) {
+  const st = S.settings, M = S.marks, v = $('#view');let pg=S.ui.set;if(['history','system','data'].includes(pg)){pg=pg==='data'?'privacy':null;S.ui.set=pg;}
+  if (!pg||pg==='family') {
     const me = S.people[0], t = personTargets(me);
-    v.innerHTML = `${appbar('Настройки', 'Профиль и приложение', {back: true})}
+    v.innerHTML = `${appbar(pg==='family'?'Семья':'Настройки', 'Профиль и приложение', {back: true})}
     <div class="settings-people">${S.people.map((p,i)=>{const t=personTargets(p);return `<button class="profile" data-person="${esc(p.id)}"><span class="mono">${esc(p.name.slice(0,1).toUpperCase())}</span><span><b>${esc(p.name)}</b><small>${i===0?'Владелец':'Участник'} · ${r0(t.E)} ккал в день</small></span>${ic('chev')}</button>`}).join('')}</div>${S.people.length<10?'<button class="btn ghost wide" id="st-add-root">Добавить человека</button>':''}
-    <nav class="rows">${SET_PAGES.map(([k, t, s]) => `<button class="row" data-set="${k}"><span class="medal">${ic(SET_IC[k])}</span><span><b>${t}</b><small>${s}</small></span>${ic('chev', 'sm')}</button>`).join('')}</nav>
-    <p class="hint center">Мой рацион · версия 0.43.1</p>`;
+    ${pg==='family'?'':`<nav class="rows">${SET_PAGES.map(([k, t, s]) => `<button class="row" data-set="${k}"><span class="medal">${ic(SET_IC[k])}</span><span><b>${t}</b><small>${s}</small></span>${ic('chev', 'sm')}</button>`).join('')}</nav>
+    <p class="hint center">Мой рацион · версия 0.43.12</p>`}`;
     v.querySelectorAll('[data-set]').forEach(b => b.onclick = () => { openSettingsPage(b.dataset.set); });
     v.querySelectorAll('[data-person]').forEach(b=>b.onclick=()=>editPerson(S.people.find(p=>p.id===b.dataset.person)));const add=$('#st-add-root');if(add)add.onclick=()=>editPerson(null);
     return;
@@ -3640,8 +3675,8 @@ async function openTelegramMiniApp(){
 }
 
 /* ---------- Запуск ---------- */
-$('#nav div').innerHTML = [['plan','Рацион'],['stream','Лента'],['shop','Продукты'],['analytics','Аналитика'],['collect','Сбор']].map(([k, t]) => `<button class="tab" data-tab="${k}"><span class="tab-ic">${ic(k)}</span>${t}</button>`).join('');
-document.querySelectorAll('.tab').forEach(b => b.onclick = () => { if(b.dataset.tab==='plan'&&navReady){navGoRoot();return;}S.ui.tab = b.dataset.tab; S.ui.set = null; save(); render(); });
+$('#nav div').innerHTML = [['plan','Рацион'],['analytics','Аналитика'],['more','Ещё']].map(([k, t]) => `<button type="button" class="tab" data-tab="${k}"><span class="tab-ic">${ic(k)}</span>${t}</button>`).join('');
+document.querySelectorAll('.tab').forEach(b => b.onclick = () => { if(autoRun||verifiedBusy)return;if(b.dataset.tab==='plan'&&navReady){navGoRoot();return;}S.ui.tab = b.dataset.tab; S.ui.set = null; save(); render();focusSettingsHeading(); });
 window.addEventListener('popstate',e=>navPop(e.state));
 
 document.addEventListener('click', e => {
