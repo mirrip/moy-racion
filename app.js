@@ -3455,7 +3455,7 @@ function viewSettings() {
     v.innerHTML = `${appbar(pg==='family'?'Семья':'Настройки', 'Профиль и приложение', {back: true})}
     <div class="settings-people">${S.people.map((p,i)=>{const t=personTargets(p);return `<button class="profile" data-person="${esc(p.id)}"><span class="mono">${esc(p.name.slice(0,1).toUpperCase())}</span><span><b>${esc(p.name)}</b><small>${i===0?'Владелец':'Участник'} · ${r0(t.E)} ккал в день</small></span>${ic('chev')}</button>`}).join('')}</div>${S.people.length<10?'<button class="btn ghost wide" id="st-add-root">Добавить человека</button>':''}
     ${pg==='family'?'':`<nav class="rows">${SET_PAGES.map(([k, t, s]) => `<button class="row" data-set="${k}"><span class="medal">${ic(SET_IC[k])}</span><span><b>${t}</b><small>${s}</small></span>${ic('chev', 'sm')}</button>`).join('')}</nav>
-    <p class="hint center">Мой рацион · версия 0.43.21</p>`}`;
+    <p class="hint center">Мой рацион · версия 0.43.22</p>`}`;
     v.querySelectorAll('[data-set]').forEach(b => b.onclick = () => { openSettingsPage(b.dataset.set); });
     v.querySelectorAll('[data-person]').forEach(b=>b.onclick=()=>editPerson(S.people.find(p=>p.id===b.dataset.person)));const add=$('#st-add-root');if(add)add.onclick=()=>editPerson(null);
     return;
@@ -3858,44 +3858,49 @@ async function openTelegramMiniApp(){
  }catch(error){telegramGate=error?.code||'telegram_open_from_bot';telegramSession=null;render();}
 }
 
-/* Mobile navigation follows deliberate vertical scroll, not elastic or programmatic movement. */
+/* Mobile navigation follows deliberate vertical scroll by distance, not a timed animation. */
 function resetBottomNavScroll(){resetBottomNavScroll.run?.();}
-function bindBottomNavScroll(nav,sc,mobile,clock,isBusy){
+function bindBottomNavScroll(nav,sc,mobile,clock,isBusy,reduced,measureLimit){
  if(!nav||!sc||!mobile)return ()=>{};
- const doc=nav.ownerDocument,away='nav-scroll-away',instant='nav-scroll-immediate';
+ const doc=nav.ownerDocument,away='nav-scroll-away',property='--bottom-nav-scroll-offset';
  const readY=()=>Math.min(Math.max(0,sc.scrollHeight-sc.clientHeight),Math.max(0,sc.scrollTop));
- let lastY=readY(),direction=0,travel=0,intentUntil=0,intentDir=0,touch=null;
- const reveal=()=>{nav.classList.remove(away);direction=0;travel=0;};
- const reset=()=>{nav.classList.add(instant);reveal();lastY=readY();intentUntil=0;intentDir=0;touch=null;};
+ let lastY=readY(),offset=0,limit=0,intentUntil=0,intentDir=0,touch=null,full=false;
+ const apply=value=>{
+   const next=Math.max(0,Math.min(limit,value));
+   if(next!==offset){offset=next;nav.style.setProperty(property,offset+'px');}
+   const hidden=limit>0&&offset>=limit-.01;
+   if(hidden!==full){full=hidden;nav.classList.toggle(away,full);}
+ };
+ const measure=()=>{const n=measureLimit();limit=Number.isFinite(n)&&n>0?n:0;apply(offset);};
+ const clearIntent=()=>{intentUntil=0;intentDir=0;touch=null;};
+ const reset=()=>{apply(0);clearIntent();lastY=readY();measure();};
  const keyboardFocus=()=>{const el=doc.activeElement;if(!el||!nav.contains(el))return false;try{return el.matches(':focus-visible');}catch{return true;}};
- const unavailable=()=>!mobile.matches||nav.hidden||nav.inert||isBusy()||doc.body.classList.contains('sheeted')||doc.body.classList.contains('feeding')||keyboardFocus();
- const markIntent=d=>{if(!d)return;nav.classList.remove(instant);intentUntil=clock()+700;intentDir=d;};
- sc.addEventListener('touchstart',e=>{intentUntil=0;intentDir=0;direction=0;travel=0;lastY=readY();const p=e.touches?.length===1?e.touches[0]:null;touch=p?{x:p.clientX,y:p.clientY,prevY:p.clientY,axis:null}:null;},{passive:true});
- sc.addEventListener('touchmove',e=>{if(!touch||e.touches?.length!==1){touch=null;intentUntil=0;intentDir=0;return;}const p=e.touches[0],dx=Math.abs(p.clientX-touch.x),dy=Math.abs(p.clientY-touch.y);if(!touch.axis&&Math.max(dx,dy)>6)touch.axis=dy>dx?'vertical':'horizontal';if(touch.axis==='vertical')markIntent(Math.sign(touch.prevY-p.clientY));touch.prevY=p.clientY;},{passive:true});
+ const unavailable=()=>!mobile.matches||reduced?.matches===true||nav.hidden||nav.inert||isBusy()||doc.body.classList.contains('sheeted')||doc.body.classList.contains('feeding')||keyboardFocus();
+ const markIntent=d=>{if(!d)return;const now=clock();if(!intentUntil||now>intentUntil||!limit){measure();}intentUntil=now+700;intentDir=d;};
+ sc.addEventListener('touchstart',e=>{clearIntent();lastY=readY();const p=e.touches?.length===1?e.touches[0]:null;touch=p?{x:p.clientX,y:p.clientY,prevY:p.clientY,axis:null}:null;},{passive:true});
+ sc.addEventListener('touchmove',e=>{if(!touch||e.touches?.length!==1){clearIntent();return;}const p=e.touches[0],dx=Math.abs(p.clientX-touch.x),dy=Math.abs(p.clientY-touch.y);if(!touch.axis&&Math.max(dx,dy)>6)touch.axis=dy>dx?'vertical':'horizontal';if(touch.axis==='vertical')markIntent(Math.sign(touch.prevY-p.clientY));touch.prevY=p.clientY;},{passive:true});
  sc.addEventListener('touchend',()=>{touch=null;},{passive:true});
- sc.addEventListener('touchcancel',()=>{touch=null;intentUntil=0;intentDir=0;},{passive:true});
- sc.addEventListener('wheel',e=>{if(Math.abs(e.deltaY)>Math.abs(e.deltaX)&&!e.ctrlKey)markIntent(Math.sign(e.deltaY));else{intentUntil=0;intentDir=0;}},{passive:true});
+ sc.addEventListener('touchcancel',clearIntent,{passive:true});
+ sc.addEventListener('wheel',e=>{if(Math.abs(e.deltaY)>Math.abs(e.deltaX)&&!e.ctrlKey)markIntent(Math.sign(e.deltaY));else clearIntent();},{passive:true});
  sc.addEventListener('scroll',()=>{
    const y=readY(),delta=y-lastY;lastY=y;
-   if(unavailable()){reset();return;}
-   if(y<=8){reveal();return;}
-   if(Math.abs(delta)<.5)return;
-   const d=Math.sign(delta);
-   if(d>0&&(clock()>intentUntil||intentUntil===0||intentDir<=0)){direction=0;travel=0;return;}
-   if(d!==direction){direction=d;travel=0;}travel+=Math.abs(delta);
-   if(d<0&&travel>=10){reveal();return;}
-   if(d>0&&travel>=18&&y>28){nav.classList.add(away);travel=0;}
+   if(unavailable()){apply(0);clearIntent();return;}
+   if(y<=8){apply(0);return;}
+   if(delta===0)return;
+   if(delta>0&&(clock()>intentUntil||intentUntil===0||intentDir<=0))return;
+   apply(offset+delta);
  },{passive:true});
  nav.addEventListener('focusin',reset);
  doc.addEventListener('keydown',e=>{if(['Tab','PageUp','ArrowUp','Home'].includes(e.key))reset();});
  if(mobile.addEventListener)mobile.addEventListener('change',reset);else mobile.addListener?.(reset);
- return reset;
+ if(reduced?.addEventListener)reduced.addEventListener('change',reset);else reduced?.addListener?.(reset);
+ reset.measure=measure;reset();return reset;
 }
 
 /* ---------- Запуск ---------- */
 $('#nav div').innerHTML = [['plan','Рацион'],['analytics','Аналитика'],['more','Ещё']].map(([k, t]) => `<button type="button" class="tab" data-tab="${k}" aria-label="${t}"><span class="tab-ic">${ic(k)}</span><span class="tab-label">${t}</span></button>`).join('');
-resetBottomNavScroll.run=bindBottomNavScroll($('#nav'),$('#scroller'),window.matchMedia('(max-width:859px)'),()=>performance.now(),()=>!!(autoRun||verifiedBusy));
-let bottomNavWidth=window.innerWidth;window.addEventListener('resize',()=>{if(window.innerWidth!==bottomNavWidth){bottomNavWidth=window.innerWidth;resetBottomNavScroll();}},{passive:true});
+const bottomNavEl=$('#nav');resetBottomNavScroll.run=bindBottomNavScroll(bottomNavEl,$('#scroller'),window.matchMedia('(max-width:859px)'),()=>performance.now(),()=>!!(autoRun||verifiedBusy),window.matchMedia('(prefers-reduced-motion:reduce)'),()=>{const h=bottomNavEl.offsetHeight,b=parseFloat(getComputedStyle(bottomNavEl).bottom);return h>0?h+(Number.isFinite(b)?Math.max(0,b):0)+8:0;});
+let bottomNavWidth=window.innerWidth;window.addEventListener('resize',()=>{if(window.innerWidth!==bottomNavWidth){bottomNavWidth=window.innerWidth;resetBottomNavScroll();}else resetBottomNavScroll.run?.measure?.();},{passive:true});
 document.querySelectorAll('.tab').forEach(b => b.onclick = () => { if(autoRun||verifiedBusy)return;if(b.dataset.tab==='plan'&&navReady){navGoRoot();return;}S.ui.tab = b.dataset.tab; S.ui.set = null; save(); render();focusSettingsHeading(); });
 window.addEventListener('popstate',e=>navPop(e.state));
 
