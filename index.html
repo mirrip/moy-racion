@@ -2290,15 +2290,10 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 :root[data-theme="garden"] #view>.appbar h1{font-size:clamp(29px,4vw,39px);line-height:1.12;letter-spacing:-.04em;text-shadow:none}
 :root[data-theme="garden"] #view>.appbar .eyebrow{letter-spacing:.11em;color:var(--garden-muted)}
 :root[data-theme="garden"] #view>.appbar .iconbtn{background:#17382c;border:1px solid var(--garden-line);border-radius:13px;box-shadow:none}
-:root[data-theme="garden"] #view[data-page="plan"] .strip{gap:7px;padding:0 1px 9px}
-:root[data-theme="garden"] #view[data-page="plan"] .strip .daychip{border-radius:13px;min-height:58px;box-shadow:none;flex:0 0 calc((100% - 42px)/7);min-width:0}
-:root[data-theme="garden"] #view[data-page="plan"] .strip .daychip:not(.on){background:#102e24;border-color:var(--garden-line);color:var(--garden-ink)}
-:root[data-theme="garden"] #view[data-page="plan"] .strip .daychip.on{background:var(--garden-gold);border-color:var(--garden-gold);color:#163127;box-shadow:none}
-:root[data-theme="garden"] #view[data-page="plan"] .strip .daychip .day-state{opacity:.9}
 :root[data-theme="garden"] #view[data-page="plan"] .dayhint{color:var(--garden-muted);margin:7px 0 11px}
 :root[data-theme="garden"] #view[data-page="plan"] .meals{gap:14px}
 :root[data-theme="garden"] #view[data-page="plan"] .meal:has(.meal-photo){border-radius:17px;border-color:var(--garden-line);background:var(--garden-panel);box-shadow:none;overflow:hidden}
-:root[data-theme="garden"] #view[data-page="plan"] .meal .meal-photo{aspect-ratio:unset;height:166px;max-height:166px;border-radius:0}
+:root[data-theme="garden"] #view[data-page="plan"] .meal .meal-photo{width:100%;aspect-ratio:4/3;height:auto;max-height:none;object-fit:cover;border-radius:0}
 :root[data-theme="garden"] #view[data-page="plan"] .meal:has(.meal-photo) .mname{background:transparent;color:var(--garden-ink);padding:11px 14px 6px;font-size:17px;font-weight:650;line-height:1.3}
 :root[data-theme="garden"] #view[data-page="plan"] .meal .meal-facts{background:transparent;gap:12px;padding:7px 14px 10px;min-height:0}
 :root[data-theme="garden"] #view[data-page="plan"] .meal .meal-facts span{line-height:1.2}
@@ -2370,9 +2365,6 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 @media(min-width:850px){:root[data-theme="garden"] #view[data-page="stream"] .favorite-feed{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:600px){
  :root[data-theme="garden"] #app{padding-inline:13px}
- :root[data-theme="garden"] #view[data-page="plan"] .strip{gap:4px;padding-bottom:9px}
- :root[data-theme="garden"] #view[data-page="plan"] .strip .daychip{flex-basis:calc((100% - 24px)/7);min-height:52px;padding-inline:3px;border-radius:10px}
- :root[data-theme="garden"] #view[data-page="plan"] .meal .meal-photo{height:180px;max-height:180px}
  :root[data-theme="garden"] .garden-product-entries{grid-template-columns:1fr;gap:8px}
  :root[data-theme="garden"] .garden-stats{gap:8px;padding:12px 10px}
  :root[data-theme="garden"] .garden-stats>div+div{padding-left:7px}
@@ -2402,7 +2394,6 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 :root[data-theme="garden"] #fridge-add-product{background:#e5d09c!important;color:#183127!important}
 :root[data-theme="garden"] #fridge-add-product:hover{background:#efdcad!important;color:#183127!important}
 :root[data-theme="garden"] .garden-product-entries :is(.shopping-entry strong,.fridge-entry b){font-family:var(--body);font-size:16px;font-weight:650}
-:root[data-theme="garden"] #view[data-page="plan"] .strip .daychip.on :is(span,b,strong){color:#163127!important}
 
 /* Three primary sections; original surfaces and navigation hierarchy stay intact. */
 #nav div{grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -2515,6 +2506,56 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
    min-height:0;padding-block:0 4px;margin-block:0 6px;
  }
 }
+/* Plan calendar: three equal dates visible, native centered horizontal snap.
+   The two noninteractive spacers center even the first and last real date. */
+:root #view[data-page="plan"] .plan-date-strip{
+ display:flex;gap:0;align-items:stretch;overflow-x:auto;overflow-y:hidden;
+ padding:0;margin:0 0 12px;border-bottom:1px solid var(--line);scroll-padding-inline:0;
+ scroll-snap-type:x mandatory;scroll-behavior:auto;scrollbar-width:none;overscroll-behavior-x:contain;
+ touch-action:pan-x pan-y pinch-zoom;-webkit-overflow-scrolling:touch;
+}
+:root #view[data-page="plan"] .plan-date-strip::before,
+:root #view[data-page="plan"] .plan-date-strip::after{
+ content:"";display:block;flex:0 0 calc(100% / 3);min-width:0;pointer-events:none;
+}
+:root #view[data-page="plan"] .plan-date-strip .daychip{
+ box-sizing:border-box;flex:0 0 calc(100% / 3);width:auto;min-width:0;max-width:none;
+ min-height:48px;height:auto;padding:7px 4px 10px;margin:0;position:relative;
+ display:grid;grid-template-columns:1fr;grid-template-rows:auto auto;align-content:center;justify-items:center;gap:3px;
+ scroll-snap-align:center;text-align:center;border:0;border-radius:0;box-shadow:none;
+ background:transparent;color:var(--muted);opacity:1;transform:none;transition:none;
+}
+:root #view[data-page="plan"] .plan-date-strip .daychip.on{
+ background:transparent;color:var(--fg);border:0;box-shadow:none;
+}
+:root #view[data-page="plan"] .plan-date-strip .daychip:hover{
+ transform:none;border:0;box-shadow:none;background:transparent;
+}
+:root #view[data-page="plan"] .plan-date-strip .daychip>span{
+ grid-row:1;grid-column:1;font-family:var(--body);font-size:clamp(12px,3.8vw,15px);
+ font-weight:550;line-height:1.2;letter-spacing:0;text-transform:none;color:inherit;opacity:1;
+}
+:root #view[data-page="plan"] .plan-date-strip .daychip>b{
+ grid-row:2;grid-column:1;font-family:var(--body);font-size:12px;font-weight:400;line-height:1.2;color:inherit;
+}
+:root #view[data-page="plan"] .plan-date-strip .daychip.on>span{font-weight:650;}
+:root #view[data-page="plan"] .plan-date-strip .daychip::after{
+ content:"";position:absolute;inset:auto 27% 1px;width:auto;height:2px;border-radius:2px;background:currentColor;opacity:0;pointer-events:none;
+}
+:root #view[data-page="plan"] .plan-date-strip .daychip.on::after{opacity:.7;}
+:root #view[data-page="plan"] .plan-date-strip .daychip:focus-visible{outline:2px solid currentColor;outline-offset:-3px;}
+:root #view[data-page="plan"] .plan-day-content{min-width:0;touch-action:pan-y pinch-zoom;}
+:root #view[data-page="plan"] .plan-day-history{display:flex;justify-content:flex-end;margin:0 0 6px;}
+:root #view[data-page="plan"] .plan-history-action{
+ min-height:44px;padding:8px 0 8px 12px;border:0;border-radius:8px;background:transparent;color:var(--muted);
+ font:500 13px/1.3 var(--body);text-decoration:underline;text-underline-offset:3px;
+}
+:root #view[data-page="plan"] .plan-history-action:focus-visible{outline:2px solid currentColor;outline-offset:2px;}
+@media(prefers-reduced-motion:reduce){
+ :root #view[data-page="plan"] .plan-date-strip{scroll-behavior:auto;}
+ :root #view[data-page="plan"] .plan-date-strip .daychip{transition:none!important;}
+}
+
 </style>
 </head><body>
 <a class="skip-link" href="#view">К содержимому</a>
@@ -2524,14 +2565,14 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 <div id="toast" role="status" hidden></div>
 <script src="data.js?v=1797949990"></script>
 <script src="nutrition-data.js?v=1797949990"></script>
-<script src="analytics.js?v=20261228-v628"></script>
+<script src="analytics.js?v=20261228-v631"></script>
 <script src="packaging-data.js?v=1797949990"></script>
 <script src="pantry.js?v=1797949990"></script>
 <script src="stock-index-v585.js?v=20261227-v594-garden"></script>
-<script src="atelier.js?v=20261228-v628"></script>
+<script src="atelier.js?v=20261228-v631"></script>
 <script src="monthly-packs.js?v=1797949990"></script>
 <script src="dish-photos.js?v=1797949990"></script>
 <script src="pack-photos.js?v=1797949990"></script>
-<script type="module" src="main-idb-bootstrap-v579.mjs" data-racion-main-bootstrap data-state-key="moy-racion-v1" data-app-src="app.js?v=20261228-v628"></script>
+<script type="module" src="main-idb-bootstrap-v579.mjs" data-racion-main-bootstrap data-state-key="moy-racion-v1" data-app-src="app.js?v=20261228-v631"></script>
 </body>
 </html>
