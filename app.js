@@ -211,7 +211,7 @@ async function weeklyCollect({forceRefresh=false}={}){
   const computeProof591=({ctx:current,catalog})=>{const proof=capacityCompute591.computeInventoryCapacity({manifest:capacityManifest591.default,catalog,payload:current.wire.payload});/* Only independently checked full-client V2 proofs; unavailable manifest leaves original per-product quotas strict. Joint mass/energy proof remains separate. */return proof.ok===true&&proof.proofModel==='hydrator-mass-conservative-v2'?proof:{catalogVersion:catalog.version,products:{}};};
   ctx=combinedCap591.capCombinedStock(ctx,cat,computeProof591);
   combinedCap591.verifyCombinedStock(ctx,cat,computeProof591);
-  const [v513,policy,chronology,diversity,recipes]=await Promise.all([import('./candidate-v517/frontend-v517.mjs'),import('./candidate-v513/app-client-bounds.mjs'),import('./candidate-v587/arrange-v589.mjs'),import('./candidate-v513/weekly-diversity-v500.mjs'),import('./candidate-v513/recipe-hydrator.mjs')]);
+  const [v513,policy,chronology,diversity,recipes]=await Promise.all([import('./candidate-v517/frontend-v517.mjs'),import('./candidate-v513/app-client-bounds.mjs'),import('./candidate-v587/arrange-v589.mjs?v=20261229-v647'),import('./candidate-v513/weekly-diversity-v500.mjs'),import('./candidate-v513/recipe-hydrator.mjs')]);
   const checkCurrent=()=>{if(job.cancelled||S!==owner||S.plan!==plan||apiIdentity()!==identity||weeklySignature()!==signature)throw staleRequest();};
   checkCurrent();
   strict555.verifyStrictWire(ctx.strictStock,ctx.wire.payload);
@@ -3669,7 +3669,7 @@ function viewSettings() {
     v.innerHTML = `${appbar(pg==='family'?'Семья':'Настройки', 'Профиль и приложение', {back: true})}
     <div class="settings-people">${S.people.map((p,i)=>{const t=personTargets(p);return `<button class="profile" data-person="${esc(p.id)}"><span class="mono">${esc(p.name.slice(0,1).toUpperCase())}</span><span><b>${esc(p.name)}</b><small>${i===0?'Владелец':'Участник'} · ${r0(t.E)} ккал в день</small></span>${ic('chev')}</button>`}).join('')}</div>${S.people.length<10?'<button class="btn ghost wide" id="st-add-root">Добавить человека</button>':''}
     ${pg==='family'?'':`<nav class="rows">${SET_PAGES.map(([k, t, s]) => `<button class="row" data-set="${k}"><span class="medal">${ic(SET_IC[k])}</span><span><b>${t}</b><small>${s}</small></span>${ic('chev', 'sm')}</button>`).join('')}</nav>
-    <p class="hint center">Мой рацион · версия 0.43.46</p>`}`;
+    <p class="hint center">Мой рацион · версия 0.43.47</p>`}`;
     v.querySelectorAll('[data-set]').forEach(b => b.onclick = () => { openSettingsPage(b.dataset.set); });
     v.querySelectorAll('[data-person]').forEach(b=>b.onclick=()=>editPerson(S.people.find(p=>p.id===b.dataset.person)));const add=$('#st-add-root');if(add)add.onclick=()=>editPerson(null);
     return;

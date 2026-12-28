@@ -1,4 +1,4 @@
-import {arrangeV530 as prior} from '../candidate-v533/arrange-v533.mjs';
+import {arrangeV530 as prior} from '../candidate-v533/arrange-v533.mjs?v=20261229-v647';
 import {createChronologyScore} from '../candidate-v528/chronology-arranger-v528.mjs';
 import {deadlinePlacement} from './deadline-placer.mjs';
 export function arrangeV530(args,opts){

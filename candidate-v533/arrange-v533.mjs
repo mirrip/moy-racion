@@ -1,6 +1,6 @@
 import {arrangeChronologyV529} from './risk-placement-v533.mjs';
 import {createChronologyScore} from '../candidate-v528/chronology-arranger-v528.mjs';
-import {rebalanceCandidate,verifyFactorChange} from '../candidate-v530/portion-rebalance-v530.mjs';
+import {rebalanceCandidate,verifyFactorChange} from '../candidate-v530/portion-rebalance-v530.mjs?v=20261229-v647';
 // Downstream adapter always performs its original finalCalendarAudit and source checks.
 export function arrangeV530(args,{prepared,catalog,app,hydrateRecipe}){
  const base=arrangeChronologyV529(args);

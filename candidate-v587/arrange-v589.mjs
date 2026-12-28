@@ -2,7 +2,7 @@
 // Integrate this module with the candidate-v542 directory layout by changing the
 // import prefix only. No UI, recipe, ingredient, quota or food-safety changes.
 import {deadlineSearch,knownPrefixMassProof} from './deadline-search-v589.mjs';
-import {arrangeV530 as prior} from '../candidate-v542/arrange-v542.mjs';
+import {arrangeV530 as prior} from '../candidate-v542/arrange-v542.mjs?v=20261229-v647';
 import {finalCalendarAudit} from '../candidate-v521/final-calendar-audit-v521.mjs';
 import {verifyCappedAudit as verifyStrictStockAudit} from './cap-strict-stock.mjs';
 import {createChronologyScore,chronologyRankLess} from '../candidate-v528/chronology-arranger-v528.mjs';
