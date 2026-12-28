@@ -5,7 +5,7 @@ const fields=new Set(['version','requestId','start','inventoryRevision','profile
 const status=x=>Number.isInteger(x)&&x>=100&&x<=599?x:0;
 // API details are untrusted; keep only known names, never free-form messages, values or IDs.
 export function diagnosticErrorDetail(e={}){
- const candidates=[e.data?.detail,e.detail,e.data,e];
+ const candidates=[e?.data?.detail,e?.detail,e?.data,e];
  let reason='unknown',field='unknown';
  for(const x of candidates){const q=typeof x==='string'?x:x?.reason;if(reason==='unknown'&&safe(q,reasons)!=='unknown')reason=q;if(field==='unknown'&&safe(x?.field,fields)!=='unknown')field=x.field;}
  return {reason,...(field!=='unknown'?{field}:{})};
