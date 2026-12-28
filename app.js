@@ -2060,14 +2060,24 @@ function pastDay(j) { // j < 0: прошедший день из истории 
 }
 const PLAN_DATE_OFF_MIN=-7,PLAN_DATE_OFF_MAX=6;
 const planDateOffset=value=>Number.isFinite(Number(value))?Math.max(PLAN_DATE_OFF_MIN,Math.min(PLAN_DATE_OFF_MAX,Math.trunc(Number(value)))):0;
-function planRibbonSetPosition(strip,target){
+const planRibbonReduced=()=>!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+function planRibbonSetPosition(strip,target,smooth=false){
  if(!strip||!(strip.clientWidth>0)||!Number.isFinite(target))return false;
- strip.scrollLeft=Math.max(0,Math.min(Math.max(0,strip.scrollWidth-strip.clientWidth),target));return true;
+ const left=Math.max(0,Math.min(Math.max(0,strip.scrollWidth-strip.clientWidth),target));
+ if(smooth&&!planRibbonReduced()&&Math.abs(strip.scrollLeft-left)>1&&typeof strip.scrollTo==='function')strip.scrollTo({left,behavior:'smooth'});
+ else strip.scrollLeft=left;
+ return true;
 }
-function planRibbonCenter(strip,offset){
- const chip=strip?.querySelector('.daychip[data-off="'+offset+'"]');if(!chip||!(strip.clientWidth>0))return false;
+function planRibbonTarget(strip,offset){
+ const chip=strip?.querySelector('.daychip[data-off="'+offset+'"]');if(!chip||!(strip.clientWidth>0))return null;
  const a=strip.getBoundingClientRect(),b=chip.getBoundingClientRect(),target=strip.scrollLeft+b.left+b.width/2-(a.left+strip.clientWidth/2);
- return planRibbonSetPosition(strip,target);
+ return Math.max(0,Math.min(Math.max(0,strip.scrollWidth-strip.clientWidth),target));
+}
+function planRibbonCenter(strip,offset,smooth=false){
+ const target=planRibbonTarget(strip,offset);return target!==null&&planRibbonSetPosition(strip,target,smooth);
+}
+function planRibbonCentered(strip,offset){
+ const target=planRibbonTarget(strip,offset);return target!==null&&Math.abs(strip.scrollLeft-target)<=1;
 }
 function planRibbonReveal(strip,chip){
  if(!strip||!chip||!(strip.clientWidth>0))return;
@@ -2075,12 +2085,43 @@ function planRibbonReveal(strip,chip){
  if(b.left<left)planRibbonSetPosition(strip,strip.scrollLeft+b.left-left);
  else if(b.right>right)planRibbonSetPosition(strip,strip.scrollLeft+b.right-right);
 }
+function planRibbonTodaySide(strip){
+ const chip=strip?.querySelector('.daychip[data-off="0"]');if(!chip||!(strip.clientWidth>0))return 0;
+ const a=strip.getBoundingClientRect(),b=chip.getBoundingClientRect(),left=a.left,right=left+strip.clientWidth;
+ // Half a CSS pixel absorbs fractional thirds/rounding at a native snap boundary.
+ if(b.right<=left+.5)return -1;
+ if(b.left>=right-.5)return 1;
+ return 0;
+}
+function planRibbonAnimateSelection(root,strip,off){
+ if(!strip)return;
+ const valid=()=>strip.isConnected&&root.querySelector('.plan-date-strip')===strip&&S.ui.tab==='plan'&&planDateOffset(S.ui.off)===off&&strip.querySelector('.daychip[data-off="'+off+'"]')?.getAttribute('aria-pressed')==='true';
+ if(!valid())return;
+ if(planRibbonReduced()||typeof requestAnimationFrame!=='function'){planRibbonCenter(strip,off);return;}
+ // New view first paints at its preserved scroll position, then native smooth scroll.
+ let cancelled=false;
+ const cancel=()=>{cancelled=true;};
+ strip.addEventListener('pointerdown',cancel,{once:true,passive:true});strip.addEventListener('wheel',cancel,{once:true,passive:true});
+ requestAnimationFrame(()=>requestAnimationFrame(()=>{
+  strip.removeEventListener('pointerdown',cancel);strip.removeEventListener('wheel',cancel);
+  if(!cancelled&&valid())planRibbonCenter(strip,off,true);
+ }));
+}
+let planRibbonResizeBound=false,planRibbonRefresh=null;
 function bindPlanDateRibbon(root,strip,off,choose,previousPosition=null,previousFocus=null){
  if(!strip)return;
  if(Number.isFinite(previousPosition))planRibbonSetPosition(strip,previousPosition*strip.clientWidth);
  else planRibbonCenter(strip,off);
  const current=()=>strip.isConnected&&root.querySelector('.plan-date-strip')===strip&&S.ui.tab==='plan'&&planDateOffset(S.ui.off)===off;
  const chips=[...strip.querySelectorAll('.daychip[data-off]')];
+ const leftArrow=root.querySelector('[data-plan-today-left]'),rightArrow=root.querySelector('[data-plan-today-right]');
+ const updateArrows=()=>{if(!current())return;const side=planRibbonTodaySide(strip);if(leftArrow)leftArrow.hidden=side!==-1;if(rightArrow)rightArrow.hidden=side!==1;};
+ const returnToday=arrow=>{if(arrow&&!arrow.hidden&&current())choose(0,{focus:document.activeElement===arrow});};
+ if(leftArrow)leftArrow.onclick=()=>returnToday(leftArrow);
+ if(rightArrow)rightArrow.onclick=()=>returnToday(rightArrow);
+ // Scrolling only moves the ribbon and updates indicators; CSS native snap aligns slots.
+ strip.addEventListener('scroll',updateArrows,{passive:true});updateArrows();planRibbonRefresh=updateArrows;
+ if(!planRibbonResizeBound){planRibbonResizeBound=true;window.addEventListener('resize',()=>planRibbonRefresh?.(),{passive:true});}
  // Native scroll normally cancels click; keep a tiny passive guard for drag-generated clicks.
  let pointer=null,suppressPointerClick=false;
  strip.addEventListener('pointerdown',e=>{if(e.isPrimary===false){suppressPointerClick=true;return;}pointer={id:e.pointerId,x:e.clientX,y:e.clientY};suppressPointerClick=false;},{passive:true});
@@ -2117,12 +2158,18 @@ function viewPlan() {
     const cls=(j===off?' on':'')+(j===0?' today':'')+(j<0?' past':'')+' day-'+state;
     return `<button type="button" class="daychip${cls}" data-off="${j}" tabindex="${j===off?0:-1}" aria-pressed="${j===off}" aria-label="${name}, ${DOW[dt.getDay()]} ${date}: ${stateLabel}"><span>${name}</span><b>${date}</b></button>`; };
   const strip=Array.from({length:PLAN_DATE_OFF_MAX-PLAN_DATE_OFF_MIN+1},(_,i)=>chip(i+PLAN_DATE_OFF_MIN)).join('');
-  const ribbon=`<nav class="strip plan-date-strip" data-plan-today="${esc(today)}" aria-label="Дни рациона, смена дня в 01:00 МСК">${strip}</nav>`;
+  const ribbon=`<div class="plan-date-ribbon"><nav class="strip plan-date-strip" data-plan-today="${esc(today)}" aria-label="Дни рациона, смена дня в 01:00 МСК">${strip}</nav><button type="button" class="plan-today-arrow plan-today-left" data-plan-today-left aria-label="Вернуться к сегодняшнему дню" hidden><span aria-hidden="true">‹</span></button><button type="button" class="plan-today-arrow plan-today-right" data-plan-today-right aria-label="Вернуться к сегодняшнему дню" hidden><span aria-hidden="true">›</span></button></div>`;
   const choose=(value,{tap=false,focus=false}={})=>{if(S.ui.tab!=='plan'||autoRun||verifiedBusy||planDateOffset(S.ui.off)!==off)return;const j=planDateOffset(value),k=ti+j;
-    if(j===off){if(tap&&j>=0&&inPlan(k)&&S.plan.days[k].slots.some(Boolean))dayPassport(k);return;}
+    if(j===off){
+     const ribbon=v.querySelector('.plan-date-strip'),centered=planRibbonCentered(ribbon,j);
+     if(!centered||!tap){if(focus)ribbon?.querySelector('.daychip[data-off="'+j+'"]')?.focus({preventScroll:true});planRibbonCenter(ribbon,j,true);return;}
+     if(j>=0&&inPlan(k)&&S.plan.days[k].slots.some(Boolean))dayPassport(k);return;
+    }
     S.ui.off=j;if(inPlan(k))S.ui.day=k;save();render();
     const sc=$('#scroller');if(sc)sc.scrollTop=0;
-    if(focus){const selected=$('#view .plan-date-strip .daychip[data-off="'+j+'"]');if(selected)selected.focus({preventScroll:true});}
+    const updated=v.querySelector('.plan-date-strip');
+    if(focus)updated?.querySelector('.daychip[data-off="'+j+'"]')?.focus({preventScroll:true});
+    planRibbonAnimateSelection(v,updated,j);
   };
   const bindStrip=()=>{const st=v.querySelector('.plan-date-strip');bindPlanDateRibbon(v,st,off,choose,previousPosition,previousFocus);v.querySelectorAll('[data-completed]').forEach(b=>b.onclick=()=>completedMealsPage(+b.dataset.completed));consumeWeeklyReadyPulse(st,ti);};
   const sdt=new Date(addDays(menuToday(),off)+'T12:00:00'),dlabel=`${DOW[sdt.getDay()]}, ${sdt.getDate()} ${MON[sdt.getMonth()]}`;
@@ -3537,7 +3584,7 @@ function viewSettings() {
     v.innerHTML = `${appbar(pg==='family'?'Семья':'Настройки', 'Профиль и приложение', {back: true})}
     <div class="settings-people">${S.people.map((p,i)=>{const t=personTargets(p);return `<button class="profile" data-person="${esc(p.id)}"><span class="mono">${esc(p.name.slice(0,1).toUpperCase())}</span><span><b>${esc(p.name)}</b><small>${i===0?'Владелец':'Участник'} · ${r0(t.E)} ккал в день</small></span>${ic('chev')}</button>`}).join('')}</div>${S.people.length<10?'<button class="btn ghost wide" id="st-add-root">Добавить человека</button>':''}
     ${pg==='family'?'':`<nav class="rows">${SET_PAGES.map(([k, t, s]) => `<button class="row" data-set="${k}"><span class="medal">${ic(SET_IC[k])}</span><span><b>${t}</b><small>${s}</small></span>${ic('chev', 'sm')}</button>`).join('')}</nav>
-    <p class="hint center">Мой рацион · версия 0.43.33</p>`}`;
+    <p class="hint center">Мой рацион · версия 0.43.34</p>`}`;
     v.querySelectorAll('[data-set]').forEach(b => b.onclick = () => { openSettingsPage(b.dataset.set); });
     v.querySelectorAll('[data-person]').forEach(b=>b.onclick=()=>editPerson(S.people.find(p=>p.id===b.dataset.person)));const add=$('#st-add-root');if(add)add.onclick=()=>editPerson(null);
     return;
