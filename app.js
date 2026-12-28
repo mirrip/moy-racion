@@ -3081,7 +3081,7 @@ function packageSheet(i) {
 function fridgeAllocation(items=S.fridge.items){
  const forecast=currentWeekly();
  if(forecast&&!forecast.safetyReview?.length){
-  const today=weekDayNumber(menuToday()),start=weekDayNumber(S.plan.start),usedById={};
+  const today=weekDayNumber(menuToday()),start=weekDayNumber(S.plan.start),usedById={},expiryRisk649=new Set();
   if(weeklyModules){try{
    const cat=stockIdentityCatalog(),lots=weeklyModules.readWeeklyPantry(S.fridge,cat,today).lots.filter(l=>weeklyModules.lotUsableOn(l,today)).map(l=>({...l}));
    for(const [day,d] of S.plan.days.entries()){
@@ -3097,8 +3097,23 @@ function fridgeAllocation(items=S.fridge.items){
      }}
     }
    }
-  }catch{ /* no forecast of usage if the inventory cannot be checked */ }}
-  return items.map((item,index)=>{const p=stockIdentity(item),need=p?usedById[p.id]||0:0,used=item.amount==null?0:Math.min(item.amount,need);if(p)usedById[p.id]=Math.max(0,need-used);return {item,index,used,free:item.amount==null?null:Math.max(0,item.amount-used)};});
+   // Recheck the still-live forecast warning against this exact lot and the
+   // remaining meal projection. Ordinary carry and excluded stock are not warnings.
+   const rawLots=S.fridge.weeklyLots?.lots,planDays=S.plan.days,draftDays=forecast.days;
+   const hintContext649=localQualified(forecast)&&forecast.profileSignature===weeklyModules.weeklyProfileSignature(S)&&forecast.compositionVersion===cat.version
+    &&forecast.len===S.plan.len&&forecast.meals===S.plan.meals&&Array.isArray(planDays)&&Array.isArray(draftDays)&&planDays.length===S.plan.len&&draftDays.length===S.plan.len
+    &&planDays.every((day,di)=>Array.isArray(day?.slots)&&Array.isArray(draftDays[di]?.slots)&&day.slots.length===S.plan.meals&&draftDays[di].slots.length===S.plan.meals&&day.slots.every((sl,si)=>{
+     const ref=draftDays[di].slots[si];return !!sl&&!!ref&&sl.weekRequestId===forecast.requestId&&ref.weekRequestId===forecast.requestId&&sl.dish?.id===ref.dish?.id
+      &&Array.isArray(sl.plannedFactors)&&Array.isArray(ref.plannedFactors)&&sl.plannedFactors.length===ref.plannedFactors.length&&sl.plannedFactors.every((f,j)=>Number.isFinite(f)&&f>0&&f===ref.plannedFactors[j])
+      &&Array.isArray(sl.dish?.ing)&&Array.isArray(ref.dish?.ing)&&sl.dish.ing.length===ref.dish.ing.length&&sl.dish.ing.every((g,j)=>g.id===ref.dish.ing[j]?.id&&Number.isFinite(g.g)&&g.g>=0&&g.g===ref.dish.ing[j].g);
+    }))&&Array.isArray(rawLots)&&rawLots.every(l=>typeof l?.lotId==='string'&&l.lotId)&&new Set(rawLots.map(l=>l.lotId)).size===rawLots.length&&new Set(lots.map(l=>l.lotId)).size===lots.length;
+   for(const w of hintContext649?forecast.warnings||[]:[]){
+    if(w?.reason!=='old_stock_expires_unused'&&w?.code!=='old_stock_expires_unused'||typeof w.lotId!=='string'||typeof w.id!=='string'||!Number.isFinite(w.grams)||w.grams<=1e-5||!Number.isInteger(w.day)||w.day<0||w.day>=S.plan.len||start+w.day<today)continue;
+    const l=lots.find(q=>q.lotId===w.lotId&&q.id===w.id),raw=rawLots.find(q=>q.lotId===w.lotId&&q.id===w.id);
+    if(raw?.verified===true&&Number.isFinite(raw.g)&&raw.g>1e-5&&l&&l.g>1e-5&&l.usableThroughDay===start+w.day)expiryRisk649.add(l.id);
+   }
+  }catch{ /* no forecast of usage if the inventory cannot be checked */ expiryRisk649.clear(); }}
+  return items.map((item,index)=>{const p=stockIdentity(item),need=p?usedById[p.id]||0:0,used=item.amount==null?0:Math.min(item.amount,need);if(p)usedById[p.id]=Math.max(0,need-used);return {item,index,used,free:item.amount==null?null:Math.max(0,item.amount-used),expiryRisk649:!!p&&Number.isFinite(item.amount)&&item.amount>1e-5&&expiryRisk649.delete(p.id)};});
  }
  const days=S.plan?S.plan.days.map((_,i)=>i).filter(i=>!S.shop.bought[dayDate(i)]):[],rows=days.length?shopList(days):[];
  return items.map((item,index)=>{const row=rows.find(r=>RacionPantry.find({items:[item]},r.i)),used=item.amount==null?0:Math.min(item.amount,row?.need||0);return {item,index,used,free:item.amount==null?null:Math.max(0,item.amount-used)};});
@@ -3135,9 +3150,9 @@ function newStockCatalog(){return RacionStockIndex.active.slice().sort((a,b)=>a.
 function fridgeStockGroups(items){
  const rows=fridgeAllocation(items);
  if(!rows.length)return '<div class="empty"><h3>Пока нет остатков</h3><p>Добавьте продукты, которые есть дома.</p></div>';
- return rows.map(({item:i,index,used})=>{
+ return rows.map(({item:i,index,used,expiryRisk649})=>{
   const p=stockIdentity(i),known=!!p,archive=known&&RacionStockIndex.archived.has(p.id),pref=S.fridge.packs[RacionPantry.key(i)],lots=(S.fridge.weeklyLots?.lots||[]).filter(l=>l.id===p?.id&&l.g>1e-5),observed=lots.filter(l=>Number.isFinite(l.packSize)&&l.packSize>0).sort((a,b)=>(b.acquiredDay??-1)-(a.acquiredDay??-1))[0],pack=observed?{size:observed.packSize}:pref?.loose?null:pref||RacionPantry.defaultPack(i);
-  const review=known&&!archive&&i.amount>1e-5&&(lots.length===0||lots.some(l=>!(weeklyModules?.lotUsableOn?.(l,weekDayNumber(menuToday()))??(l.verified===true&&Number.isInteger(l.usableThroughDay)&&l.usableThroughDay>=weekDayNumber(menuToday())))))?'Уточните хранение':!known?'Уточните продукт':archive?'Вне каталога':'';
+  const review=known&&!archive&&i.amount>1e-5&&(lots.length===0||lots.some(l=>!(weeklyModules?.lotUsableOn?.(l,weekDayNumber(menuToday()))??(l.verified===true&&Number.isInteger(l.usableThroughDay)&&l.usableThroughDay>=weekDayNumber(menuToday())))))?'Уточните хранение':!known?'Уточните продукт':archive?'Вне каталога':expiryRisk649?'Проверьте срок и расход':'';
   if(S.theme==='garden')return `<details class="stock-card garden-stock${used>1e-6?' stock-reserved':''}"><summary><div><h3>${esc(i.name)}</h3>${used>1e-6?`<p>В рационе: ${stockAmount(used,i)}</p>`:''}${review?`<p class="garden-stock-review">${esc(review)}</p>`:''}</div><b>${stockAmount(i.amount,i)}</b>${ic('chev')}</summary><div class="garden-stock-detail"><div class="stock-actions"><button class="btn ghost sm" data-stock-edit="${index}">Изменить</button><button class="btn ghost sm" data-stock-pack="${index}">Упаковка</button>${known?`<button class="btn ghost sm" data-stock-storage="${index}">Сроки</button>`:''}<button class="iconbtn" data-stock-remove="${index}" aria-label="${esc('Удалить '+i.name)}">${fic('skip')}</button></div>${pack?`<p>Упаковка ${stockAmount(pack.size,i)}</p>`:''}</div></details>`;
   return `<article class="stock-card${used>1e-6?' stock-reserved':''}"><div><h3>${esc(i.name)}</h3><b>${stockAmount(i.amount,i)}</b>${used>1e-6?`<p>В рационе: ${stockAmount(used,i)}</p>`:''}${review?`<p>${esc(review)}</p>`:''}${pack?`<p>Упаковка ${stockAmount(pack.size,i)}</p>`:''}</div><div class="stock-actions"><button class="btn ghost sm" data-stock-edit="${index}">Изменить</button><button class="btn ghost sm" data-stock-pack="${index}">Упаковка</button>${known?`<button class="btn ghost sm" data-stock-storage="${index}">Сроки</button>`:''}<button class="iconbtn" data-stock-remove="${index}" aria-label="${esc('Удалить '+i.name)}">${fic('skip')}</button></div></article>`;
  }).join('');
@@ -3677,7 +3692,7 @@ function viewSettings() {
     v.innerHTML = `${appbar(pg==='family'?'Семья':'Настройки', 'Профиль и приложение', {back: true})}
     <div class="settings-people">${S.people.map((p,i)=>{const t=personTargets(p);return `<button class="profile" data-person="${esc(p.id)}"><span class="mono">${esc(p.name.slice(0,1).toUpperCase())}</span><span><b>${esc(p.name)}</b><small>${i===0?'Владелец':'Участник'} · ${r0(t.E)} ккал в день</small></span>${ic('chev')}</button>`}).join('')}</div>${S.people.length<10?'<button class="btn ghost wide" id="st-add-root">Добавить человека</button>':''}
     ${pg==='family'?'':`<nav class="rows">${SET_PAGES.map(([k, t, s]) => `<button class="row" data-set="${k}"><span class="medal">${ic(SET_IC[k])}</span><span><b>${t}</b><small>${s}</small></span>${ic('chev', 'sm')}</button>`).join('')}</nav>
-    <p class="hint center">Мой рацион · версия 0.43.48</p>`}`;
+    <p class="hint center">Мой рацион · версия 0.43.49</p>`}`;
     v.querySelectorAll('[data-set]').forEach(b => b.onclick = () => { openSettingsPage(b.dataset.set); });
     v.querySelectorAll('[data-person]').forEach(b=>b.onclick=()=>editPerson(S.people.find(p=>p.id===b.dataset.person)));const add=$('#st-add-root');if(add)add.onclick=()=>editPerson(null);
     return;
