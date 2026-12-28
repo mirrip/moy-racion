@@ -37,7 +37,9 @@ export function diagnoseWeeklyFailure(input={}){
  if(code==='catalog_changed')statusText='Каталог обновился. Обновите страницу перед повторным сбором. Настройки сохранены.';
  else if(code==='rate_limited')statusText='Слишком много запросов. Попробуйте позже. Настройки и холодильник сохранены.';
  else if(kind==='service_unavailable')statusText='Сбор временно недоступен. Попробуйте позже. Настройки и холодильник сохранены.';
- else if(kind==='client_qualification'&&['short_mix_calendar_infeasible','short_mix_search_limit'].includes(reason))statusText='Подобранные блюда не удалось распределить по срокам хранения. Рацион и остатки не изменены.';
+ else if(kind==='server_no_plan'&&['independent_work_limit_no_witness','independent_resource_limit_no_witness','independent_bounded_search_no_witness','bounded_physical_search','factor_repair_no_witness'].includes(reason))statusText='Пока не удалось найти подходящую неделю. Настройки и холодильник сохранены. Можно повторить сбор.';
+ else if(kind==='client_qualification'&&reason==='short_mix_search_limit')statusText='Пока не удалось завершить распределение блюд по срокам хранения. Рацион и остатки не изменены. Можно повторить сбор.';
+ else if(kind==='client_qualification'&&reason==='short_mix_calendar_infeasible')statusText='Подобранные блюда не удалось распределить по срокам хранения. Рацион и остатки не изменены.';
  else if((kind==='client_qualification'&&['strict_final_stock_shortfall','strict_medium_stock_shortfall'].includes(reason))||(kind==='server_no_plan'&&['mandatory_capacity_unavailable','mandatory_deadline_capacity_unavailable','strict_stock_candidate_shortfall'].includes(reason)))statusText='Не удалось собрать неделю с учётом нужных остатков. Настройки и холодильник сохранены.';
  return Object.freeze({category:kind,statusText,receipt});
 }
