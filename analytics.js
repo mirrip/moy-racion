@@ -40,6 +40,100 @@ const RacionAnalytics = (() => {
     }
     return {values, known, omitted};
   }
+  // V612: display-only reference sidecars, never serialised into daily history.
+  // Existing strict dish/makeDay/aggregate/daily/calendar and assessment are unchanged.
+  const referenceRows612=new WeakMap(),referenceAggregate612=new WeakMap();
+  const macroDisplayKeys612=new Set(['kcal','p','f','c']);
+  function mergeDisplay612(out,k,part,f=1){
+    const r=out[k]||(out[k]=[0,false,false,false]);
+    const amount=part?.[0]*f;
+    if(finite(f)&&f>0&&part?.[1]&&finite(amount)&&amount>=0&&finite(r[0]+amount)){
+      r[0]+=amount;r[1]=true;
+    }else r[2]=true;
+    r[2]=r[2]||!!part?.[2];r[3]=r[3]||!!part?.[3];
+  }
+  function referenceDish612(d,strict){
+    const out={},allProducts=Array.isArray(d.ing)&&d.ing.length>0&&
+      (d.nutrientsFromProducts||d.ing.every(i=>i.nutrients&&typeof i.nutrients==='object'));
+    for(const n of data.nutrients){
+      const k=n.id;if(PAIRS[k])continue;
+      if(!allProducts||macroDisplayKeys612.has(k)){
+        const v=strict.values[k],known=!!strict.known[k];
+        out[k]=[finite(v)&&v>=0?v:0,finite(v)&&v>=0&&(known||v>0),!known,false];continue;
+      }
+      out[k]=[0,false,false,true];
+      for(const i of d.ing){
+        if(i.g===0)continue;
+        const dict=i.nutrients,alias=map[k]||k;
+        // Explicit null, missing entries, masked/conditional zero stay unknown.
+        // Never consult an older bundled snapshot to replace a current catalogue null.
+        const v=dict&&Object.hasOwn(dict,k)?dict[k]:dict?.[alias];
+        const unresolved=uncertain(i.id,k)||i.unverifiedNutrients?.includes(k);
+        const usable=finite(i.g)&&i.g>0&&typeof i.id==='string'&&i.id.length>0&&finite(v)&&v>=0&&!(v===0&&unresolved);
+        mergeDisplay612(out,k,usable?[v*i.g/100,true,false,true]:[0,false,true,true]);
+      }
+    }
+    for(const [k,keys] of Object.entries(PAIRS)){
+      out[k]=[0,false,false,false];for(const id of keys)mergeDisplay612(out,k,out[id]||[0,false,true,false]);
+    }
+    return out;
+  }
+  function makeDisplayDay612(day,date,people,hooks,meals){
+    const captured=new Map(),cache=new WeakMap();
+    const result=makeDay(day,date,people,{...hooks,factors:(d,i)=>{const f=hooks.factors(d,i),list=captured.get(i)||[];list.push(f?.[list.length]);captured.set(i,list);return f;}},meals);
+    // Only the transient menu view calls this wrapper. No own property is added to a day or row.
+    for(let j=0;j<people.length;j++){
+      const p=people[j],row=result.people[p.id],ref={};
+      day.slots.forEach((sl,i)=>{
+        if(!sl||sl.unsafe||sl.status==='skipped')return;
+        let cached=cache.get(sl.dish);if(!cached){cached=referenceDish612(sl.dish,dish(sl.dish));cache.set(sl.dish,cached);}
+        const raw=captured.get(i)?.[j],f=finite(raw)&&raw>0?raw:NaN;
+        for(const [k,v] of Object.entries(cached))mergeDisplay612(ref,k,v,f);
+      });
+      for(const a of hooks.addons||[])if(a.pid===p.id){const d={ing:[{...a.ing,g:a.g}]};for(const [k,v] of Object.entries(referenceDish612(d,dish(d))))mergeDisplay612(ref,k,v);}
+      referenceRows612.set(row,ref);
+    }
+    return result;
+  }
+  function rowDisplay612(p,k){
+    const ref=referenceRows612.get(p)?.[k];if(ref)return ref;
+    // Frozen history has no authenticated ingredient composition; use only its existing strict saved values.
+    const pair=PAIRS[k],value=pair?pair.reduce((s,id)=>s+(p.values[id]||0),0):p.values[k];
+    const partial=!!(p.missing?.[k]||(pair?pair.some(id=>p.missing?.[id]||!finite(p.values[id])):!finite(value)));
+    return [finite(value)&&value>=0?value:0,finite(value)&&value>=0&&(!partial||value>0),partial,false];
+  }
+  function referenceSums612(days,from,until,pid,keys){
+    const out={};
+    for(const [date,day] of Object.entries(days).filter(([date])=>date>=from&&date<=until).sort(([a],[b])=>a.localeCompare(b)))
+      for(const [id,p] of Object.entries(day.people||{})){
+        if((pid!=='all'&&id!==pid)||p.filled===0)continue;
+        for(const k of keys)mergeDisplay612(out,k,rowDisplay612(p,k));
+      }
+    return out;
+  }
+  function displayAggregate612(days,from,until,pid='all'){
+    const result=aggregate(days,from,until,pid);
+    referenceAggregate612.set(result,referenceSums612(days,from,until,pid,data.nutrients.map(n=>n.id)));
+    return result;
+  }
+  function amount612(r,divisor=1){
+    if(!r?.[1]||(r[2]&&r[0]===0)||!finite(divisor)||divisor<=0)return {value:null,partial:true,estimated:!!r?.[3]};
+    return {value:r[0]/divisor,partial:!!r[2],estimated:!!r[3]};
+  }
+  function displayAmount612(aggregate,k,divisor=1){
+    const r=referenceAggregate612.get(aggregate)?.[k];
+    if(r)return amount612(r,divisor);
+    const v=aggregate?.values?.[k],partial=!!aggregate?.missing?.[k];
+    return amount612([finite(v)&&v>=0?v:0,!!aggregate?.days&&finite(v)&&v>=0&&(!partial||v>0),partial,false],divisor);
+  }
+  function displayForDate612(days,date,pid,k){return amount612(referenceSums612(days,date,date,pid,[k])[k]);}
+  function formatDisplay612(a,unit){
+    if(!a||!finite(a.value)||a.value<0)return {text:'—',note:'Нет данных'};
+    const fmt=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:a.value>0&&a.value<1?3:1});
+    const number=a.value>0&&a.value<.001?'<0,001':fmt.format(a.value);
+    return {text:((a.estimated||a.partial)&&!number.startsWith('<')?'≈ ':'')+number+' '+unit,
+      note:a.partial?'По известной части состава':a.estimated?'Справочная оценка':''};
+  }
   function targets(p, energy, micro, profile = 'NASEM') {
     const t = Object.fromEntries(data.nutrients.map(n => [n.id, n.target]));
     const m = p.sex === 'm', old = p.age > 50, ru = profile === 'RU';
@@ -229,5 +323,5 @@ const RacionAnalytics = (() => {
     });
     return {offset, dates};
   }
-  return {data, dish, targets, limits, legacyLimits, assess, makeDay, aggregate, hasNorm, ordered, history, daily, calendar};
+  return {data, dish, targets, limits, legacyLimits, assess, makeDay, aggregate, hasNorm, ordered, history, daily, calendar, makeDisplayDay612, displayAggregate612, displayAmount612, displayForDate612, formatDisplay612};
 })();
