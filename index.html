@@ -2437,7 +2437,7 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
     right:max(12px,env(safe-area-inset-right,0px));
     bottom:calc(10px + env(safe-area-inset-bottom,0px));
     width:auto;
-    max-width:340px;
+    max-width:170px;
     margin-inline:auto;
     transform:none;
     padding-bottom:0;
@@ -2454,19 +2454,22 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
     border-color:rgba(177,195,155,.32);
     box-shadow:0 12px 32px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.09);
   }
-  #nav>div,:root[data-theme="garden"] #nav>div{max-width:none;padding:4px 8px}
+  #nav>div,:root[data-theme="garden"] #nav>div{max-width:none;padding:4px 5px}
   #nav .tab,:root[data-theme="garden"] #nav .tab{
-    min-height:58px;
-    padding:6px 1px;
+    min-height:44px;
+    padding:4px 1px;
+    gap:0;
+    place-items:center;
     transition:color 180ms ease,transform 180ms cubic-bezier(.2,.8,.2,1);
   }
   #nav .tab:active,:root[data-theme="garden"] #nav .tab:active{transform:scale(.97)}
   #nav .tab .tab-ic,:root[data-theme="garden"] #nav .tab .tab-ic{
     width:44px;
-    height:32px;
+    height:36px;
     border-radius:999px;
     transition:background-color 180ms ease,box-shadow 180ms ease,border-color 180ms ease;
   }
+  #nav .tab-label{display:none}
   #nav .tab:focus-visible,:root[data-theme="garden"] #nav .tab:focus-visible{
     outline:2px solid currentColor;outline-offset:-3px;border-radius:20px;
   }
@@ -2487,14 +2490,14 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 <div id="toast" role="status" hidden></div>
 <script src="data.js?v=1797949990"></script>
 <script src="nutrition-data.js?v=1797949990"></script>
-<script src="analytics.js?v=20261228-v615"></script>
+<script src="analytics.js?v=20261228-v616"></script>
 <script src="packaging-data.js?v=1797949990"></script>
 <script src="pantry.js?v=1797949990"></script>
 <script src="stock-index-v585.js?v=20261227-v594-garden"></script>
-<script src="atelier.js?v=20261228-v615"></script>
+<script src="atelier.js?v=20261228-v616"></script>
 <script src="monthly-packs.js?v=1797949990"></script>
 <script src="dish-photos.js?v=1797949990"></script>
 <script src="pack-photos.js?v=1797949990"></script>
-<script type="module" src="main-idb-bootstrap-v579.mjs" data-racion-main-bootstrap data-state-key="moy-racion-v1" data-app-src="app.js?v=20261228-v615"></script>
+<script type="module" src="main-idb-bootstrap-v579.mjs" data-racion-main-bootstrap data-state-key="moy-racion-v1" data-app-src="app.js?v=20261228-v616"></script>
 </body>
 </html>
