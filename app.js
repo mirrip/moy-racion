@@ -250,7 +250,7 @@ async function weeklyCollect({forceRefresh=false}={}){
  const x=e.data?.detail||e.detail,reason=typeof x==='string'?x:x?.reason||null;
  if(job.cancelled){S.ui.autoResult='Сбор остановлен. Холодильник не изменён.';delete S.weeklyLastConnection;}
  else{
-  let diagnostic=null;try{const d=await import('./candidate-v587/diagnostics-v587.mjs');diagnostic=d.diagnoseWeeklyFailure({appRelease:'V587',catalogVersion:S.productCatalog?.version,code:e.code||'unknown',detail:{reason},attempts:e.weeklyAttempts,httpStatus:e.code==='exact_week_not_found'?422:0});}catch{}
+  let diagnostic=null;try{const d=await import('./candidate-v587/diagnostics-v587.mjs');diagnostic=d.diagnoseWeeklyFailure({appRelease:WEEKLY_DIAGNOSTIC_RELEASE,catalogVersion:S.productCatalog?.version,code:e.code||'unknown',detail:d.diagnosticErrorDetail(e),attempts:e.weeklyAttempts,httpStatus:e.httpStatus});}catch{}
   S.weeklyLastConnection={failed:true,code:e.code||'app',reason,diagnostic:diagnostic?.receipt||null};
   const specific=stockFailureMessage(x,id=>weeklyProduct(id)?.name);
   // Preserve actual local input/food-safety checks. Do not prescribe random settings after server or calendar failure.
@@ -1341,7 +1341,8 @@ const API_MSG = {
   ,weekly_transport_unavailable:'Для недельного сбора нужен проверенный прямой сервер. Сохранённый рацион не изменён.'
 };
 const KEY_ERRORS = ['no_key', 'key_not_found', 'expired', 'device_mismatch', 'blocked'];
-class ApiError extends Error { constructor(code, msg, data) { super(msg || API_MSG[code] || API_MSG.server_error); this.code = code; this.data = data || {}; } }
+class ApiError extends Error { constructor(code, msg, data, httpStatus=0) { super(msg || API_MSG[code] || API_MSG.server_error); this.code = code; this.data = data || {}; this.httpStatus=httpStatus; } }
+const WEEKLY_DIAGNOSTIC_RELEASE=(()=>{const src=document.currentScript?.src||document.querySelector('[data-racion-main-bootstrap]')?.dataset.appSrc||'';const m=src.match(/[?&]v=\d{8}-v(\d{1,6})(?:&|$)/i);return m?'V'+m[1]:'unknown';})();
 const apiIdentity = () => MINI_APP?'telegram:'+ (telegramSession?.telegram_id||''): S.settings.serverUrl.trim()+'\n'+S.settings.accessKey;
 const staleRequest = () => new ApiError('stale_response','Параметры запроса изменились');
 const TRANSPORT_KEY='moy-racion-transport-v1';
@@ -1396,7 +1397,7 @@ const Server = {
     if(KEY_ERRORS.includes(code)){weeklyCapability=null;weeklyReadTransport=null;}
     if (KEY_ERRORS.includes(code)) S.access = Object.assign({}, S.access || {}, {error: code, until: j.until || (S.access && S.access.until), checkedAt: Date.now()});
     if(MINI_APP&&['miniapp_session_expired','miniapp_paid_required','expired','blocked'].includes(code)){telegramGate=code;telegramSession=null;}
-    throw new ApiError(code, (code in API_MSG && !['bad_request', 'not_found', 'server_error'].includes(code)) ? API_MSG[code] : (j && j.message) || API_MSG[code], j);
+    throw new ApiError(code, (code in API_MSG && !['bad_request', 'not_found', 'server_error'].includes(code)) ? API_MSG[code] : (j && j.message) || API_MSG[code], j, res.status);
   }
 };
 function logApi(path, req, res, t0, status) { // последний запрос и ответ — для страницы «Системный» (без ключа)
