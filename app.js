@@ -213,7 +213,7 @@ async function weeklyCollect({forceRefresh=false}={}){
   const checkCurrent=()=>{if(job.cancelled||S!==owner||S.plan!==plan||apiIdentity()!==identity||weeklySignature()!==signature)throw staleRequest();};
   checkCurrent();
   strict555.verifyStrictWire(ctx.strictStock,ctx.wire.payload);
-  const recovery587=await import('./candidate-v587/weekly-recovery-v587.mjs?v=20261229-v636');
+  const recovery587=await import('./candidate-v587/weekly-recovery-v587.mjs?v=20261229-v639');
   const receive528=(reply,ctx)=>{if(!reply.week?.recipeHydration)throw Error('Не удалось подтвердить состав блюд. Рацион не сохранён.');const hydrateRecipe=recipes.createRecipeHydrator({...reply.week.recipeHydration,isShort:policy.shortQA});const app=policy,options={catalog:cat,app,hydrate:RacionPacks.hydrate,fromApi,currentRevision:S.fridge.revision,profileRevision:0,hydrateRecipe,principalAnchors:diversity.principalAnchors,strictDiversityReview:diversity.strictDiversityReview,arrangePackages:args=>chronology.arrangeV530({...args,isShort:id=>policy.shortQA(id)||(ctx.wire.payload.mandatoryUse?.[id]||0)>0,familyWeekly:ctx.wire.payload.family.weekly},{prepared:ctx,catalog:cat,app,hydrateRecipe})};return boundedV578.receiveBoundedCandidateV578(reply,ctx,{...options,knownDataAdmission:true});};
   setWeeklyLocalProgress('Подбираем блюда на 7 дней…');
   const accepted=await recovery587.collectQualifiedWeek({ctx,call:(wire,timeout)=>Server.call('/v1/weekly/plan',wire,{timeout,quiet:true}),receive:(reply,attemptCtx)=>{
@@ -250,7 +250,7 @@ async function weeklyCollect({forceRefresh=false}={}){
  const x=e.data?.detail||e.detail,reason=typeof x==='string'?x:x?.reason||null;
  if(job.cancelled){S.ui.autoResult='Сбор остановлен. Холодильник не изменён.';delete S.weeklyLastConnection;}
  else{
-  let diagnostic=null;try{const d=await import('./candidate-v587/diagnostics-v587.mjs?v=20261229-v636');diagnostic=d.diagnoseWeeklyFailure({appRelease:WEEKLY_DIAGNOSTIC_RELEASE,catalogVersion:S.productCatalog?.version,code:e.code||'unknown',detail:d.diagnosticErrorDetail(e),attempts:e.weeklyAttempts,httpStatus:e.httpStatus});}catch{}
+  let diagnostic=null;try{const d=await import('./candidate-v587/diagnostics-v587.mjs?v=20261229-v639');diagnostic=d.diagnoseWeeklyFailure({appRelease:WEEKLY_DIAGNOSTIC_RELEASE,catalogVersion:S.productCatalog?.version,code:e.code||'unknown',detail:d.diagnosticErrorDetail(e),attempts:e.weeklyAttempts,httpStatus:e.httpStatus,transport:e.transport});}catch{}
   S.weeklyLastConnection={failed:true,code:e.code||'app',reason,diagnostic:diagnostic?.receipt||null};
   const specific=stockFailureMessage(x,id=>weeklyProduct(id)?.name);
   // Preserve actual local input/food-safety checks. Do not prescribe random settings after server or calendar failure.
@@ -1347,7 +1347,7 @@ const API_MSG = {
   ,weekly_transport_unavailable:'Для недельного сбора нужен проверенный прямой сервер. Сохранённый рацион не изменён.'
 };
 const KEY_ERRORS = ['no_key', 'key_not_found', 'expired', 'device_mismatch', 'blocked'];
-class ApiError extends Error { constructor(code, msg, data, httpStatus=0) { super(msg || API_MSG[code] || API_MSG.server_error); this.code = code; this.data = data || {}; this.httpStatus=httpStatus; } }
+class ApiError extends Error { constructor(code, msg, data, httpStatus=0, transport=null) { super(msg || API_MSG[code] || API_MSG.server_error); this.code = code; this.data = data || {}; this.httpStatus=httpStatus; this.transport=transport==='direct'||transport==='relay'?transport:null; } }
 const WEEKLY_DIAGNOSTIC_RELEASE=(()=>{const src=document.currentScript?.src||document.querySelector('[data-racion-main-bootstrap]')?.dataset.appSrc||'';const m=src.match(/[?&]v=\d{8}-v(\d{1,6})(?:&|$)/i);return m?'V'+m[1]:'unknown';})();
 const apiIdentity = () => MINI_APP?'telegram:'+ (telegramSession?.telegram_id||''): S.settings.serverUrl.trim()+'\n'+S.settings.accessKey;
 const staleRequest = () => new ApiError('stale_response','Параметры запроса изменились');
@@ -1403,7 +1403,7 @@ const Server = {
     if(KEY_ERRORS.includes(code)){weeklyCapability=null;weeklyReadTransport=null;}
     if (KEY_ERRORS.includes(code)) S.access = Object.assign({}, S.access || {}, {error: code, until: j.until || (S.access && S.access.until), checkedAt: Date.now()});
     if(MINI_APP&&['miniapp_session_expired','miniapp_paid_required','expired','blocked'].includes(code)){telegramGate=code;telegramSession=null;}
-    throw new ApiError(code, (code in API_MSG && !['bad_request', 'not_found', 'server_error'].includes(code)) ? API_MSG[code] : (j && j.message) || API_MSG[code], j, res.status);
+    throw new ApiError(code, (code in API_MSG && !['bad_request', 'not_found', 'server_error'].includes(code)) ? API_MSG[code] : (j && j.message) || API_MSG[code], j, res.status, usedMode);
   }
 };
 function logApi(path, req, res, t0, status) { // последний запрос и ответ — для страницы «Системный» (без ключа)
@@ -2548,7 +2548,7 @@ function viewCollect(){
  $('#c-pack-settings').disabled=busy;$('#c-pack-settings').onclick=weekWizardStart;$('#c-auto').onclick=autoCollect;
  if(!rolloverFailed&&!busy&&S.weeklyLastConnection?.failed&&S.weeklyLastConnection.diagnostic&&S.ui.autoResult){
   const btn=document.createElement('button');btn.className='linkbtn';btn.textContent='Скопировать сведения для поддержки';btn.id='c-diagnostic';
-  $('.auto-result').after(btn);btn.onclick=async()=>{const {serializeDiagnostic}=await import('./candidate-v587/diagnostics-v587.mjs?v=20261229-v636'),t=serializeDiagnostic(S.weeklyLastConnection?.diagnostic);try{await navigator.clipboard.writeText(t);toast('Код скопирован');}catch{sheet('<h3>Код диагностики</h3><textarea class="copybox" id="c-diag-text" readonly>'+esc(t)+'</textarea>',b=>{$('#c-diag-text',b).focus();$('#c-diag-text',b).select();});}};
+  $('.auto-result').after(btn);btn.onclick=async()=>{const {serializeDiagnostic}=await import('./candidate-v587/diagnostics-v587.mjs?v=20261229-v639'),t=serializeDiagnostic(S.weeklyLastConnection?.diagnostic);try{await navigator.clipboard.writeText(t);toast('Код скопирован');}catch{sheet('<h3>Код диагностики</h3><textarea class="copybox" id="c-diag-text" readonly>'+esc(t)+'</textarea>',b=>{$('#c-diag-text',b).focus();$('#c-diag-text',b).select();});}};
  }
  if(busy)$('#c-auto-stop').onclick=()=>{autoRun.cancelled=true;$('#c-auto-stop').disabled=true;};
 }
