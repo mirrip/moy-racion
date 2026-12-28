@@ -11,7 +11,9 @@ export function isExpiredWeekly(state,today){const p=state?.plan;return Boolean(
 // permission to discard a week or fabricate an actual status.
 export function validateRolloverLedger(fridge,plan,{knownIds=null}={}){
  if(!fridge||fridge.v!==2||!Array.isArray(fridge.items)||!Number.isSafeInteger(fridge.revision)||fridge.revision<0)bad('rollover_invalid_fridge');
- const physical=new Map();for(const x of fridge.items){if(!x||!Number.isFinite(x.amount)||x.amount<0)bad('rollover_invalid_item');if(typeof x.id==='string'&&x.id)physical.set(x.id,(physical.get(x.id)||0)+x.amount);}
+ // Legacy identity-only rows are valid physical cards but have no proven quantity.
+ // Do not turn them into stock or invent mass. Native lot/positive consistency checks below still apply.
+ const physical=new Map();for(const x of fridge.items){if(!x||x.amount!==null&&(!Number.isFinite(x.amount)||x.amount<0))bad('rollover_invalid_item');if(x.amount===null){if(typeof x.name!=='string'||!x.name.trim())bad('rollover_invalid_item');continue;}if(typeof x.id==='string'&&x.id)physical.set(x.id,(physical.get(x.id)||0)+x.amount);}
  const raw=fridge.weeklyLots,hasEaten=plan.days.some(d=>d.slots.some(s=>s?.status==='eaten'));
  const typed=id=>knownIds?knownIds.has(id):true;
  if(raw==null){if(hasEaten)bad('rollover_missing_actual_ledger');if([...physical].some(([id,g])=>g>EPS&&typed(id)))bad('rollover_missing_typed_lot');return {events:new Set(),lots:[]};}

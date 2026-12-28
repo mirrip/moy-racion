@@ -1020,7 +1020,7 @@ function requestWeeklyRollover(force=false){
  const fingerprint=weeklyRolloverFingerprint();if(!force&&weeklyRolloverBlocked===fingerprint)return Promise.resolve(false);
  const owner=S,expected=S.plan,today=menuToday();
  const pending=(async()=>{try{
-  const rollover=await import('./candidate-v587/weekly-rollover-v592.mjs');
+  const rollover=await import('./candidate-v587/weekly-rollover-v592.mjs?v=20261229-v642');
   if(S!==owner||S.plan!==expected||menuToday()!==today||!weeklyRolloverDue())return false;
   const done=await verifiedMutation(()=>{if(S!==owner||S.plan!==expected||menuToday()!==today||!weeklyRolloverDue())return false;
    S=rollover.closeExpiredWeekly(S,today,{snapshot:weeklyHistorySnapshot,isRare:d=>weekMarks(d).rare});return true;});
