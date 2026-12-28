@@ -2430,16 +2430,19 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
   :root[data-theme="garden"] #nav .tab{padding-bottom:10px}
 }
 
-/* V615: floating, compact mobile navigation; the three routes and all handlers stay unchanged. */
+/* V621: fixed capsule follows deliberate mobile scrolling; route handlers stay unchanged. */
 @media(max-width:859px){
+  #scroller{overscroll-behavior-y:none}
   #nav,:root[data-theme="garden"] #nav{
     left:max(12px,env(safe-area-inset-left,0px));
     right:max(12px,env(safe-area-inset-right,0px));
     bottom:calc(2px + env(safe-area-inset-bottom,0px));
     width:auto;
-    max-width:253px;
+    max-width:278px;
     margin-inline:auto;
+    position:fixed;
     transform:none;
+    transition:transform 220ms cubic-bezier(.2,.8,.2,1);
     padding-bottom:0;
     border:1px solid var(--line);
     border-radius:999px;
@@ -2454,9 +2457,13 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
     border-color:rgba(177,195,155,.32);
     box-shadow:0 12px 32px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.09);
   }
+  #nav.nav-scroll-away,:root[data-theme="garden"] #nav.nav-scroll-away{
+    transform:translateY(calc(100% + env(safe-area-inset-bottom,0px) + 10px));pointer-events:none;
+  }
+  #nav.nav-scroll-immediate,:root[data-theme="garden"] #nav.nav-scroll-immediate{transition:none!important}
   #nav>div,:root[data-theme="garden"] #nav>div{max-width:none;padding:4px 5px}
   #nav .tab,:root[data-theme="garden"] #nav .tab{
-    min-height:49px;
+    min-height:55px;
     padding:4px 1px;
     gap:0;
     place-items:center;
@@ -2481,6 +2488,7 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
   }
 }
 @media(max-width:859px) and (prefers-reduced-motion:reduce){
+  #nav,:root[data-theme="garden"] #nav{transition:none!important}
   #nav .tab,#nav .tab .tab-ic,:root[data-theme="garden"] #nav .tab,:root[data-theme="garden"] #nav .tab .tab-ic{
     transition:none!important;
   }
@@ -2496,14 +2504,14 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 <div id="toast" role="status" hidden></div>
 <script src="data.js?v=1797949990"></script>
 <script src="nutrition-data.js?v=1797949990"></script>
-<script src="analytics.js?v=20261228-v620"></script>
+<script src="analytics.js?v=20261228-v621"></script>
 <script src="packaging-data.js?v=1797949990"></script>
 <script src="pantry.js?v=1797949990"></script>
 <script src="stock-index-v585.js?v=20261227-v594-garden"></script>
-<script src="atelier.js?v=20261228-v620"></script>
+<script src="atelier.js?v=20261228-v621"></script>
 <script src="monthly-packs.js?v=1797949990"></script>
 <script src="dish-photos.js?v=1797949990"></script>
 <script src="pack-photos.js?v=1797949990"></script>
-<script type="module" src="main-idb-bootstrap-v579.mjs" data-racion-main-bootstrap data-state-key="moy-racion-v1" data-app-src="app.js?v=20261228-v620"></script>
+<script type="module" src="main-idb-bootstrap-v579.mjs" data-racion-main-bootstrap data-state-key="moy-racion-v1" data-app-src="app.js?v=20261228-v621"></script>
 </body>
 </html>
