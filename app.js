@@ -71,7 +71,7 @@ const localQualified=d=>!d?.simulationOnly&&['weekly-v513-client-qualified','wee
 let weeklyImportPending=null;
 async function weeklyImports(){
  if(weeklyModules)return weeklyModules;
- if(!weeklyImportPending)weeklyImportPending=(async()=>{const [base,micro,hints,v513,mixed,early,policy,bounded]=await Promise.all([import('./weekly-client-v493.mjs?v=20261228-v623'),import('./confirmed-micro-v236.mjs'),import('./micro-hints-v236.mjs'),import('./candidate-v517/frontend-v517.mjs'),import('./candidate-v515/mixed-purchase-ui-v515.mjs'),import('./candidate-v517/early-package-v517.mjs'),import('./candidate-v513/app-client-bounds.mjs'),import('./candidate-v578/frontend-v578-bounded.mjs?v=20261228-v628')]);weeklyV513=v513;mixedV515=mixed;earlyV517=early;earlyPolicy=policy;boundedV578=bounded;weeklyModules={...base,...micro,...hints};return weeklyModules;})().finally(()=>{weeklyImportPending=null;});
+ if(!weeklyImportPending)weeklyImportPending=(async()=>{const [base,micro,hints,v513,mixed,early,policy,bounded]=await Promise.all([import('./weekly-client-v493.mjs?v=20261229-v638'),import('./confirmed-micro-v236.mjs'),import('./micro-hints-v236.mjs'),import('./candidate-v517/frontend-v517.mjs'),import('./candidate-v515/mixed-purchase-ui-v515.mjs'),import('./candidate-v517/early-package-v517.mjs'),import('./candidate-v513/app-client-bounds.mjs'),import('./candidate-v578/frontend-v578-bounded.mjs?v=20261228-v628')]);weeklyV513=v513;mixedV515=mixed;earlyV517=early;earlyPolicy=policy;boundedV578=bounded;weeklyModules={...base,...micro,...hints};return weeklyModules;})().finally(()=>{weeklyImportPending=null;});
  return weeklyImportPending;
 }
 
