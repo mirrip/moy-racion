@@ -278,48 +278,69 @@ function weeklyPurchaseEstimate(original,p,store,d,grams){
  const exact=store===d.store&&original?.amount>0&&Number.isFinite(original.cost)&&original.cost>=0;const source=exact?null:storeIngredient(p,store);const base=exact?original.cost*grams/original.amount:source?.price!=null&&source.price!==''&&Number.isFinite(Number(source.price))?Number(source.price)*grams/1000:NaN;
  return Number.isFinite(base)&&base>=0?{price:base,priceKnown:true}:{price:0,priceKnown:false};
 }
-function weeklyRemainingPurchaseTotals(store=activeShopStore()){
+function weeklyRemainingPurchaseTotals(store=activeShopStore(),purchaseRows=null){
  const d=currentWeekly();if(!d||!weeklyModules||d.safetyReview?.length||d.profileSignature!==weeklyModules.weeklyProfileSignature(S))return null;
- const bought=S.weeklyPurchased?.[d.requestId]||{},rows=[];
+ const bought=S.weeklyPurchased?.[d.requestId]||{},rows=[];let physicallyCovered=new Set();
+ try{const source=Array.isArray(purchaseRows)?purchaseRows:weeklyPurchaseRows([],store);physicallyCovered=new Set(source.filter(row=>row.physicalCover===true).map(row=>row.i.id));}catch{}
+
  for(const [id,original] of Object.entries(d.shopping||{})){
-  const g=Math.max(0,original.amount-(bought[id]||0));if(g<=1e-5)continue;const p=weeklyProduct(id);
+  const g=Math.max(0,original.amount-(bought[id]||0));if(g<=1e-5||physicallyCovered.has(id))continue;const p=weeklyProduct(id);
   rows.push(p?weeklyPurchaseEstimate(original,p,store,d,g):{price:0,priceKnown:false});
  }
  return {total:rows.reduce((n,x)=>n+x.price,0),unknown:rows.filter(x=>!x.priceKnown).length,count:rows.length};
 }
-function weeklyRemainingPurchaseNotice(store=activeShopStore()){
- const totals=weeklyRemainingPurchaseTotals(store);return totals?'На неделю осталось: '+(totals.count?shopSummary(totals,true):'0 ₽'):'';
+function weeklyRemainingPurchaseNotice(store=activeShopStore(),purchaseRows=null){
+ const totals=weeklyRemainingPurchaseTotals(store,purchaseRows);return totals?'На неделю осталось: '+(totals.count?shopSummary(totals,true):'0 ₽'):'';
 }
-function weeklyPurchaseRows(days,store){
- const d=currentWeekly();if(!d||d.safetyReview?.length||d.simulationOnly)return [];
- if(!weeklyModules||d.profileSignature!==weeklyModules.weeklyProfileSignature(S))return [];
- const bought=S.weeklyPurchased?.[d.requestId]||{},records=S.weeklyPurchasedPacks?.[d.requestId]||{},today=weekDayNumber(menuToday()),start=weekDayNumber(d.start),offset=today-start,rows=[],remainingUse={},actual={},storageBad=new Set();
+function weeklyPurchasePhysicalContext(d,today,start){
+ const offset=today-start,catalog=weeklyCatalog(),remainingUse={},actual={},storageBad=new Set(),componentIds=new Set(),pastUnconfirmedIds=new Set();
+ // Only a fully qualified, intact current calendar can prove that actual stock replaces a pending purchase.
+ let coverageProof=localQualified(d)&&Number.isInteger(today)&&Number.isInteger(start)&&offset>=0&&offset<S.plan.days.length&&S.plan.days.length===7&&d.len===7&&S.plan.len===d.len&&S.plan.start===d.start&&S.plan.weekRequestId===d.requestId&&typeof d.compositionVersion==='string'&&d.compositionVersion===catalog?.version&&[3,4,5].includes(d.meals)&&S.plan.meals===d.meals&&S.plan.days.every(day=>Array.isArray(day?.slots)&&day.slots.length===d.meals)&&Array.isArray(d.days)&&d.days.length===7&&d.days.every(day=>Array.isArray(day?.slots)&&day.slots.length===d.meals);
  const needAdd=(id,g)=>{if(Number.isFinite(g)&&g>1e-5)remainingUse[id]=(remainingUse[id]||0)+g;};
  for(const [dayIndex,day] of S.plan.days.entries())for(const [slotIndex,sl] of (day.slots||[]).entries()){
-  if(!sl||sl.unsafe||['eaten','skipped'].includes(sl.status))continue;
+  if(!sl){coverageProof=false;continue;}if(![null,undefined,'eaten','skipped'].includes(sl.status))coverageProof=false;if(sl.unsafe||['eaten','skipped'].includes(sl.status))continue;
+  const ref=d.days?.[dayIndex]?.slots?.[slotIndex];
+  if(sl.weekRequestId!==d.requestId||ref?.weekRequestId!==d.requestId||typeof sl.dish?.id!=='string'||!sl.dish.id||ref?.dish?.id!==sl.dish.id||!Array.isArray(ref?.plannedFactors)||!Array.isArray(sl.plannedFactors)||ref.plannedFactors.length!==sl.plannedFactors.length||ref.plannedFactors.some((g,i)=>!Number.isFinite(g)||Math.abs(g-sl.plannedFactors[i])>1e-5)||!Array.isArray(ref?.dish?.ing)||!Array.isArray(sl.dish?.ing)||ref.dish.ing.length!==sl.dish.ing.length||ref.dish.ing.some((g,i)=>g?.id!==sl.dish.ing[i]?.id||!Number.isFinite(g?.g)||Math.abs(g.g-sl.dish.ing[i].g)>1e-5))coverageProof=false;
+  if(!Array.isArray(sl.plannedFactors)||!sl.plannedFactors.length||sl.plannedFactors.length!==S.people?.length||sl.plannedFactors.some(g=>!Number.isFinite(g)||g<=0)||!Array.isArray(sl.dish?.ing)||sl.dish.ing.some(g=>typeof g?.id!=='string'||!Number.isFinite(g.g)||g.g<0))coverageProof=false;
   const f=Array.isArray(sl.plannedFactors)?sl.plannedFactors.reduce((a,b)=>a+b,0):famFactor(sl.dish,slotIndex);
-  for(const g of sl.dish.ing)needAdd(g.id,g.g*f);
-  for(const c of d.components||[])if(c.day===dayIndex&&c.slot===slotIndex)needAdd(c.id,c.grams);
+  for(const g of sl.dish.ing){needAdd(g.id,g.g*f);if(dayIndex<offset&&g.g*f>1e-5)pastUnconfirmedIds.add(g.id);}
+  // The native remaining-storage audit below covers recipe ingredients, not separate components.
+  for(const c of d.components||[])if(c.day===dayIndex&&c.slot===slotIndex){needAdd(c.id,c.grams);componentIds.add(c.id);}
  }
- try{const lots=weeklyModules.readWeeklyPantry(S.fridge,weeklyCatalog(),today).lots;
+ try{const raw=S.fridge.weeklyLots?.lots,rawIds=Array.isArray(raw)?raw.map(l=>l?.lotId):[];if(rawIds.some(id=>typeof id!=='string'||!id)||new Set(rawIds).size!==rawIds.length)coverageProof=false;
+  const lots=weeklyModules.readWeeklyPantry(S.fridge,catalog,today).lots,ids=lots.map(l=>l.lotId);if(ids.some(id=>typeof id!=='string'||!id)||new Set(ids).size!==ids.length)coverageProof=false;
   for(const l of lots)if(weeklyModules.lotUsableOn(l,today))actual[l.id]=(actual[l.id]||0)+l.g;
   for(const issue of weeklyModules.reviewCurrentStorage(S.plan,lots,today,start,{pendingIds:[]}))storageBad.add(issue.id);
- }catch{for(const q of d.ledger)storageBad.add(q.id);}
+ }catch{coverageProof=false;for(const q of d.ledger)storageBad.add(q.id);}
+ return {remainingUse,actual,storageBad,componentIds,pastUnconfirmedIds,coverageProof};
+}
+function weeklyPurchaseRows(days,store,shared=null){
+ const d=currentWeekly();if(!d||d.safetyReview?.length||d.simulationOnly)return [];
+ if(!weeklyModules||d.profileSignature!==weeklyModules.weeklyProfileSignature(S))return [];
+ const bought=S.weeklyPurchased?.[d.requestId]||{},records=S.weeklyPurchasedPacks?.[d.requestId]||{},today=weekDayNumber(menuToday()),start=weekDayNumber(d.start),offset=today-start,rows=[];
+ // Shared only by the synchronous store-comparison render, never persisted across events.
+ const catalog=weeklyCatalog(),shape=shared?JSON.stringify([[S.plan.start,S.plan.len,S.plan.meals,S.plan.weekRequestId,d.start,d.len,d.meals,d.compositionVersion,d.version,d.physicalQualified,catalog?.version],S.fridge.items,S.fridge.weeklyLots?.lots,[S.plan.days,d.days].map(days=>days?.map(day=>day?.slots?.map(sl=>sl&&[sl.weekRequestId,sl.status,sl.unsafe,sl.dish?.id,sl.plannedFactors,sl.dish?.ing?.map(g=>[g?.id,g?.g])]))),d.components||[]]):null;
+ let context=shared?.stock;if(!context||context.state!==S||context.plan!==S.plan||context.fridge!==S.fridge||context.revision!==S.fridge.revision||context.draft!==d||context.catalog!==catalog||context.today!==today||context.start!==start||context.shape!==shape){context={state:S,plan:S.plan,fridge:S.fridge,revision:S.fridge.revision,draft:d,catalog,today,start,shape,...weeklyPurchasePhysicalContext(d,today,start)};if(shared)shared.stock=context;}
+ const {remainingUse,actual,storageBad,componentIds,pastUnconfirmedIds,coverageProof}=context;
  for(const q of d.ledger){const p=weeklyProduct(q.id);if(!p)continue;
   const original=d.shopping[q.id],calendar=d.purchaseCalendar?.find(x=>x.id===q.id),available=actual[q.id]||0,need=q.plannedUse;
   const common={i:p,name:p.name,cat:p.cat,need,available,used:Math.min(available,remainingUse[q.id]||0),after:Math.max(0,available-(remainingUse[q.id]||0)),useStock:true,offer:null};
   const covered=(remainingUse[q.id]||0)>1e-5&&available+1e-5>=(remainingUse[q.id]||0)&&!storageBad.has(q.id);
+  const validWeekCalendar=calendar?.ok===true&&Array.isArray(calendar.days)&&calendar.days.every(x=>Number.isInteger(x?.day)&&x.day>=0&&x.day<d.len&&Number.isFinite(x.grams)&&x.grams>0);
+  const physicalCover=coverageProof&&covered&&!componentIds.has(q.id)&&!pastUnconfirmedIds.has(q.id)&&validWeekCalendar;
   if(q.packMix?.length>1){
    if(!mixedV515||!original||!calendar?.days)continue;
    const r=mixedCurrentRows(d,q,records,bought[q.id]||0,today),todayRows=new Map((r.ok?r.rows:[]).map(v=>[v.packageId,v])),planned=r.calendar?.days||calendar.days;
    for(const v of planned){
     const t=todayRows.get(v.lotId),confirmed=!!records[v.lotId],at=v.acquisitionDay??v.day;
     if(confirmed&&!t)continue;
-    const buy=r.ok&&t&&!confirmed?t.buy:0;
-    const state=confirmed?'confirmed':!r.ok||at<offset?'overdue':buy>1e-5?'today':'future';
-    const estimate=weeklyPurchaseEstimate(original,p,store,d,buy),displayGrams=confirmed?0:buy>1e-5?buy:v.grams,display=weeklyPurchaseEstimate(original,p,store,d,displayGrams);
-    rows.push({...common,key:RacionPantry.key(p)+'|'+v.lotId,packageId:v.lotId,missing:buy,buy,count:buy>0?1:0,pack:{size:v.packageGrams??v.grams,price:estimate.price},...estimate,displayPrice:display.price,displayPriceKnown:display.priceKnown,has:confirmed,purchaseState:state,
-      purchaseLabel:confirmed?'Куплено':state==='overdue'?'Проверьте остаток · '+stockAmount(displayGrams,p):state==='future'?'Позже · '+stockAmount(displayGrams,p):null,
+    const scheduleMass=calendar.days.reduce((n,x)=>n+x.grams,0),sameMix=Array.isArray(q.packMix)&&Array.isArray(calendar.packMix)&&calendar.packMix.length===q.packMix.length&&q.packMix.every(p=>p&&Number.isFinite(p.grams)&&Number.isInteger(p.count)&&p.count>0&&calendar.packMix.some(c=>c?.grams===p.grams&&c.count===p.count))&&calendar.packMix.every(c=>c&&q.packMix.some(p=>p?.grams===c.grams&&p.count===c.count));
+    const suppress=physicalCover&&r.ok&&calendar.ok===true&&sameMix&&Number.isFinite(scheduleMass)&&Math.abs(scheduleMass-original.amount)<=1e-5&&!confirmed;
+    const buy=r.ok&&t&&!confirmed&&!suppress?t.buy:0;
+    const state=confirmed?'confirmed':suppress?'covered':!r.ok||at<offset?'overdue':buy>1e-5?'today':'future';
+    const estimate=weeklyPurchaseEstimate(original,p,store,d,buy),displayGrams=confirmed||suppress?0:buy>1e-5?buy:v.grams,display=weeklyPurchaseEstimate(original,p,store,d,displayGrams);
+    rows.push({...common,key:RacionPantry.key(p)+'|'+v.lotId,packageId:v.lotId,missing:buy,buy,count:buy>0?1:0,pack:{size:v.packageGrams??v.grams,price:estimate.price},...estimate,displayPrice:display.price,displayPriceKnown:display.priceKnown,has:confirmed||suppress,purchaseState:state,physicalCover:suppress,
+      purchaseLabel:confirmed?'Куплено':suppress?'Есть дома':state==='overdue'?'Проверьте остаток · '+stockAmount(displayGrams,p):state==='future'?'Позже · '+stockAmount(displayGrams,p):null,
       amt:'1 уп. × '+stockAmount(v.packageGrams??v.grams,p)});
    }
    continue;
@@ -328,12 +349,15 @@ function weeklyPurchaseRows(days,store){
   if(!original&&q.plannedUse<=1e-5)continue;
   let amount=remaining,dateState=remaining>1e-5?weeklyPurchaseDateState(calendar,bought[q.id]||0,offset):{state:'complete',days:[]};
   if(localQualified(d)&&remaining>1e-5){if(!weeklyV513)continue;try{amount=weeklyV513.duePurchaseAmount(d,q.id,bought[q.id]||0,today);}catch{amount=0;}}
-  if(dateState.state!=='today')amount=0;
-  let state=amount>1e-5?'today':remaining>1e-5?(dateState.state==='future'?'future':'overdue'):covered?'covered':(remainingUse[q.id]||0)<=1e-5?'confirmed':'verify';
+  const scheduled=calendar?.ok===true&&Array.isArray(calendar.days)?calendar.days.reduce((n,x)=>n+x.grams,0):NaN;
+  const packContract=q.packSize==null||q.packSize===0||Number.isFinite(q.packSize)&&q.packSize>0&&Number.isInteger(q.packages)&&q.packages>0&&Number.isFinite(scheduled)&&Math.abs(scheduled-q.packSize*q.packages)<=1e-5&&calendar.days.every(x=>Math.abs(x.grams-Math.round(x.grams/q.packSize)*q.packSize)<=1e-5);
+  const suppress=physicalCover&&remaining>1e-5&&dateState.state!=='invalid'&&dateState.state!=='complete'&&Number.isFinite(scheduled)&&Math.abs(scheduled-original.amount)<=1e-5&&packContract;
+  if(dateState.state!=='today'||suppress)amount=0;
+  let state=suppress?'covered':amount>1e-5?'today':remaining>1e-5?(dateState.state==='future'?'future':'overdue'):covered?'covered':(remainingUse[q.id]||0)<=1e-5?'confirmed':'verify';
   const estimate=weeklyPurchaseEstimate(original,p,store,d,amount),pack=q.packSize?{size:q.packSize,price:q.purchase>0?q.cost/q.packages:null}:null;
   const next=dateState.days.find(x=>x.day>offset),displayGrams=state==='today'?amount:state==='future'&&next?next.grams:state==='overdue'?Math.max(0,dateState.days[0]?.grams||remaining):0,display=state==='verify'?{price:0,priceKnown:false}:weeklyPurchaseEstimate(original,p,store,d,displayGrams);
   rows.push({...common,key:RacionPantry.key(p),missing:amount,buy:amount,count:pack?Math.round(amount/pack.size):0,pack,...estimate,displayPrice:display.price,displayPriceKnown:display.priceKnown,
-   has:state==='covered'||state==='confirmed',purchaseState:state,
+   has:state==='covered'||state==='confirmed',purchaseState:state,physicalCover:suppress,
    purchaseLabel:state==='covered'?'Есть дома':state==='confirmed'?'Учтено':state==='future'&&next?'Позже · '+stockAmount(displayGrams,p):state==='overdue'?'Проверьте остаток · '+stockAmount(displayGrams,p):state==='verify'?'Проверьте остаток':null,
    amt:pack?Math.round(amount/pack.size)+' уп. × '+stockAmount(pack.size,p):stockAmount(amount,p)});
  }
@@ -2979,8 +3003,8 @@ function shopDays() { // собранные, но ещё не закупленн
   const split = !currentWeekly()&&pend.length > 4, r = split ? S.shop.range : 'all';
   return {pend, split, sel: r === 'a' ? pend.slice(0, 3) : r === 'b' ? pend.slice(3) : pend};
 }
-function shopList(days,store=activeShopStore()) {
- if(V578_COLLECTION&&currentWeekly())return weeklyPurchaseRows(days,store);
+function shopList(days,store=activeShopStore(),shared=null) {
+ if(V578_COLLECTION&&currentWeekly())return weeklyPurchaseRows(days,store,shared);
   const map = [];
   const add = (i,g) => { const old=map.find(o=>RacionPantry.find({items:[o.i]},i)); if(old) old.g+=g; else map.push({i,g}); };
   days.forEach(d => S.plan.days[d].slots.forEach((sl,i) => { if(!sl || sl.unsafe || sl.status==='skipped') return; const ff=famFactor(sl.dish,i); sl.dish.ing.forEach(x=>add(x,x.g*ff)); }));
@@ -3367,9 +3391,10 @@ function shopTools() {
 }
 function bindStore(){const b=$('#shop-store');if(!b)return;if(!marketVisit&&hasAccessCredential()){marketVisit=true;loadMarketCatalog(true);}
  b.onclick=()=>{
- const days=S.plan?shopDays().sel:[], selected=activeShopStore();
+ const days=S.plan?shopDays().sel:[], selected=activeShopStore(),shared={};
  const options=Object.entries(SHOP_NETWORKS).map(([id,s])=>{
-  const price=shopSummary(shopTotals(days.length?shopList(days,id):[]),days.length>0),calendar=weeklyRemainingPurchaseNotice(id);
+  const productRows=(days.length||currentWeekly())?shopList(days,id,shared):[];
+  const price=shopSummary(shopTotals(days.length?productRows:[]),days.length>0),calendar=weeklyRemainingPurchaseNotice(id,productRows);
   return `<button class="store-compare-row" data-store-select="${id}" aria-pressed="${id===selected}"><img src="${SHOP_LOGOS[id]}" alt="" width="52" height="52"><span><strong>${esc(s.name)}</strong><small>${esc(currentWeekly()?'Сегодня: '+price:price)}${calendar?'<br>'+esc(calendar):''}</small></span><i class="store-indicator" aria-hidden="true">${id===selected?'✓':''}</i></button>`;
  }).join('');
  sheet(`<h2>Выбор магазина</h2><p class="hint">${days.length?(currentWeekly()?'Покупки сегодня и по календарю':'Корзина на '+esc(fmtDates(days,true)))+' · '+(S.priceSources.channel==='delivery'?'доставка':'в магазине'):'Сравните суммы для своей корзины после сборки рациона.'}</p><div class="store-compare-list">${options}</div><p class="hint">Суммы ориентировочные, с учётом остатков и фасовок.</p>`,
@@ -3421,17 +3446,17 @@ function viewPrices() {
 function actualRationCost(){const d=currentWeekly();return d&&Number.isFinite(d.rationCost)?d.rationCost:null;}
 function rationCostNotice(){const r=actualRationCost(),cap=weeklyBudget();if(r===null)return '';const over=cap>0&&r>cap+.01;return '<p class="hint" role="status">Стоимость рациона: ≈ '+esc(shopMoney(r))+(over?' · выше выбранного бюджета на '+esc(shopMoney(r-cap)):'')+'.</p>';}
 function budgetPage(){
- const store=selectedPriceStore(),days=S.plan?shopDays().pend:[],totals=shopTotals(days.length?shopList(days):[]),len=S.plan?.len||S.settings.planLen||7;
+ const store=selectedPriceStore(),days=S.plan?shopDays().pend:[],productRows=(days.length||currentWeekly())?shopList(days):[],totals=shopTotals(days.length?productRows:[]),len=S.plan?.len||S.settings.planLen||7,purchaseNotice=weeklyRemainingPurchaseNotice(activeShopStore(),productRows);
  const period=S.plan?fmtDates(S.plan.days.map((_,i)=>i),true):len+' дн.';
  const ration=actualRationCost();const describe=n=>!n?'Лимит не задан':ration===null?'Стоимость появится после сборки недели':ration>n+.01?'Рацион выше лимита на '+shopMoney(ration-n):Math.abs(ration-n)<.01?'Рацион ровно на сумму лимита':'Рацион ниже лимита на '+shopMoney(n-ration);
  const cap=Math.max(0,+S.collect.budget||0);
- sheet(`<div class="budget-heading"><p class="eyebrow">Продукты</p><h2>Бюджет рациона</h2><p class="hint">${esc(period)} · на всю семью</p></div><div class="budget-panel"><label class="field col" for="budget-value"><span>Лимит на весь период</span><input id="budget-value" type="text" inputmode="numeric" autocomplete="off" value="${Math.round(cap)}" aria-describedby="budget-limit-hint"></label><p class="hint" id="budget-limit-hint">Укажите стоимость расходуемых продуктов на неделю в рублях. 0 — без лимита.</p><div class="budget-line"><span>Стоимость рациона</span><b>${ration===null?'Ещё не рассчитана':esc(shopMoney(ration))}</b></div><div class="budget-line"><span>${currentWeekly()?'Сегодня к покупке':'Осталось купить'} <small>${esc(store.name)} · ${currentWeekly()?'сегодня':'все незакупленные дни'}</small></span><b>${esc(shopSummary(totals,days.length>0))}</b></div>${weeklyRemainingPurchaseNotice()?'<p class="hint">'+esc(weeklyRemainingPurchaseNotice())+'</p>':''}<p class="budget-check" id="budget-delta" role="status">${esc(describe(cap))}</p><p class="hint">Корзина рассчитывается отдельно по недостающим целым упаковкам. Она не сравнивается с бюджетом рациона.</p></div><button class="btn primary wide" id="budget-save">Сохранить лимит</button>`,root=>{const input=root.querySelector('#budget-value');input.oninput=()=>{input.value=input.value.replace(/[^0-9]/g,'').slice(0,9);root.querySelector('#budget-delta').textContent=describe(+input.value||0);};root.querySelector('#budget-save').onclick=()=>{const amount=+input.value||0,weekly=amount*7/len,message=weeklyBudgetError640(weekly);if(message){root.querySelector('#budget-delta').textContent=message;input.focus();return;}S.collect.budget=amount;S.settings.weeklyBudget=weekly;S.settings.packDailyBudget=Math.round(S.settings.weeklyBudget/famK()/7);save();closeSheet();render();};},{full:true,navKey:'budget'});
+ sheet(`<div class="budget-heading"><p class="eyebrow">Продукты</p><h2>Бюджет рациона</h2><p class="hint">${esc(period)} · на всю семью</p></div><div class="budget-panel"><label class="field col" for="budget-value"><span>Лимит на весь период</span><input id="budget-value" type="text" inputmode="numeric" autocomplete="off" value="${Math.round(cap)}" aria-describedby="budget-limit-hint"></label><p class="hint" id="budget-limit-hint">Укажите стоимость расходуемых продуктов на неделю в рублях. 0 — без лимита.</p><div class="budget-line"><span>Стоимость рациона</span><b>${ration===null?'Ещё не рассчитана':esc(shopMoney(ration))}</b></div><div class="budget-line"><span>${currentWeekly()?'Сегодня к покупке':'Осталось купить'} <small>${esc(store.name)} · ${currentWeekly()?'сегодня':'все незакупленные дни'}</small></span><b>${esc(shopSummary(totals,days.length>0))}</b></div>${purchaseNotice?'<p class="hint">'+esc(purchaseNotice)+'</p>':''}<p class="budget-check" id="budget-delta" role="status">${esc(describe(cap))}</p><p class="hint">Корзина рассчитывается отдельно по недостающим целым упаковкам. Она не сравнивается с бюджетом рациона.</p></div><button class="btn primary wide" id="budget-save">Сохранить лимит</button>`,root=>{const input=root.querySelector('#budget-value');input.oninput=()=>{input.value=input.value.replace(/[^0-9]/g,'').slice(0,9);root.querySelector('#budget-delta').textContent=describe(+input.value||0);};root.querySelector('#budget-save').onclick=()=>{const amount=+input.value||0,weekly=amount*7/len,message=weeklyBudgetError640(weekly);if(message){root.querySelector('#budget-delta').textContent=message;input.focus();return;}S.collect.budget=amount;S.settings.weeklyBudget=weekly;S.settings.packDailyBudget=Math.round(S.settings.weeklyBudget/famK()/7);save();closeSheet();render();};},{full:true,navKey:'budget'});
 }
 function gardenStatsV1(rows){return '<div class="garden-stats">'+rows.map(([label,value])=>'<div><small>'+esc(label)+'</small><strong>'+esc(value)+'</strong></div>').join('')+'</div>';}
-function gardenWeeklyPurchaseStatsV1(list){const today=shopTotals(list),week=weeklyRemainingPurchaseTotals();if(!week)return '';return gardenStatsV1([['Сегодня к покупке',today.count?shopSummary(today,true):'0 ₽'],['На неделю',week.count?shopSummary(week,true):'0 ₽'],['Позиций',String(list.length)]]);}
+function gardenWeeklyPurchaseStatsV1(list,week=weeklyRemainingPurchaseTotals(activeShopStore(),list)){const today=shopTotals(list);if(!week)return '';return gardenStatsV1([['Сегодня к покупке',today.count?shopSummary(today,true):'0 ₽'],['На неделю',week.count?shopSummary(week,true):'0 ₽'],['Позиций',String(list.length)]]);}
 function viewShop(){
  const days=S.plan?shopDays().sel:[],list=S.plan?shopList(days):[],total=list.reduce((sum,x)=>sum+(x.has?0:x.price||0),0),budget=S.collect.budget;
- if(S.theme==='garden'&&currentWeekly()&&weeklyModules&&actualRationCost()!==null){const today=shopTotals(list),week=weeklyRemainingPurchaseTotals(),cost=actualRationCost(),cap=weeklyBudget(),over=cap>0&&cost>cap+.01;
+ if(S.theme==='garden'&&currentWeekly()&&weeklyModules&&actualRationCost()!==null){const today=shopTotals(list),week=weeklyRemainingPurchaseTotals(activeShopStore(),list),cost=actualRationCost(),cap=weeklyBudget(),over=cap>0&&cost>cap+.01;
  const summary=gardenStatsV1([['Рацион на неделю','≈ '+shopMoney(cost)],['Покупки сегодня',today.count?shopSummary(today,true):'0 ₽'],['Покупки на неделю',week?(week.count?shopSummary(week,true):'0 ₽'):'—']]);
  $('#view').innerHTML=`${appbar('Продукты','Всё для вашей недели')}${summary}${over?rationCostNotice():''}<div class="garden-product-entries"><button class="shopping-entry" id="open-shopping-list">${ic('shop')}<span><strong>Список покупок</strong><small>${list.length?list.length+' поз. · по вашему меню':'Добавьте блюда в рацион'}</small></span>${ic('chev')}</button>${fridgeHtml()}</div>${shopTools(total,budget)}<button class="product-budget" id="shop-budget" aria-haspopup="dialog"><p class="eyebrow">${ic('budget')}Бюджет рациона</p><div><strong>${budget>0?shopMoney(budget):'Лимит не задан'}</strong><span>На весь период рациона</span></div></button>`;
  }else $('#view').innerHTML=`${appbar('Продукты','Всё для вашей недели')}${fridgeHtml()}${shopTools(total,budget)}<button class="product-budget" id="shop-budget" aria-haspopup="dialog"><p class="eyebrow">${ic('budget')}Бюджет рациона</p><div><strong>${budget>0?shopMoney(budget):'Лимит не задан'}</strong><span>${days.length?(currentWeekly()?'Сегодня к покупке: ':'Корзина: ')+esc(shopSummary(shopTotals(list),true)):'На весь период рациона'}</span></div></button>${rationCostNotice()}<button class="shopping-entry" id="open-shopping-list">${ic('shop')}<span><strong>Список покупок</strong><small>${list.length?list.length+' поз. · по вашему меню':'Добавьте блюда в рацион'}</small></span>${ic('chev')}</button>`;
@@ -3448,7 +3473,7 @@ function viewShoppingList() {
   if (!pend.length) { const bd = S.plan.days.map((d, i) => i).filter(i => S.shop.bought[dayDate(i)]);
     v.innerHTML = `${appbar('Список покупок','Закупка',{back:true})}<section class="buycard"><h2 class="gt">${bd.length?'Всё собранное закуплено':'Нет продуктов к покупке'}</h2><p class="buysub">${bd.length ? `Закуплено: ${fmtDates(bd)}. ` : ''}Соберите следующие дни — список появится здесь</p><button class="btn primary" id="s-go">Собрать рацион</button></section>${undo}`;
     $('#s-go').onclick = goCollect; bindUndo(); bindFridge(); return; }
-  const list=shopList(sel), total=list.reduce((sum,row)=>sum+row.price,0), unknownPrices=list.filter(row=>!row.has&&!(row.displayPriceKnown??row.priceKnown)).length, budget=+S.collect.budget||0;
+  const list=shopList(sel), total=list.reduce((sum,row)=>sum+row.price,0), unknownPrices=list.filter(row=>!row.has&&!(row.displayPriceKnown??row.priceKnown)).length, budget=+S.collect.budget||0,weekTotals=currentWeekly()?weeklyRemainingPurchaseTotals(activeShopStore(),list):null,purchaseNotice=weekTotals?'На неделю осталось: '+(weekTotals.count?shopSummary(weekTotals,true):'0 ₽'):'';
   const budgetPart = budget * sel.length / S.plan.len;
   const over = budgetPart && total > budgetPart;
   const ranges = split ? [['all', 'Всё сразу'], ['a', fmtDates(pend.slice(0, 3), true)], ['b', fmtDates(pend.slice(3), true)]] : [];
@@ -3468,7 +3493,7 @@ function viewShoppingList() {
   else if(S.theme==='garden'&&currentWeekly()){const today=[],later=[],home=[];for(const x of list){const recent=S.shop.itemPurchases[itemPurchaseId(sel,x)],canBuy=!x.purchaseState||x.buy>1e-5;if(recent&&Date.now()-recent.at<5000)today.push(x);else if(x.has)home.push(x);else if(canBuy)today.push(x);else later.push(x);}body=[['Купить сегодня',today],['Позже',later],['Есть дома',home]].filter(([,xs])=>xs.length).map(([label,xs])=>'<h4 class="garden-shop-title"><span>'+esc(label)+'</span><span>'+xs.length+' поз.</span></h4><ul class="shop">'+xs.map(row).join('')+'</ul>').join('');}
   else body = `<ul class="shop">${list.map(row).join('')}</ul>`;
   v.innerHTML = `${appbar('Список покупок','Закупка',{back:true})}<p class="hint">${esc(fmtDates(sel,true))} · ${list.length} позиций</p>
-  ${shopTools(total,budgetPart)}${S.theme==='garden'&&currentWeekly()&&weeklyModules?gardenWeeklyPurchaseStatsV1(list):currentWeekly()?'<p class="hint">Сегодня: '+esc(shopTotals(list).count?shopSummary(shopTotals(list),true):'0 ₽')+(weeklyRemainingPurchaseTotals()?' · Неделя: '+esc(weeklyRemainingPurchaseTotals().count?shopSummary(weeklyRemainingPurchaseTotals(),true):'0 ₽'):'')+'</p>':''}<div class="seg" aria-label="Способ покупки">${[['store','В магазине'],['delivery','Доставка']].map(([id,label])=>`<button type="button" data-shop-channel="${id}" aria-pressed="${S.priceSources.channel===id}">${label}</button>`).join('')}</div>
+  ${shopTools(total,budgetPart)}${S.theme==='garden'&&currentWeekly()&&weeklyModules?gardenWeeklyPurchaseStatsV1(list,weekTotals):currentWeekly()?'<p class="hint">Сегодня: '+esc(shopTotals(list).count?shopSummary(shopTotals(list),true):'0 ₽')+(weekTotals?' · Неделя: '+esc(weekTotals.count?shopSummary(weekTotals,true):'0 ₽'):'')+'</p>':''}<div class="seg" aria-label="Способ покупки">${[['store','В магазине'],['delivery','Доставка']].map(([id,label])=>`<button type="button" data-shop-channel="${id}" aria-pressed="${S.priceSources.channel===id}">${label}</button>`).join('')}</div>
   ${split ? `<div class="seg">${ranges.map(([k, t]) => `<button class="${(S.shop.range || 'all') === k ? 'on' : ''}" data-range="${k}">${t}</button>`).join('')}</div>` : ''}
   <div class="actions two"><button class="btn ghost" id="s-group">${S.shop.group ? 'Без групп' : 'Сгруппировать'}</button><button class="btn ghost" id="s-share">Поделиться</button></div>
   ${body}${weeklyPurchaseCalendarNotice()}
@@ -3489,7 +3514,7 @@ function viewShoppingList() {
   v.querySelectorAll('[data-item-undo]').forEach(b=>b.onclick=async()=>{try{await verifiedMutation(()=>{cancelSinglePurchase(b.dataset.itemUndo);return true;});render();}catch(error){toast(error.message);}});
   const packaging=$('#shop-package-settings');if(packaging)packaging.onclick=()=>sheet('<h2>Фасовка продуктов</h2><div class="rows">'+list.map((x,index)=>`<button class="row" data-pack-product="${index}"><span>${esc(x.name)}</span>${ic('chev')}</button>`).join('')+'</div>',body=>body.querySelectorAll('[data-pack-product]').forEach(b=>b.onclick=()=>packageSheet(list[+b.dataset.packProduct].i)));
   $('#s-group').onclick = () => { S.shop.group = !S.shop.group; save(); render(); };
-  const text = () => 'Список покупок — Мой рацион\n' + list.filter(x => !x.has).map(x => `${x.buy>1e-5&&S.shop.checked[x.key] ? '✓' : '•'} ${x.name} — ${x.purchaseLabel||x.amt}`).join('\n') + (currentWeekly()?'\nСегодня к покупке: '+shopSummary(shopTotals(list),true)+(weeklyRemainingPurchaseNotice()?'\n'+weeklyRemainingPurchaseNotice():''):`\nИтого ≈ ${r0(total / 10) * 10} ₽`);
+  const text = () => 'Список покупок — Мой рацион\n' + list.filter(x => !x.has).map(x => `${x.buy>1e-5&&S.shop.checked[x.key] ? '✓' : '•'} ${x.name} — ${x.purchaseLabel||x.amt}`).join('\n') + (currentWeekly()?'\nСегодня к покупке: '+shopSummary(shopTotals(list),true)+(purchaseNotice?'\n'+purchaseNotice:''):`\nИтого ≈ ${r0(total / 10) * 10} ₽`);
   const copy = async () => { try { await navigator.clipboard.writeText(text()); toast('Список скопирован'); } catch (e) { sheet(`<h3>Скопируйте текст</h3><textarea class="copybox" id="cb" readonly>${esc(text())}</textarea>`, b => { const t = $('#cb', b); t.focus(); t.select(); }); } };
   $('#s-copy').onclick = copy;
   $('#s-share').onclick = async () => { if (navigator.share) { try { await navigator.share({title: 'Список покупок', text: text()}); return; } catch (e) { if (e.name === 'AbortError') return; } } copy(); };
@@ -3644,7 +3669,7 @@ function viewSettings() {
     v.innerHTML = `${appbar(pg==='family'?'Семья':'Настройки', 'Профиль и приложение', {back: true})}
     <div class="settings-people">${S.people.map((p,i)=>{const t=personTargets(p);return `<button class="profile" data-person="${esc(p.id)}"><span class="mono">${esc(p.name.slice(0,1).toUpperCase())}</span><span><b>${esc(p.name)}</b><small>${i===0?'Владелец':'Участник'} · ${r0(t.E)} ккал в день</small></span>${ic('chev')}</button>`}).join('')}</div>${S.people.length<10?'<button class="btn ghost wide" id="st-add-root">Добавить человека</button>':''}
     ${pg==='family'?'':`<nav class="rows">${SET_PAGES.map(([k, t, s]) => `<button class="row" data-set="${k}"><span class="medal">${ic(SET_IC[k])}</span><span><b>${t}</b><small>${s}</small></span>${ic('chev', 'sm')}</button>`).join('')}</nav>
-    <p class="hint center">Мой рацион · версия 0.43.45</p>`}`;
+    <p class="hint center">Мой рацион · версия 0.43.46</p>`}`;
     v.querySelectorAll('[data-set]').forEach(b => b.onclick = () => { openSettingsPage(b.dataset.set); });
     v.querySelectorAll('[data-person]').forEach(b=>b.onclick=()=>editPerson(S.people.find(p=>p.id===b.dataset.person)));const add=$('#st-add-root');if(add)add.onclick=()=>editPerson(null);
     return;
