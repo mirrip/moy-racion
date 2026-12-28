@@ -1699,7 +1699,7 @@ function navInit(){if(navReady||typeof history==='undefined'||!S.onboarded||!S.p
  }
  const path=navParents(desired);navIndex=0;history.replaceState({racionNav:{v:1,index:0,route:path[0],scroll:0}},'',navUrl(path[0]));for(const route of path.slice(1))navRecord(route);
 }
-function navHideSheet(){const el=$('#sheet');if(el)el.hidden=true;document.body.classList.remove('sheeted');const sc=$('#scroller'),nav=$('#nav');if(sc)sc.inert=false;if(nav)nav.inert=false;closeSheet.after=null;sheet.returnFocus=null;}
+function navHideSheet(){resetBottomNavScroll();const el=$('#sheet');if(el)el.hidden=true;document.body.classList.remove('sheeted');const sc=$('#scroller'),nav=$('#nav');if(sc)sc.inert=false;if(nav)nav.inert=false;closeSheet.after=null;sheet.returnFocus=null;}
 function navSync(){if(typeof history==='undefined')return true;if(!navReady){navInit();if(!navReady)return true;}if(navRestoring||navInitialOverlays.length)return true;
  const previous=history.state?.racionNav?.route;let current=navSnapshot();
  if(previous&&navBase(previous)!==navBase(current)&&navSheetIds.length){navSheetIds=[];navHideSheet();current=navSnapshot();}
@@ -1728,7 +1728,7 @@ function navApply(state){const old=navSnapshot(),oldTop=navSheets.get(navSheetId
  navSheetIds=[];if(changed){navHideSheet();render();}save();navRestoring=false;
  if(!route.overlays?.length){navHideSheet();if(oldTop?.opener?.isConnected)oldTop.opener.focus({preventScroll:true});oldTop?.opts.onClose?.();}
  else navRestoreSheets(route.overlays);
- const sc=$('#scroller');if(sc)sc.scrollTop=state.scroll||0;
+ const sc=$('#scroller');if(sc)sc.scrollTop=state.scroll||0;resetBottomNavScroll();
  if(!route.overlays?.length&&changed)focusSettingsHeading();navRecord(navSnapshot(),true);
 }
 function navPop(state){const dest=state?.racionNav;if(!dest||dest.v!==1){if(state?.racionRoute&&navIndex===0)history.back();return;}
@@ -1741,7 +1741,7 @@ function navPop(state){const dest=state?.racionNav;if(!dest||dest.v!==1){if(stat
 /* ---------- UI: общие ---------- */
 function toast(t) { const el = $('#toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, 2600); }
 function sheet(html, onMount, opts = {}) {
-  navOpenSheet(html,onMount,opts);
+  resetBottomNavScroll();navOpenSheet(html,onMount,opts);
   closeSheet.after = opts.onClose || null;
   const el = $('#sheet'), card = $('.sheet-card');
   if (el.hidden) sheet.returnFocus = document.activeElement;
@@ -1757,6 +1757,7 @@ function sheet(html, onMount, opts = {}) {
 }
 const closeSheet = () => {
   if ($('#sheet').hidden) return;
+  resetBottomNavScroll();
   navDismissSheets();
   const after = closeSheet.after, opener = sheet.returnFocus;
   closeSheet.after = null; sheet.returnFocus = null; $('#sheet').hidden = true; document.body.classList.remove('sheeted');
@@ -1845,7 +1846,7 @@ function render() {
     $('#nav').hidden=true;$('#view').innerHTML=`<section class="onb"><h1 class="gt">Мой рацион</h1><p class="lead">${waiting?'Проверяем подписку Telegram…':paid?'Для входа нужен действующий оплаченный доступ.':'Откройте приложение из Telegram-бота, чтобы подтвердить вход.'}</p>${waiting?'':`<a class="btn primary wide" href="https://t.me/Moy_racionnbot" rel="noopener">Открыть бота</a>`}</section>`;return;
   }
   applyTheme(); if(rollWeek()===false)return;
-  const vk = (S.feed && S.feed.active) ? 'feed' : S.ui.tab + (S.ui.set || ''); const changed = vk !== lastView; if (changed) { if(vk==='analytics')S.ui.analyticsTrendOffset=0; const sc = $('#scroller'); if (sc) sc.scrollTop = 0; window.scrollTo(0, 0); lastView = vk; }
+  const vk = (S.feed && S.feed.active) ? 'feed' : S.ui.tab + (S.ui.set || ''); const changed = vk !== lastView; if(changed||autoRun)resetBottomNavScroll(); if (changed) { if(vk==='analytics')S.ui.analyticsTrendOffset=0; const sc = $('#scroller'); if (sc) sc.scrollTop = 0; window.scrollTo(0, 0); lastView = vk; }
   const primaryTab=['plan','analytics'].includes(S.ui.tab)?S.ui.tab:'more';
   document.querySelectorAll('.tab').forEach(b => { b.setAttribute('aria-current', b.dataset.tab === primaryTab ? 'page' : 'false'); b.disabled = !!autoRun; });
   const v = $('#view');
@@ -3454,7 +3455,7 @@ function viewSettings() {
     v.innerHTML = `${appbar(pg==='family'?'Семья':'Настройки', 'Профиль и приложение', {back: true})}
     <div class="settings-people">${S.people.map((p,i)=>{const t=personTargets(p);return `<button class="profile" data-person="${esc(p.id)}"><span class="mono">${esc(p.name.slice(0,1).toUpperCase())}</span><span><b>${esc(p.name)}</b><small>${i===0?'Владелец':'Участник'} · ${r0(t.E)} ккал в день</small></span>${ic('chev')}</button>`}).join('')}</div>${S.people.length<10?'<button class="btn ghost wide" id="st-add-root">Добавить человека</button>':''}
     ${pg==='family'?'':`<nav class="rows">${SET_PAGES.map(([k, t, s]) => `<button class="row" data-set="${k}"><span class="medal">${ic(SET_IC[k])}</span><span><b>${t}</b><small>${s}</small></span>${ic('chev', 'sm')}</button>`).join('')}</nav>
-    <p class="hint center">Мой рацион · версия 0.43.20</p>`}`;
+    <p class="hint center">Мой рацион · версия 0.43.21</p>`}`;
     v.querySelectorAll('[data-set]').forEach(b => b.onclick = () => { openSettingsPage(b.dataset.set); });
     v.querySelectorAll('[data-person]').forEach(b=>b.onclick=()=>editPerson(S.people.find(p=>p.id===b.dataset.person)));const add=$('#st-add-root');if(add)add.onclick=()=>editPerson(null);
     return;
@@ -3857,8 +3858,44 @@ async function openTelegramMiniApp(){
  }catch(error){telegramGate=error?.code||'telegram_open_from_bot';telegramSession=null;render();}
 }
 
+/* Mobile navigation follows deliberate vertical scroll, not elastic or programmatic movement. */
+function resetBottomNavScroll(){resetBottomNavScroll.run?.();}
+function bindBottomNavScroll(nav,sc,mobile,clock,isBusy){
+ if(!nav||!sc||!mobile)return ()=>{};
+ const doc=nav.ownerDocument,away='nav-scroll-away',instant='nav-scroll-immediate';
+ const readY=()=>Math.min(Math.max(0,sc.scrollHeight-sc.clientHeight),Math.max(0,sc.scrollTop));
+ let lastY=readY(),direction=0,travel=0,intentUntil=0,intentDir=0,touch=null;
+ const reveal=()=>{nav.classList.remove(away);direction=0;travel=0;};
+ const reset=()=>{nav.classList.add(instant);reveal();lastY=readY();intentUntil=0;intentDir=0;touch=null;};
+ const keyboardFocus=()=>{const el=doc.activeElement;if(!el||!nav.contains(el))return false;try{return el.matches(':focus-visible');}catch{return true;}};
+ const unavailable=()=>!mobile.matches||nav.hidden||nav.inert||isBusy()||doc.body.classList.contains('sheeted')||doc.body.classList.contains('feeding')||keyboardFocus();
+ const markIntent=d=>{if(!d)return;nav.classList.remove(instant);intentUntil=clock()+700;intentDir=d;};
+ sc.addEventListener('touchstart',e=>{intentUntil=0;intentDir=0;direction=0;travel=0;lastY=readY();const p=e.touches?.length===1?e.touches[0]:null;touch=p?{x:p.clientX,y:p.clientY,prevY:p.clientY,axis:null}:null;},{passive:true});
+ sc.addEventListener('touchmove',e=>{if(!touch||e.touches?.length!==1){touch=null;intentUntil=0;intentDir=0;return;}const p=e.touches[0],dx=Math.abs(p.clientX-touch.x),dy=Math.abs(p.clientY-touch.y);if(!touch.axis&&Math.max(dx,dy)>6)touch.axis=dy>dx?'vertical':'horizontal';if(touch.axis==='vertical')markIntent(Math.sign(touch.prevY-p.clientY));touch.prevY=p.clientY;},{passive:true});
+ sc.addEventListener('touchend',()=>{touch=null;},{passive:true});
+ sc.addEventListener('touchcancel',()=>{touch=null;intentUntil=0;intentDir=0;},{passive:true});
+ sc.addEventListener('wheel',e=>{if(Math.abs(e.deltaY)>Math.abs(e.deltaX)&&!e.ctrlKey)markIntent(Math.sign(e.deltaY));else{intentUntil=0;intentDir=0;}},{passive:true});
+ sc.addEventListener('scroll',()=>{
+   const y=readY(),delta=y-lastY;lastY=y;
+   if(unavailable()){reset();return;}
+   if(y<=8){reveal();return;}
+   if(Math.abs(delta)<.5)return;
+   const d=Math.sign(delta);
+   if(d>0&&(clock()>intentUntil||intentUntil===0||intentDir<=0)){direction=0;travel=0;return;}
+   if(d!==direction){direction=d;travel=0;}travel+=Math.abs(delta);
+   if(d<0&&travel>=10){reveal();return;}
+   if(d>0&&travel>=18&&y>28){nav.classList.add(away);travel=0;}
+ },{passive:true});
+ nav.addEventListener('focusin',reset);
+ doc.addEventListener('keydown',e=>{if(['Tab','PageUp','ArrowUp','Home'].includes(e.key))reset();});
+ if(mobile.addEventListener)mobile.addEventListener('change',reset);else mobile.addListener?.(reset);
+ return reset;
+}
+
 /* ---------- Запуск ---------- */
 $('#nav div').innerHTML = [['plan','Рацион'],['analytics','Аналитика'],['more','Ещё']].map(([k, t]) => `<button type="button" class="tab" data-tab="${k}" aria-label="${t}"><span class="tab-ic">${ic(k)}</span><span class="tab-label">${t}</span></button>`).join('');
+resetBottomNavScroll.run=bindBottomNavScroll($('#nav'),$('#scroller'),window.matchMedia('(max-width:859px)'),()=>performance.now(),()=>!!(autoRun||verifiedBusy));
+let bottomNavWidth=window.innerWidth;window.addEventListener('resize',()=>{if(window.innerWidth!==bottomNavWidth){bottomNavWidth=window.innerWidth;resetBottomNavScroll();}},{passive:true});
 document.querySelectorAll('.tab').forEach(b => b.onclick = () => { if(autoRun||verifiedBusy)return;if(b.dataset.tab==='plan'&&navReady){navGoRoot();return;}S.ui.tab = b.dataset.tab; S.ui.set = null; save(); render();focusSettingsHeading(); });
 window.addEventListener('popstate',e=>navPop(e.state));
 
