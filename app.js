@@ -137,14 +137,46 @@ function stockFailureMessage(detail,productName){
  return [...by.values()].map(z=>{let name=productName(z.id)||'Один из запасов',when=detail.reason==='mandatory_deadline_capacity_unavailable'?'до срока':'за неделю';return name+': '+(z.upper<=1e-5?'нет подходящих блюд для обязательных '+Math.ceil(z.g)+' г':when+' можно использовать не более '+Math.floor(z.upper)+' г из '+Math.ceil(z.g)+' г')+'. Проверьте запас или вариант его использования вне рациона; ничего не списано.';}).join(' ');
 }
 
+/* Local presentation for a newly DURABLY accepted week; no saved partial progress. */
+let weeklyReadyPulseTicket=null;
+function setWeeklyLocalProgress(text){
+ S.ui.autoProgress=text;
+ try{if(S.ui.tab==='collect'){const el=$('#view .auto-progress-text');if(el)el.textContent=text;}}catch{}
+}
+function isReadyWeekForPulse(state,id){
+ const p=state?.plan;
+ return typeof id==='string'&&id.length>0&&p?.weekRequestId===id&&state.weeklyForecast?.requestId===id&&state.weeklyForecast?.physicalQualified===true
+  &&p.len===7&&[3,4,5].includes(p.meals)&&Array.isArray(p.days)&&p.days.length===7
+  &&Array.from(p.days).every(d=>Array.isArray(d?.slots)&&d.slots.length===p.meals&&Array.from(d.slots).every(sl=>sl?.dish&&sl.weekRequestId===id&&!sl.unsafe&&sl.status==null));
+}
+function makeWeeklyPulseTicket(state,id,job,now){
+ return job&&!job.cancelled&&isReadyWeekForPulse(state,id)&&Number.isFinite(now)?{plan:state.plan,id,until:now+1500}:null;
+}
+function paintWeeklyReadyPulse(ticket,state,strip,todayIndex,now,reduced){
+ if(!ticket||ticket.plan!==state?.plan||!Number.isFinite(now)||now>ticket.until||reduced||typeof strip?.querySelectorAll!=='function'||!Number.isInteger(todayIndex)||!isReadyWeekForPulse(state,ticket.id))return false;
+ const ready=[];
+ for(const chip of strip.querySelectorAll('.daychip[data-off]')){
+  const off=Number(chip.dataset.off),day=todayIndex+off;
+  if(Number.isInteger(off)&&off>=0&&day>=0&&day<7&&(chip.classList.contains('day-ready')||chip.classList.contains('day-shopping')))ready.push({chip,day});
+ }
+ if(ready.length!==7||new Set(ready.map(x=>x.day)).size!==7||ready.some(({chip})=>typeof chip.style?.setProperty!=='function'||typeof chip.classList?.add!=='function'))return false;
+ ready.sort((a,b)=>a.day-b.day).forEach(({chip,day})=>{chip.style.setProperty('--week-ready-delay',day*45+'ms');chip.classList.add('week-ready-pulse');});
+ return true;
+}
+function consumeWeeklyReadyPulse(strip,todayIndex){
+ const ticket=weeklyReadyPulseTicket;weeklyReadyPulseTicket=null;
+ if(ticket)try{paintWeeklyReadyPulse(ticket,S,strip,todayIndex,performance.now(),window.matchMedia('(prefers-reduced-motion: reduce)').matches);}catch{}
+}
+
 async function weeklyCollect({forceRefresh=false}={}){
  if(autoRun||autoCollect.pending||Object.values(S.settings.medical).some(Boolean))return;
+ weeklyReadyPulseTicket=null;
  if(!S.settings.weekSettingsVersion||S.settings.weekSettingsVersion<93)return weekWizardStart();
  if(!hasAccessCredential())return accessSheet('no_key',weeklyCollect);
  if(!durableStateReadable)return toast('Не удалось прочитать данные устройства. Сбор заблокирован.');
  if(weeklyRolloverDue()){if(!await requestWeeklyRollover(true))return;if(autoRun||autoCollect.pending)return;}
  if(S.plan?.days.some(d=>d.slots.some(Boolean))){S.ui.tab='plan';render();return toast('Текущий рацион сохранён. Новую неделю можно составить после завершения текущей.');}
- const job=autoRun={cancelled:false},owner=S,identity=apiIdentity();let plan=S.plan;S.ui.autoResult=null;delete S.weeklyLastConnection;S.ui.autoProgress='Составляем неделю из подходящих блюд…';render();
+ const job=autoRun={cancelled:false},owner=S,identity=apiIdentity();let plan=S.plan;S.ui.autoResult=null;delete S.weeklyLastConnection;S.ui.autoProgress='Проверяем настройки и холодильник…';render();
  try{
   const access=await checkKey(true);if(!access.packs_enabled)throw new ApiError('packs_disabled');
   if(!weeklyCapabilityActive())throw new ApiError('weekly_feature_unavailable');
@@ -183,7 +215,9 @@ async function weeklyCollect({forceRefresh=false}={}){
   strict555.verifyStrictWire(ctx.strictStock,ctx.wire.payload);
   const recovery587=await import('./candidate-v587/weekly-recovery-v587.mjs');
   const receive528=(reply,ctx)=>{if(!reply.week?.recipeHydration)throw Error('Не удалось подтвердить состав блюд. Рацион не сохранён.');const hydrateRecipe=recipes.createRecipeHydrator({...reply.week.recipeHydration,isShort:policy.shortQA});const app=policy,options={catalog:cat,app,hydrate:RacionPacks.hydrate,fromApi,currentRevision:S.fridge.revision,profileRevision:0,hydrateRecipe,principalAnchors:diversity.principalAnchors,strictDiversityReview:diversity.strictDiversityReview,arrangePackages:args=>chronology.arrangeV530({...args,isShort:id=>policy.shortQA(id)||(ctx.wire.payload.mandatoryUse?.[id]||0)>0,familyWeekly:ctx.wire.payload.family.weekly},{prepared:ctx,catalog:cat,app,hydrateRecipe})};return boundedV578.receiveBoundedCandidateV578(reply,ctx,{...options,knownDataAdmission:true});};
+  setWeeklyLocalProgress('Подбираем блюда на 7 дней…');
   const accepted=await recovery587.collectQualifiedWeek({ctx,call:(wire,timeout)=>Server.call('/v1/weekly/plan',wire,{timeout,quiet:true}),receive:(reply,attemptCtx)=>{
+    setWeeklyLocalProgress('Проверяем состав и распределяем блюда по дням…');
     const draft=receive528(reply,attemptCtx);
     // Evaluate the final legacy app safety check on a temporary pure draft, before durable mutation.
     const original=S;
@@ -199,7 +233,8 @@ async function weeklyCollect({forceRefresh=false}={}){
   const stockCards525=stockCapacity525.stockWarningCards(ctx,draft);if(stockCards525.length){for(const w of stockCards525){const i=draft.warnings.findIndex(x=>x.id===w.id);if(i>=0)draft.warnings[i]={...draft.warnings[i],message:w.message,code:w.code};else draft.warnings.push(w);}}
   for(const l of archivedLots){if(l.g>1e-5)draft.warnings.push({id:l.id,grams:l.g,lotId:l.lotId,code:'archived_product',message:'Продукт в архиве: в каталоге нет блюд. Не списан, проверьте срок и расход вне рациона.'});}
   draft.compositionVersion=cat.version;draft.store=price.store;draft.profileSignature=m.weeklyProfileSignature(S);weeklyV513=v513;
-  await verifiedMutation(()=>{checkCurrent();S=m.commitWeeklyForecast(S,draft,signature,ctx.wire.requestId);for(const d of S.plan.days)for(const sl of d.slots){rememberDish(sl.dish);}
+  setWeeklyLocalProgress('План проверен. Сохраняем неделю…');
+  const committed=await verifiedMutation(()=>{checkCurrent();S=m.commitWeeklyForecast(S,draft,signature,ctx.wire.requestId);for(const d of S.plan.days)for(const sl of d.slots){rememberDish(sl.dish);}
    // Keep the existing site's safety checks, using authoritative family factors.
    auditPlanSafety();const unsafe=S.plan.days.flatMap(d=>d.slots).filter(sl=>sl.unsafe);
    if(unsafe.length)throw Error('Не удалось подтвердить действующие ограничения рациона. Предыдущий план и холодильник сохранены.');
@@ -209,7 +244,9 @@ async function weeklyCollect({forceRefresh=false}={}){
   });
   // Diagnostic summary contains no credential and no actual full stock.
   S.weeklyLastConnection={count:draft.days.flatMap(d=>d.slots).length,cost:draft.estimatedCost,serverCost:draft.localStockReconciliation?.serverCost??null,requestId:draft.requestId,unsafe:S.weeklyForecast.safetyReview?.length||0,stockWarnings:draft.warnings.length,stockFallback:reply.week?.stockFallback===true,stockFallbackReason:reply.week?.stockFallbackReason??null,flexCalendarRepair527:draft.flexCalendarRepair527??null,recoveryAttempts:accepted.attempts.length};save();
+  if(committed===true)try{weeklyReadyPulseTicket=makeWeeklyPulseTicket(S,ctx.wire.requestId,job,performance.now());}catch{weeklyReadyPulseTicket=null;}
  }catch(e){
+ weeklyReadyPulseTicket=null;
  const x=e.data?.detail||e.detail,reason=typeof x==='string'?x:x?.reason||null;
  if(job.cancelled){S.ui.autoResult='Сбор остановлен. Холодильник не изменён.';delete S.weeklyLastConnection;}
  else{
@@ -1837,6 +1874,7 @@ function preservePreparedCard(oldDeck,newDeck) {
 let lastView = '';
 function render() {
   if(verifiedBusy)return;
+  if(S.ui.tab!=='plan'&&!autoRun)weeklyReadyPulseTicket=null;
   if(!['shop','shopping-list','prices'].includes(S.ui.tab))marketVisit=false;
   if(!navSync())return;
   if(weekSettingsDraft&&!(S.ui.tab==='settings'&&S.ui.set==='weekly-selection'))weekSettingsDraft=null;
@@ -2039,7 +2077,7 @@ function viewPlan() {
     stripKeep = null; };
   const bindStrip = () => { placeStrip();v.querySelectorAll('[data-completed]').forEach(b=>b.onclick=()=>completedMealsPage(+b.dataset.completed)); v.querySelectorAll('.daychip[data-off]').forEach(b => b.onclick = () => { const j = +b.dataset.off, k = ti + j;
     if (j >= 0 && j === off && inPlan(k) && S.plan.days[k].slots.some(Boolean)) return dayPassport(k);
-    stripKeep = v.querySelector('.strip').scrollLeft; S.ui.off = j; if (inPlan(k)) S.ui.day = k; save(); render(); }); };
+    stripKeep = v.querySelector('.strip').scrollLeft; S.ui.off = j; if (inPlan(k)) S.ui.day = k; save(); render(); }); consumeWeeklyReadyPulse(v.querySelector('.strip'),ti); };
   const sdt = new Date(addDays(menuToday(), off) + 'T12:00:00'), dlabel = `${DOW[sdt.getDay()]}, ${sdt.getDate()} ${MON[sdt.getMonth()]}`;
   const goCollect = () => { S.ui.tab = 'collect'; save(); render(); };
   if (off < 0) { // прошедший день — только просмотр
@@ -2393,7 +2431,7 @@ function viewCollect(){
  const rolloverFailed=!busy&&weeklyRolloverDue()&&weeklyRolloverBlocked===weeklyRolloverFingerprint();
  const failed=rolloverFailed||(!busy&&S.weeklyLastConnection?.failed===true&&!!S.ui.autoResult);
  const rolloverNotice=rolloverFailed?'Не удалось закрыть предыдущую неделю. Рацион и остатки сохранены.':'';
- $('#view').innerHTML=appbar('Ваша неделя','Подбор по вашим предпочтениям')+'<div class="collect-summary"><span><b>7 дней</b><small>'+pat.length+' приёмов в день</small></span><span class="collect-filled"><b>'+filled+' / '+(7*pat.length)+'</b><small>блюд собрано</small></span></div>'+(med?'<div class="warn box">При отмеченном состоянии здоровья автоматический подбор не подходит.</div>':'')+'<section class="collect-setup"><div class="panel collect-main"><h3>'+(weeklyBudget()>0?Math.round(weeklyBudget())+' ₽':'Без ограничения')+' · '+pat.length+' приёма в день</h3><button class="btn ghost wide" id="c-pack-settings">Настройки подбора</button></div><div class="collect-actions"><button class="btn primary wide big" id="c-auto" '+((busy||med)?'disabled':'')+'>'+ (failed?'Повторить сбор':'Собрать неделю')+'</button></div></section>'+rationCostNotice()+(busy?'<div class="auto-progress" role="status">'+esc(S.ui.autoProgress||'Подбираем блюда…')+'<button class="linkbtn" id="c-auto-stop">Остановить</button></div>':'')+(rolloverNotice?'<p class="hint auto-result" role="alert">'+esc(rolloverNotice)+'</p>':S.ui.autoResult?'<p class="hint auto-result" role="'+(failed?'alert':'status')+'">'+esc(S.ui.autoResult.replace(/^Недельный рацион собран\. Покупки рассчитаны по холодильнику\. Данные о части микроэлементов неполные; показатели расчётные\.$/,'Недельный рацион собран. Покупки рассчитаны по холодильнику.'))+'</p>':'');
+ $('#view').innerHTML=appbar('Ваша неделя','Подбор по вашим предпочтениям')+'<div class="collect-summary"><span><b>7 дней</b><small>'+pat.length+' приёмов в день</small></span><span class="collect-filled"><b>'+filled+' / '+(7*pat.length)+'</b><small>блюд собрано</small></span></div>'+(med?'<div class="warn box">При отмеченном состоянии здоровья автоматический подбор не подходит.</div>':'')+'<section class="collect-setup"><div class="panel collect-main"><h3>'+(weeklyBudget()>0?Math.round(weeklyBudget())+' ₽':'Без ограничения')+' · '+pat.length+' приёма в день</h3><button class="btn ghost wide" id="c-pack-settings">Настройки подбора</button></div><div class="collect-actions"><button class="btn primary wide big" id="c-auto" '+((busy||med)?'disabled':'')+'>'+ (failed?'Повторить сбор':'Собрать неделю')+'</button></div></section>'+rationCostNotice()+(busy?'<div class="auto-progress" role="status"><span class="auto-progress-text">'+esc(S.ui.autoProgress||'Подбираем блюда…')+'</span><button class="linkbtn" id="c-auto-stop">Остановить</button></div>':'')+(rolloverNotice?'<p class="hint auto-result" role="alert">'+esc(rolloverNotice)+'</p>':S.ui.autoResult?'<p class="hint auto-result" role="'+(failed?'alert':'status')+'">'+esc(S.ui.autoResult.replace(/^Недельный рацион собран\. Покупки рассчитаны по холодильнику\. Данные о части микроэлементов неполные; показатели расчётные\.$/,'Недельный рацион собран. Покупки рассчитаны по холодильнику.'))+'</p>':'');
  $('#c-pack-settings').disabled=busy;$('#c-pack-settings').onclick=weekWizardStart;$('#c-auto').onclick=autoCollect;
  if(!rolloverFailed&&!busy&&S.weeklyLastConnection?.failed&&S.weeklyLastConnection.diagnostic&&S.ui.autoResult){
   const btn=document.createElement('button');btn.className='linkbtn';btn.textContent='Скопировать сведения для поддержки';btn.id='c-diagnostic';
@@ -3455,7 +3493,7 @@ function viewSettings() {
     v.innerHTML = `${appbar(pg==='family'?'Семья':'Настройки', 'Профиль и приложение', {back: true})}
     <div class="settings-people">${S.people.map((p,i)=>{const t=personTargets(p);return `<button class="profile" data-person="${esc(p.id)}"><span class="mono">${esc(p.name.slice(0,1).toUpperCase())}</span><span><b>${esc(p.name)}</b><small>${i===0?'Владелец':'Участник'} · ${r0(t.E)} ккал в день</small></span>${ic('chev')}</button>`}).join('')}</div>${S.people.length<10?'<button class="btn ghost wide" id="st-add-root">Добавить человека</button>':''}
     ${pg==='family'?'':`<nav class="rows">${SET_PAGES.map(([k, t, s]) => `<button class="row" data-set="${k}"><span class="medal">${ic(SET_IC[k])}</span><span><b>${t}</b><small>${s}</small></span>${ic('chev', 'sm')}</button>`).join('')}</nav>
-    <p class="hint center">Мой рацион · версия 0.43.24</p>`}`;
+    <p class="hint center">Мой рацион · версия 0.43.25</p>`}`;
     v.querySelectorAll('[data-set]').forEach(b => b.onclick = () => { openSettingsPage(b.dataset.set); });
     v.querySelectorAll('[data-person]').forEach(b=>b.onclick=()=>editPerson(S.people.find(p=>p.id===b.dataset.person)));const add=$('#st-add-root');if(add)add.onclick=()=>editPerson(null);
     return;
