@@ -3455,7 +3455,7 @@ function viewSettings() {
     v.innerHTML = `${appbar(pg==='family'?'Семья':'Настройки', 'Профиль и приложение', {back: true})}
     <div class="settings-people">${S.people.map((p,i)=>{const t=personTargets(p);return `<button class="profile" data-person="${esc(p.id)}"><span class="mono">${esc(p.name.slice(0,1).toUpperCase())}</span><span><b>${esc(p.name)}</b><small>${i===0?'Владелец':'Участник'} · ${r0(t.E)} ккал в день</small></span>${ic('chev')}</button>`}).join('')}</div>${S.people.length<10?'<button class="btn ghost wide" id="st-add-root">Добавить человека</button>':''}
     ${pg==='family'?'':`<nav class="rows">${SET_PAGES.map(([k, t, s]) => `<button class="row" data-set="${k}"><span class="medal">${ic(SET_IC[k])}</span><span><b>${t}</b><small>${s}</small></span>${ic('chev', 'sm')}</button>`).join('')}</nav>
-    <p class="hint center">Мой рацион · версия 0.43.23</p>`}`;
+    <p class="hint center">Мой рацион · версия 0.43.24</p>`}`;
     v.querySelectorAll('[data-set]').forEach(b => b.onclick = () => { openSettingsPage(b.dataset.set); });
     v.querySelectorAll('[data-person]').forEach(b=>b.onclick=()=>editPerson(S.people.find(p=>p.id===b.dataset.person)));const add=$('#st-add-root');if(add)add.onclick=()=>editPerson(null);
     return;
@@ -3858,37 +3858,47 @@ async function openTelegramMiniApp(){
  }catch(error){telegramGate=error?.code||'telegram_open_from_bot';telegramSession=null;render();}
 }
 
-/* Mobile navigation follows deliberate vertical scroll by distance, not a timed animation. */
+/* Mobile navigation completes each direction change at the measured scroll speed. */
 function resetBottomNavScroll(){resetBottomNavScroll.run?.();}
-function bindBottomNavScroll(nav,sc,mobile,clock,isBusy,reduced,measureLimit){
+function bindBottomNavScroll(nav,sc,mobile,clock,isBusy,reduced,measureLimit,readOffset){
  if(!nav||!sc||!mobile)return ()=>{};
- const doc=nav.ownerDocument,away='nav-scroll-away',property='--bottom-nav-scroll-offset';
+ const doc=nav.ownerDocument,away='nav-scroll-away',instant='nav-scroll-immediate';
  const readY=()=>Math.min(Math.max(0,sc.scrollHeight-sc.clientHeight),Math.max(0,sc.scrollTop));
- let lastY=readY(),offset=0,limit=0,intentUntil=0,intentDir=0,touch=null,full=false;
- const apply=value=>{
-   const next=Math.max(0,Math.min(limit,value));
-   if(next!==offset){offset=next;nav.style.setProperty(property,offset+'px');}
-   const hidden=limit>0&&offset>=limit-.01;
-   if(hidden!==full){full=hidden;nav.classList.toggle(away,full);}
- };
- const measure=()=>{const n=measureLimit();limit=Number.isFinite(n)&&n>0?n:0;apply(offset);};
+ let lastY=readY(),lastTime=clock(),limit=0,intentUntil=0,intentDir=0,touch=null,hidden=false,direction=0,travel=0,speed=0;
+ const measure=()=>{const n=measureLimit();limit=Number.isFinite(n)&&n>0?n:0;};
  const clearIntent=()=>{intentUntil=0;intentDir=0;touch=null;};
- const reset=()=>{apply(0);clearIntent();lastY=readY();measure();};
+ const setTarget=(next,immediate=false)=>{
+   if(immediate){nav.classList.add(instant);}
+   else{
+     if(next===hidden)return;
+     const current=readOffset?.(),extent=limit||75,distance=Number.isFinite(current)?Math.abs((next?extent:0)-Math.max(0,Math.min(extent,current))):extent;
+     const duration=Math.round(Math.max(120,Math.min(420,distance/Math.max(.12,speed))));
+     nav.style.setProperty('--bottom-nav-scroll-duration',duration+'ms');nav.classList.remove(instant);
+   }
+   hidden=next;nav.classList.toggle(away,next);
+ };
+ const clearTravel=()=>{direction=0;travel=0;speed=0;};
+ const reset=()=>{setTarget(false,true);clearTravel();clearIntent();lastY=readY();lastTime=clock();measure();};
  const keyboardFocus=()=>{const el=doc.activeElement;if(!el||!nav.contains(el))return false;try{return el.matches(':focus-visible');}catch{return true;}};
  const unavailable=()=>!mobile.matches||reduced?.matches===true||nav.hidden||nav.inert||isBusy()||doc.body.classList.contains('sheeted')||doc.body.classList.contains('feeding')||keyboardFocus();
- const markIntent=d=>{if(!d)return;const now=clock();if(!intentUntil||now>intentUntil||!limit){measure();}intentUntil=now+700;intentDir=d;};
- sc.addEventListener('touchstart',e=>{clearIntent();lastY=readY();const p=e.touches?.length===1?e.touches[0]:null;touch=p?{x:p.clientX,y:p.clientY,prevY:p.clientY,axis:null}:null;},{passive:true});
+ const markIntent=d=>{if(!d)return;const now=clock();if(!intentUntil||now>intentUntil||!limit){measure();lastTime=now;}intentUntil=now+700;intentDir=d;};
+ sc.addEventListener('touchstart',e=>{clearIntent();clearTravel();lastY=readY();lastTime=clock();const p=e.touches?.length===1?e.touches[0]:null;touch=p?{x:p.clientX,y:p.clientY,prevY:p.clientY,axis:null}:null;},{passive:true});
  sc.addEventListener('touchmove',e=>{if(!touch||e.touches?.length!==1){clearIntent();return;}const p=e.touches[0],dx=Math.abs(p.clientX-touch.x),dy=Math.abs(p.clientY-touch.y);if(!touch.axis&&Math.max(dx,dy)>6)touch.axis=dy>dx?'vertical':'horizontal';if(touch.axis==='vertical')markIntent(Math.sign(touch.prevY-p.clientY));touch.prevY=p.clientY;},{passive:true});
  sc.addEventListener('touchend',()=>{touch=null;},{passive:true});
  sc.addEventListener('touchcancel',clearIntent,{passive:true});
  sc.addEventListener('wheel',e=>{if(Math.abs(e.deltaY)>Math.abs(e.deltaX)&&!e.ctrlKey)markIntent(Math.sign(e.deltaY));else clearIntent();},{passive:true});
  sc.addEventListener('scroll',()=>{
-   const y=readY(),delta=y-lastY;lastY=y;
-   if(unavailable()){apply(0);clearIntent();return;}
-   if(y<=8){apply(0);return;}
-   if(delta===0)return;
-   if(delta>0&&(clock()>intentUntil||intentUntil===0||intentDir<=0))return;
-   apply(offset+delta);
+   const y=readY(),now=clock(),delta=y-lastY,elapsed=Math.max(16,Math.min(120,now-lastTime));lastY=y;lastTime=now;
+   if(unavailable()){setTarget(false,true);clearTravel();clearIntent();return;}
+   if(y<=8){setTarget(false,true);clearTravel();return;}
+   if(Math.abs(delta)<.5)return;
+   const d=Math.sign(delta);
+   if(d>0&&(now>intentUntil||intentUntil===0||intentDir<=0)){clearTravel();return;}
+   const velocity=Math.abs(delta)/elapsed;
+   if(d!==direction){direction=d;travel=0;speed=velocity;}else speed=.6*velocity+.4*speed;
+   travel+=Math.abs(delta);
+   if(d<0&&hidden&&travel>=8){setTarget(false);clearTravel();return;}
+   if(d>0&&!hidden&&travel>=12&&y>16){setTarget(true);clearTravel();}
  },{passive:true});
  nav.addEventListener('focusin',reset);
  doc.addEventListener('keydown',e=>{if(['Tab','PageUp','ArrowUp','Home'].includes(e.key))reset();});
@@ -3899,7 +3909,7 @@ function bindBottomNavScroll(nav,sc,mobile,clock,isBusy,reduced,measureLimit){
 
 /* ---------- Запуск ---------- */
 $('#nav div').innerHTML = [['plan','Рацион'],['analytics','Аналитика'],['more','Ещё']].map(([k, t]) => `<button type="button" class="tab" data-tab="${k}" aria-label="${t}"><span class="tab-ic">${ic(k)}</span><span class="tab-label">${t}</span></button>`).join('');
-const bottomNavEl=$('#nav');resetBottomNavScroll.run=bindBottomNavScroll(bottomNavEl,$('#scroller'),window.matchMedia('(max-width:859px)'),()=>performance.now(),()=>!!(autoRun||verifiedBusy),window.matchMedia('(prefers-reduced-motion:reduce)'),()=>{const h=bottomNavEl.offsetHeight,b=parseFloat(getComputedStyle(bottomNavEl).bottom);return h>0?h+(Number.isFinite(b)?Math.max(0,b):0)+8:0;});
+const bottomNavEl=$('#nav');resetBottomNavScroll.run=bindBottomNavScroll(bottomNavEl,$('#scroller'),window.matchMedia('(max-width:859px)'),()=>performance.now(),()=>!!(autoRun||verifiedBusy),window.matchMedia('(prefers-reduced-motion:reduce)'),()=>{const h=bottomNavEl.offsetHeight,b=parseFloat(getComputedStyle(bottomNavEl).bottom);return h>0?h+(Number.isFinite(b)?Math.max(0,b):0)+8:0;},()=>{const x=getComputedStyle(bottomNavEl).transform;if(x==='none')return 0;const m=x.match(/^matrix(3d)?\((.*)\)$/);if(!m)return NaN;const v=m[2].split(',').map(Number);return m[1]?v[13]:v[5];});
 let bottomNavWidth=window.innerWidth;window.addEventListener('resize',()=>{if(window.innerWidth!==bottomNavWidth){bottomNavWidth=window.innerWidth;resetBottomNavScroll();}else resetBottomNavScroll.run?.measure?.();},{passive:true});
 document.querySelectorAll('.tab').forEach(b => b.onclick = () => { if(autoRun||verifiedBusy)return;if(b.dataset.tab==='plan'&&navReady){navGoRoot();return;}S.ui.tab = b.dataset.tab; S.ui.set = null; save(); render();focusSettingsHeading(); });
 window.addEventListener('popstate',e=>navPop(e.state));
