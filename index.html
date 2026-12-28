@@ -2404,6 +2404,23 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 :root[data-theme="garden"] .garden-product-entries :is(.shopping-entry strong,.fridge-entry b){font-family:var(--body);font-size:16px;font-weight:650}
 :root[data-theme="garden"] #view[data-page="plan"] .strip .daychip.on :is(span,b,strong){color:#163127!important}
 
+/* Three primary sections; original surfaces and navigation hierarchy stay intact. */
+#nav div{grid-template-columns:repeat(3,minmax(0,1fr))}
+#nav .tab{min-height:44px}
+#view[data-page="more"]{max-width:510px;margin-inline:auto}
+.more-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;max-width:440px;margin:12px auto 0}
+.more-tile{min-width:0;width:100%;aspect-ratio:1/1;min-height:96px;display:grid;align-content:center;justify-items:center;gap:12px;padding:12px 8px;border:1px solid var(--line);border-radius:16px;background:var(--surface);color:var(--fg);text-align:center;line-height:1.28;box-shadow:none}
+.more-tile-ic{display:grid;place-items:center;width:52px;height:52px;border-radius:15px;background:var(--surface2);color:var(--gold)}
+.more-tile-ic .art-icon,.more-tile-ic .ic{width:36px;height:36px;flex-basis:36px}
+.more-tile-label{display:block;max-width:100%;font-size:clamp(.875rem,2.7vw,1.0625rem);font-weight:600;overflow-wrap:anywhere}
+.more-tile:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.more-tile:disabled{opacity:.55;cursor:not-allowed}
+:root[data-theme="garden"] .more-tile{background:var(--garden-panel);border-color:var(--garden-line);color:var(--garden-ink)}
+:root[data-theme="garden"] .more-tile-ic{background:#193e30;color:var(--garden-gold)}
+:root[data-theme="garden"] .more-tile:focus-visible{outline-color:var(--garden-gold)}
+@media(hover:hover){.more-tile:not(:disabled):hover{border-color:var(--gold);background:var(--surface2)}:root[data-theme="garden"] .more-tile:not(:disabled):hover{background:#173c2e;border-color:#789975}}
+@media(max-width:350px){.more-grid{gap:9px}.more-tile{gap:7px;padding:8px 6px}.more-tile-ic{width:44px;height:44px}.more-tile-ic .art-icon,.more-tile-ic .ic{width:30px;height:30px;flex-basis:30px}}
+
 </style>
 </head><body>
 <a class="skip-link" href="#view">К содержимому</a>
@@ -2421,6 +2438,6 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 <script src="monthly-packs.js?v=1797949990"></script>
 <script src="dish-photos.js?v=1797949990"></script>
 <script src="pack-photos.js?v=1797949990"></script>
-<script type="module" src="main-idb-bootstrap-v579.mjs" data-racion-main-bootstrap data-state-key="moy-racion-v1" data-app-src="app.js?v=20261227-v594-garden"></script>
+<script type="module" src="main-idb-bootstrap-v579.mjs" data-racion-main-bootstrap data-state-key="moy-racion-v1" data-app-src="app.js?v=20261228-v611"></script>
 </body>
 </html>
