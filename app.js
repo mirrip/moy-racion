@@ -767,12 +767,16 @@ const SAFE = {na_meal: {b: 400, l: 400, d: 400, s: 150}, na_day: 1000, na_day_bi
 const RISKY_ING = ['liver']; // печень — убрана из подбора (С1.1)
 const ANIMAL = /[mfde]/;
 const caDay = () => S.people.some(p => p.age > 50) ? 2000 : 2500;
-function mainEaterIdx() { let k = 0, e = -1; S.people.forEach((p, i) => { const x = personTargets(p).E; if (x > e) { e = x; k = i; } }); return k; }
+// Scoped only to synchronous, read-only portions of auditPlanSafety. Never
+// reuse across a user action, profile, day, dish replacement or async call.
+let auditSafetyMemo=null;
+function auditTarget(p){const c=auditSafetyMemo;if(!c?.targets)return personTargets(p);if(!c.targets.has(p))c.targets.set(p,personTargets(p));return c.targets.get(p);}
+function mainEaterIdx() { const c=auditSafetyMemo;if(c?.targets&&c.main!==null)return c.main;let k = 0, e = -1; S.people.forEach((p, i) => { const x = auditTarget(p).E; if (x > e) { e = x; k = i; } }); if(c?.targets)c.main=k;return k; }
 const mainEater = () => S.people[mainEaterIdx()];
 const naDayE = E => Math.max(SAFE.na_day, 0.5 * E), feDayE = E => Math.max(SAFE.fe_day, 15 * E / 1000); // пределы растут с калориями (решения 15.10 (3))
-const naDay = () => naDayE(personTargets(mainEater()).E);
-const naMeal = type => { const b = SAFE.na_meal[type] || 400; return Math.max(b, b * personTargets(mainEater()).E / 2000); };
-const eaterFactor = (dish, slotIdx) => dish?.weeklyFactors?slotFactor(dish,slotIdx)[mainEaterIdx()]:portionScale(nut(dish), pattern()[slotIdx][0], personTargets(mainEater()).E * pattern()[slotIdx][2] / 100);
+const naDay = () => naDayE(auditTarget(mainEater()).E);
+const naMeal = type => { const b = SAFE.na_meal[type] || 400; return Math.max(b, b * auditTarget(mainEater()).E / 2000); };
+const eaterFactor = (dish, slotIdx) => dish?.weeklyFactors?slotFactor(dish,slotIdx)[mainEaterIdx()]:portionScale(nut(dish), pattern()[slotIdx][0], auditTarget(mainEater()).E * pattern()[slotIdx][2] / 100);
 const stepsOf = d => { const st = (d.steps || []).slice(); if ((d.salt || d.saltOrig) && !st.some(t => /по вкусу/i.test(t))) st.push('Посолите по вкусу.'); return st; };
 const hasRisky = d => d.ing.some(i => RISKY_ING.includes(i.id));
 function perBase(d) { // вещества с пределом на одну базовую порцию (соль отдельно)
@@ -785,7 +789,7 @@ function perBase(d) { // вещества с пределом на одну ба
   Object.defineProperty(d, '_pb', {value: Object.assign(t, {salt: d.salt}), enumerable: false, configurable: true, writable: true});
   return t;
 }
-function eaterIntake(d, slotIdx) { const f = eaterFactor(d, slotIdx), b = perBase(d), n = nut(d); return {na: b.naIng * f, ret: b.ret * f, sugar: b.sugar * f, d: b.d * f, ca: b.ca * f, fe: b.fe * f, vc: b.vc * f, sfa: b.sfa * f, p: n.p * f, fib: n.fib * f}; }
+function eaterIntake(d, slotIdx) { const f = eaterFactor(d, slotIdx), c=auditSafetyMemo?.intakes, saved=c?.get(d)?.get(slotIdx);if(saved&&Object.is(saved.f,f))return saved.value;const b = perBase(d), n = nut(d),value={na: b.naIng * f, ret: b.ret * f, sugar: b.sugar * f, d: b.d * f, ca: b.ca * f, fe: b.fe * f, vc: b.vc * f, sfa: b.sfa * f, p: n.p * f, fib: n.fib * f};if(c){let a=c.get(d);if(!a){a=new Map;c.set(d,a);}a.set(slotIdx,{f,value});}return value; }
 function eaterDay(day, except) { // что главный едок уже получает за день (пропущенные приёмы не вычитаются — запас)
   const t = {na: 0, ret: 0, sugar: 0, d: 0, ca: 0, fe: 0, vc: 0, sfa: 0, p: 0, fib: 0};
   S.plan.days[day].slots.forEach((sl, i) => { if (!sl || i === except || sl.unsafe) return; const x = eaterIntake(sl.dish, i); Object.keys(t).forEach(k => t[k] += x[k]); });
@@ -804,9 +808,9 @@ function safeFit(dish, day, slotIdx) { // Р5: можно ли поставит�
   if (b.sugar * f > SAFE.sugar_meal + safetyEps) return {ok: false, why: 'sugar'};
   if (u.d + b.d * f > SAFE.d_day + safetyEps) return {ok: false, why: 'd'};
   if (u.ca + b.ca * f > caDay() + safetyEps) return {ok: false, why: 'ca'};
-  if (u.fe + b.fe * f > feDayE(personTargets(mainEater()).E) + safetyEps) return {ok: false, why: 'fe'};
+  if (u.fe + b.fe * f > feDayE(auditTarget(mainEater()).E) + safetyEps) return {ok: false, why: 'fe'};
   if (u.vc + b.vc * f > SAFE.vc_day + safetyEps) return {ok: false, why: 'vc'};
-  const E = personTargets(mainEater()).E, eMeal = E * pattern()[slotIdx][2] / 100;
+  const E = auditTarget(mainEater()).E, eMeal = E * pattern()[slotIdx][2] / 100;
   if (u.sugar + b.sugar * f > 0.1 * E / 4 + safetyEps) return {ok: false, why: 'sugar'};
   if (b.sfa * f > 0.1 * eMeal / 9 + safetyEps || u.sfa + b.sfa * f > 0.1 * E / 9 + safetyEps) return {ok: false, why: 'sfa'};
   const w = weekLeft(day, slotIdx), m = weekMarks(dish);
@@ -884,11 +888,17 @@ function safePlace(day, slotIdx, dish, extra) {
 }
 function auditPlanSafety() { // при открытии: пересчитать соль и пометить небезопасные блюда рациона
   if (!S.plan) return;
-  S.plan.days.forEach((dd, day) => dd.slots.forEach((sl, i) => { if (sl) delete sl.unsafe; }));
-  S.plan.days.forEach((dd, day) => dd.slots.forEach((sl, i) => {
-    if (!sl) return; sl.dish = withSalt(sl.dish);
-    const r = safeFit(sl.dish, day, i); if (!r.ok) sl.unsafe = r.why;
-  }));
+  // Do not memoize time-dependent goals. A non-keep goal with weight date
+  // must still observe its real-calendar expiry on every original call.
+  const previous=auditSafetyMemo;
+  auditSafetyMemo=!nutrientCache&&Array.isArray(S.people)&&S.people.every(p=>p&&typeof p==='object'&&(p.goal==='keep'||!p.wAt))?{intakes:new WeakMap,targets:new Map,main:null}:null;
+  try {
+    S.plan.days.forEach((dd, day) => dd.slots.forEach((sl, i) => { if (sl) delete sl.unsafe; }));
+    S.plan.days.forEach((dd, day) => dd.slots.forEach((sl, i) => {
+      if (!sl) return; sl.dish = withSalt(sl.dish);
+      const r = safeFit(sl.dish, day, i); if (!r.ok) sl.unsafe = r.why;
+    }));
+  } finally {auditSafetyMemo=previous;}
 }
 
 /* ---------- План и цели семьи ---------- */
@@ -1328,7 +1338,7 @@ const Server = {
         // text/plain JSON is a simple cross-origin POST on our known Worker, without a separate preflight.
         const init=opts.get?{method:'GET',signal:ac.signal}:relay||mode==='direct'?{method:'POST',body:JSON.stringify(req),signal:ac.signal}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(req),signal:ac.signal};
         if(path==='/v1/weekly/plan')init.redirect=relay?'follow':'error';
-        const res=await fetch(url,init);let j;
+        const res=await fetch(url,init);if(!res||typeof res.status!=='number'||typeof res.json!=='function')throw Error('invalid_http_response');let j;
         try{j=await res.json();if(mode==='direct'&&typeof j?.ok!=='boolean')throw Error('direct_non_api');}catch{if(mode==='direct')throw Error('direct_non_json');j={ok:false,error:'server_error'};}
         return {res,j};
       }finally{clearTimeout(tm);}
@@ -1342,8 +1352,8 @@ const Server = {
     }catch(e){if(!current())throw staleRequest();if(!opts.quiet)logApi(path,req,{ok:false,error:'net',message:e.message},t0);throw new ApiError('net');}
     if(!current())throw staleRequest();
     if(!opts.quiet)logApi(path, req, j, t0, res.status);
-    if(j&&j.ok){if(['/v1/key','/v1/product-catalog'].includes(path)&&usedMode&&(preferred||this.base()===OLD_SERVER))weeklyReadTransport={identity,mode:usedMode,at:Date.now()};return j;}
-    const code = (j && j.error) || 'server_error';
+    if(j?.ok===true&&res.ok===true){if(['/v1/key','/v1/product-catalog'].includes(path)&&usedMode&&(preferred||this.base()===OLD_SERVER))weeklyReadTransport={identity,mode:usedMode,at:Date.now()};return j;}
+    const code = (j?.ok===false && j.error) || 'server_error';
     if (code === 'rate_limited' && path!=='/v1/weekly/plan' && !opts.retried) { await sleep(Math.min(10, +j.retry_after || 2) * 1000); if(!current())throw staleRequest();return this.call(path, body, Object.assign({}, opts, {retried: true})); }
     if (code === 'server_error' && (res.status >= 500 || this.relay()) && safe && !opts.retried) return this.call(path, body, Object.assign({}, opts, {retried: true})); // разовый сбой сети между Cloudflare и сервером
     if(KEY_ERRORS.includes(code)){weeklyCapability=null;weeklyReadTransport=null;}
@@ -3444,7 +3454,7 @@ function viewSettings() {
     v.innerHTML = `${appbar(pg==='family'?'Семья':'Настройки', 'Профиль и приложение', {back: true})}
     <div class="settings-people">${S.people.map((p,i)=>{const t=personTargets(p);return `<button class="profile" data-person="${esc(p.id)}"><span class="mono">${esc(p.name.slice(0,1).toUpperCase())}</span><span><b>${esc(p.name)}</b><small>${i===0?'Владелец':'Участник'} · ${r0(t.E)} ккал в день</small></span>${ic('chev')}</button>`}).join('')}</div>${S.people.length<10?'<button class="btn ghost wide" id="st-add-root">Добавить человека</button>':''}
     ${pg==='family'?'':`<nav class="rows">${SET_PAGES.map(([k, t, s]) => `<button class="row" data-set="${k}"><span class="medal">${ic(SET_IC[k])}</span><span><b>${t}</b><small>${s}</small></span>${ic('chev', 'sm')}</button>`).join('')}</nav>
-    <p class="hint center">Мой рацион · версия 0.43.13</p>`}`;
+    <p class="hint center">Мой рацион · версия 0.43.14</p>`}`;
     v.querySelectorAll('[data-set]').forEach(b => b.onclick = () => { openSettingsPage(b.dataset.set); });
     v.querySelectorAll('[data-person]').forEach(b=>b.onclick=()=>editPerson(S.people.find(p=>p.id===b.dataset.person)));const add=$('#st-add-root');if(add)add.onclick=()=>editPerson(null);
     return;
