@@ -2074,7 +2074,8 @@ let planRibbonResizeBound=false,planSwipeClickGuard=null;
 function bindPlanDateRibbon(root,strip,off,choose){
  if(!strip)return;planRibbonCenter(strip,off);let timer=null,width=strip.clientWidth,touchHeld=false,pointerHeld=null;
  const clear=()=>{if(timer!==null){clearTimeout(timer);timer=null;}};
- const settle=()=>{clear();if(touchHeld||pointerHeld!==null||!strip.isConnected||root.querySelector('.plan-date-strip')!==strip||S.ui.tab!=='plan'||planDateOffset(S.ui.off)!==off)return;if(strip.clientWidth!==width){width=strip.clientWidth;planRibbonCenter(strip,off);return;}const near=planRibbonNearest(strip);if(near!==null&&near!==off){const focused=strip.contains(document.activeElement);choose(near,{focus:focused});}};
+ const current=()=>strip.isConnected&&root.querySelector('.plan-date-strip')===strip&&S.ui.tab==='plan'&&planDateOffset(S.ui.off)===off;
+ const settle=()=>{clear();if(touchHeld||pointerHeld!==null||!current())return;if(strip.clientWidth!==width){width=strip.clientWidth;planRibbonCenter(strip,off);return;}const near=planRibbonNearest(strip);if(near!==null&&near!==off){const focused=strip.contains(document.activeElement);choose(near,{focus:focused});}};
  const schedule=()=>{clear();timer=setTimeout(settle,120);};
  // Native touch scrolling emits pointercancel, so track actual touch contact separately.
  strip.addEventListener('touchstart',()=>{touchHeld=true;clear();},{passive:true});
@@ -2086,8 +2087,8 @@ function bindPlanDateRibbon(root,strip,off,choose){
  strip.addEventListener('scroll',schedule,{passive:true});
  strip.addEventListener('scrollend',settle,{passive:true});
  strip.querySelectorAll('.daychip[data-off]').forEach(chip=>{
-  chip.onclick=()=>{clear();choose(Number(chip.dataset.off),{tap:true,focus:document.activeElement===chip});};
-  chip.onkeydown=e=>{let next;if(e.key==='ArrowLeft')next=off-1;else if(e.key==='ArrowRight')next=off+1;else if(e.key==='Home')next=PLAN_DATE_OFF_MIN;else if(e.key==='End')next=PLAN_DATE_OFF_MAX;else return;e.preventDefault();clear();choose(planDateOffset(next),{focus:true});};
+  chip.onclick=()=>{if(!current())return;clear();choose(Number(chip.dataset.off),{tap:true,focus:document.activeElement===chip});};
+  chip.onkeydown=e=>{if(!current())return;let next;if(e.key==='ArrowLeft')next=off-1;else if(e.key==='ArrowRight')next=off+1;else if(e.key==='Home')next=PLAN_DATE_OFF_MIN;else if(e.key==='End')next=PLAN_DATE_OFF_MAX;else return;e.preventDefault();clear();choose(planDateOffset(next),{focus:true});};
  });
  if(!planRibbonResizeBound){planRibbonResizeBound=true;window.addEventListener('resize',()=>{if(S.ui.tab!=='plan')return;const current=$('#view .plan-date-strip');if(current)planRibbonCenter(current,planDateOffset(S.ui.off));},{passive:true});}
 }
