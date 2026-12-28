@@ -5,36 +5,63 @@ const RacionStockIndex = (() => {
  const active=snapshot.products.filter(p=>!archived.has(p.id));
  const norm=s=>String(s??'').toLocaleLowerCase('ru').replace(/ё/g,'е').replace(/[^\p{L}\p{N}]/gu,'');
  const words=s=>String(s??'').toLocaleLowerCase('ru').replace(/ё/g,'е').match(/[\p{L}\p{N}]+/gu)||[];
+ // Preserve numeric decimal identity (2.5% must never become 25%).
+ // Ordinary letter-only aliases still ignore spaces, case and ё/е.
+ const identityNorm=s=>(String(s??'').toLocaleLowerCase('ru').replace(/ё/g,'е').match(/[\p{L}]+|[\p{N}]+(?:[.,][\p{N}]+)?/gu)||[]).map(t=>/^[\p{N}]/u.test(t)?'#'+t.replace(',','.')+'#':t).join('');
+ const numberTokens=s=>(String(s??'').match(/[\p{N}]+(?:[.,][\p{N}]+)?/gu)||[]).map(t=>t.replace(',','.'));
  const aliases=p=>String(p.synonyms||'').split(',').map(t=>t.trim()).filter(Boolean);
  const tags=p=>[...new Set([...words(p.name),...words(p.cat),...words(p.id),...aliases(p).map(norm)])];
  const data=active.map(p=>({p,n:norm(p.name),alias:aliases(p).map(norm),ts:tags(p),whole:norm([p.name,p.cat,p.id,...aliases(p)].join(' '))}));
  function exact(value,{includeArchived=false}={}){
-  const n=norm(value);if(!n)return null;
+  const n=identityNorm(value);if(!n)return null;
   if(byId.has(value))return includeArchived||!archived.has(value)?byId.get(value):null;
-  const ps=includeArchived?snapshot.products:active;
-  let m=ps.filter(p=>norm(p.name)===n);
-  if(m.length===1)return m[0]; if(m.length>1)return null;
-  m=ps.filter(p=>aliases(p).some(a=>norm(a)===n));return m.length===1?m[0]:null;
+  // Resolve against the entire identity catalog before filtering archive.
+  // Never prefer an active name/alias over another archived identity.
+  const m=snapshot.products.filter(p=>identityNorm(p.name)===n||aliases(p).some(a=>identityNorm(a)===n));
+  return m.length===1&&(includeArchived||!archived.has(m[0].id))?m[0]:null;
  }
- function identify(item){if(!item)return null;return byId.get(item.id)||exact(item.name,{includeArchived:true});}
- function compatible(item,p){return !!p&&(item.unit==='ml')===(p.unit==='ml');}
+ function exactSelection(value){
+  const p=exact(value);if(!p)return null;
+  // A typed alias helps search, but Enter without an explicit highlighted
+  // option must not choose a generic variant (кефир, сметана, etc.).
+  return byId.get(value)===p||identityNorm(value)===identityNorm(p.name)?p:null;
+ }
+ function noIdHistoryConflict650(fridge,item,p){
+  if(!fridge||item?.id!==null&&item?.id!==undefined&&item.id!=='')return false;
+  const orphan=(fridge.weeklyLots?.lots||[]).some(l=>!byId.has(l.id)&&!fridge.items.some(i=>i.id===l.id));
+  const names=new Set([identityNorm(item?.name),identityNorm(p?.name)].filter(Boolean));
+  const receipt=(fridge.receipts||[]).some(r=>(r.lines||[]).some(l=>{const i=l.i||l;return !byId.has(i.id)&&names.has(identityNorm(i.name));}));
+  return orphan||receipt;
+ }
+ function identify(item,fridge=null){
+  if(!item)return null;
+  const known=byId.get(item.id);if(known)return known;
+  // Any nonempty noncanonical ID is unresolved until explicit safe selection.
+  // Never reinterpret old physical/lot/receipt identity from a display label.
+  if(item.id!==null&&item.id!==undefined&&item.id!=='')return null;
+  const p=exact(item.name,{includeArchived:true}),n=identityNorm(item.name);
+  return p&&identityNorm(p.name)===n&&!noIdHistoryConflict650(fridge,item,p)?p:null;
+ }
+ function compatible(item,p){return !!p&&['g','ml','pcs'].includes(item?.unit)&&['g','ml','pcs'].includes(p.unit)&&(item.unit==='ml')===(p.unit==='ml');}
  function search(q,limit=25){
-  const n=norm(q),ws=words(q);if(!n)return active.slice().sort((a,b)=>a.name.localeCompare(b.name,'ru')).slice(0,limit);
-  return data.map(x=>{const hit=x.n===n?0:x.alias.includes(n)?1:x.n.startsWith(n)?2:x.alias.some(a=>a.startsWith(n))?3:ws.every(w=>x.ts.some(t=>t.startsWith(w))||x.whole.includes(w))?4:Infinity;return {p:x.p,hit};}).filter(x=>Number.isFinite(x.hit)).sort((a,b)=>a.hit-b.hit||a.p.name.localeCompare(b.p.name,'ru')).slice(0,limit).map(x=>x.p);
+  if(byId.has(q))return !archived.has(q)&&limit>0?[byId.get(q)]:[];
+  const archivedExact=exact(q,{includeArchived:true});if(archivedExact&&archived.has(archivedExact.id))return [];
+  const n=norm(q),ws=words(q),ns=numberTokens(q);if(!n)return active.slice().sort((a,b)=>a.name.localeCompare(b.name,'ru')).slice(0,limit);
+  return data.filter(x=>!ns.length||[x.p.name,...aliases(x.p)].some(t=>{const z=numberTokens(t);return ns.every(n=>z.includes(n));})).map(x=>{const hit=x.n===n?0:x.alias.includes(n)?1:x.n.startsWith(n)?2:x.alias.some(a=>a.startsWith(n))?3:ws.every(w=>x.ts.some(t=>t.startsWith(w))||x.whole.includes(w))?4:Infinity;return {p:x.p,hit};}).filter(x=>Number.isFinite(x.hit)).sort((a,b)=>a.hit-b.hit||a.p.name.localeCompare(b.p.name,'ru')).slice(0,limit).map(x=>x.p);
  }
  const catalog=Object.freeze({version:snapshot.version,products:snapshot.products});
  // Migrate only unambiguous aliases with compatible dimensions, preserving all old
  // amounts, lot identities, and expiry evidence. Never invent or extend dates.
  function canonicalize(fridge){
-  const f=structuredClone(fridge),groups=new Map(),unresolved=[],renames=new Map();
+  const f=structuredClone(fridge),groups=new Map(),unresolved=[];
   let changed=false;
   for(let i=0;i<f.items.length;i++){
-   const it=f.items[i],p=identify(it);
+   const it=f.items[i],p=identify(it,f);
    if(!compatible(it,p)){unresolved.push({index:i,name:it.name,reason:p?'unit':'identity'});continue;}
-   if(it.id!==p.id||it.name!==p.name||it.unit!==p.unit){const oldKey=(it.id?'id:'+it.id:norm(it.name))+'|'+(it.unit==='ml'?'volume':'mass'),newKey='id:'+p.id+'|'+(p.unit==='ml'?'volume':'mass');if(f.packs?.[oldKey]&&!f.packs[newKey])f.packs[newKey]=f.packs[oldKey];if(it.id&&!byId.has(it.id))renames.set(it.id,p.id);Object.assign(it,{id:p.id,name:p.name,unit:p.unit,pcs_g:p.pcs_g||it.pcs_g,price:p.price});changed=true;}
+   if(it.id!==p.id||it.name!==p.name||it.unit!==p.unit){const oldKey=(it.id?'id:'+it.id:norm(it.name))+'|'+(it.unit==='ml'?'volume':'mass'),newKey='id:'+p.id+'|'+(p.unit==='ml'?'volume':'mass');if(f.packs?.[oldKey]&&!f.packs[newKey])f.packs[newKey]=f.packs[oldKey];Object.assign(it,{id:p.id,name:p.name,unit:p.unit,pcs_g:p.pcs_g||it.pcs_g,price:p.price});changed=true;}
    if(Number.isFinite(it.amount)){const arr=groups.get(p.id)||[];arr.push(i);groups.set(p.id,arr);}
   }
-  const lots=f.weeklyLots?.lots;if(Array.isArray(lots))for(const l of lots){if(renames.has(l.id)){l.id=renames.get(l.id);changed=true;}}
+  const lots=f.weeklyLots?.lots;
   const remove=new Set();
   for(const [id,indices] of groups){
    if(indices.length<2)continue;
@@ -48,6 +75,26 @@ const RacionStockIndex = (() => {
   if(remove.size)f.items=f.items.filter((_,i)=>!remove.has(i));
   if(changed)f.revision=(f.revision||0)+1;
   return {fridge:changed?f:fridge,changed,unresolved};
+ }
+ // Explicit user re-selection of one unresolved physical legacy row.
+ // A raw old lot may be rebound only with unique physical ownership and
+ // exact quantity. Preserve lot IDs/date evidence; previous storage proof
+ // does not qualify a newly identified product. Historical purchase/consume
+ // linked identities are never rewritten by this editor.
+ function reidentifyLegacy(fridge,index,p,keyOf){
+  const old=fridge?.items?.[index];if(!old||byId.has(old.id)||identify(old,fridge)&&compatible(old,identify(old,fridge))||byId.get(p?.id)!==p||archived.has(p.id)||!compatible(old,p)||typeof keyOf!=='function')throw Error('Выберите продукт из списка');
+  if(noIdHistoryConflict650(fridge,old,p))throw Error('Этот остаток связан с неподтверждённой историей. Сохраните его отдельно.');
+  if(fridge.items.some((i,j)=>j!==index&&identify(i,fridge)?.id===p.id&&compatible(i,p)))throw Error('Этот продукт уже есть. Уточните количество в его карточке.');
+  const raw=Array.isArray(fridge.weeklyLots?.lots)?fridge.weeklyLots.lots:[],related=old.id&&!byId.has(old.id)?raw.filter(l=>l.id===old.id):[];
+  if(related.length){
+   if(fridge.items.some((i,j)=>j!==index&&i.id===old.id))throw Error('Старый остаток связан с несколькими продуктами. Уточните его отдельно.');
+   if(!Number.isFinite(old.amount)||old.amount<0||related.some(l=>typeof l.lotId!=='string'||!l.lotId||!Number.isFinite(l.g)||l.g<0||typeof l.verified!=='boolean'||l.consumedG>1e-5||/^(?:purchase|consume):/.test(l.lotId))||new Set(related.map(l=>l.lotId)).size!==related.length||related.some(q=>raw.filter(l=>l.lotId===q.lotId).length!==1)||Math.abs(related.reduce((n,l)=>n+l.g,0)-old.amount)>1e-5)throw Error('Не удалось однозначно подтвердить старый остаток. Проверьте его количество и историю.');
+  }
+  if(old.id&&(fridge.receipts||[]).some(r=>(r.lines||[]).some(l=>l.i?.id===old.id||l.id===old.id||l.productId===old.id||related.some(q=>l.lotId===q.lotId))))throw Error('Этот остаток связан с прежней покупкой. Сохраните его отдельно.');
+  const f=structuredClone(fridge),oldKey=keyOf(old),next={...f.items[index],id:p.id,name:p.name,unit:p.unit,pcs_g:p.pcs_g,price:p.price};f.items[index]=next;
+  const nextKey=keyOf(next);if(f.packs?.[oldKey]&&!f.packs[nextKey])f.packs[nextKey]=f.packs[oldKey];
+  if(related.length){const ids=new Set(related.map(l=>l.lotId));f.weeklyLots.lots=f.weeklyLots.lots.map(l=>{if(!ids.has(l.lotId))return l;const m={...l,id:p.id,verified:false,dateSource:'legacy_identity_reselected_unverified',identityResolution:{oldId:old.id,previousVerified:l.verified,previousDateSource:l.dateSource??null,previousAvailabilitySource:l.availabilitySource??null}};delete m.availabilitySource;return m;});}
+  f.revision=(f.revision||0)+1;return f;
  }
  // An explicitly recorded date may qualify newly added or previously unverified
  // stock. Verified lots keep their existing dates, even when the editor is opened again.
@@ -83,5 +130,5 @@ const RacionStockIndex = (() => {
   }
   return changed?{fridge:client.attachWeeklyLedger(r.fridge,ledger,cat),unknownAdded:false}:r;
  }
- return Object.freeze({catalog,active,archived,byId,norm,exact,identify,compatible,search,canonicalize,putStock});
+ return Object.freeze({catalog,active,archived,byId,norm,identityNorm,exact,exactSelection,identify,noIdHistoryConflict650,compatible,search,canonicalize,reidentifyLegacy,putStock});
 })();

@@ -71,7 +71,7 @@ const localQualified=d=>!d?.simulationOnly&&['weekly-v513-client-qualified','wee
 let weeklyImportPending=null;
 async function weeklyImports(){
  if(weeklyModules)return weeklyModules;
- if(!weeklyImportPending)weeklyImportPending=(async()=>{const [base,micro,hints,v513,mixed,early,policy,bounded]=await Promise.all([import('./weekly-client-v493.mjs?v=20261229-v638'),import('./confirmed-micro-v236.mjs'),import('./micro-hints-v236.mjs'),import('./candidate-v517/frontend-v517.mjs'),import('./candidate-v515/mixed-purchase-ui-v515.mjs'),import('./candidate-v517/early-package-v517.mjs'),import('./candidate-v513/app-client-bounds.mjs'),import('./candidate-v578/frontend-v578-bounded.mjs?v=20261228-v628')]);weeklyV513=v513;mixedV515=mixed;earlyV517=early;earlyPolicy=policy;boundedV578=bounded;weeklyModules={...base,...micro,...hints};return weeklyModules;})().finally(()=>{weeklyImportPending=null;});
+ if(!weeklyImportPending)weeklyImportPending=(async()=>{const [base,micro,hints,v513,mixed,early,policy,bounded]=await Promise.all([import('./weekly-client-v493.mjs?v=20261229-v650'),import('./confirmed-micro-v236.mjs'),import('./micro-hints-v236.mjs'),import('./candidate-v517/frontend-v517.mjs'),import('./candidate-v515/mixed-purchase-ui-v515.mjs'),import('./candidate-v517/early-package-v517.mjs'),import('./candidate-v513/app-client-bounds.mjs'),import('./candidate-v578/frontend-v578-bounded.mjs?v=20261228-v628')]);weeklyV513=v513;mixedV515=mixed;earlyV517=early;earlyPolicy=policy;boundedV578=bounded;weeklyModules={...base,...micro,...hints};return weeklyModules;})().finally(()=>{weeklyImportPending=null;});
  return weeklyImportPending;
 }
 
@@ -81,18 +81,28 @@ function weeklySignature(){return weeklyModules.weeklyStateSignature(S);}
 function weeklyCatalog(){return S.productCatalog;}
 function weeklyProduct(id){return weeklyCatalog()?.products.find(x=>x.id===id);}
 function stockIdentityCatalog(){const c=weeklyCatalog();return c?.version===RacionStockIndex.catalog.version?c:RacionStockIndex.catalog;}
-function stockIdentity(item){const p=RacionStockIndex.identify(item);return RacionStockIndex.compatible(item,p)?p:null;}
+function stockIdentity(item){const p=RacionStockIndex.identify(item,S.fridge);return RacionStockIndex.compatible(item,p)?p:null;}
 function normalizeStockIdentity(){requireVerifiedMutation();const normalized=RacionStockIndex.canonicalize(S.fridge);if(normalized.changed){S.fridge=normalized.fridge;syncFridgeHome();}return normalized;}
 function macroSettingsTarget(p){const t=personTargets(p),m=microNorm(p,S.settings.norms),l=RacionAnalytics.limits(p,t,m,S.settings.norms);return {kcal:t.E,protein:t.P,fat:t.F,carb:t.C,bounds:Object.fromEntries(['kcal','p','f','c'].map(k=>[k,{min:l[k].min,max:l[k].max}]))};}
 function weeklyExclusionIds(values,products){
  const ids=[];
  for(const raw of values){
-  const w=String(raw??'').trim(),n=RacionPantry.norm(w);
+  const w=String(raw??'').trim(),n=RacionStockIndex.identityNorm(w);
   if(!w||!n)return {ok:false,reason:'unknown_forbidden',name:w};
   const direct=products.filter(p=>p.id===w);
-  const matches=direct.length?direct:products.filter(p=>RacionPantry.norm(p.name)===n||String(p.synonyms||'').split(',').some(t=>RacionPantry.norm(t)===n));
-  if(matches.length!==1)return {ok:false,reason:'unknown_forbidden',name:w};
+  const category=w.toLocaleLowerCase('ru').replace(/ё/g,'е');
+  if(!direct.length&&Object.hasOwn(FORBID_SYN,category)){
+   const declared=FORBID_SYN[category];if(declared==='spicy')return {ok:false,reason:'unknown_forbidden',name:w};
+   const rx=new RegExp(declared,'i'),family=products.filter(p=>!RacionStockIndex.archived.has(p.id)&&rx.test(p.name));
+   if(!family.length){const archivedExact=products.filter(p=>RacionStockIndex.archived.has(p.id)&&RacionStockIndex.identityNorm(p.name)===n);if(archivedExact.length!==1)return {ok:false,reason:'unknown_forbidden',name:w};family.push(archivedExact[0]);}
+   for(const p of family)if(!ids.includes(p.id))ids.push(p.id);
+   if(ids.length>40)return {ok:false,reason:'too_many_exclusions'};
+   continue;
+  }
+  const matches=direct.length?direct:products.filter(p=>RacionStockIndex.identityNorm(p.name)===n||String(p.synonyms||'').split(',').some(t=>RacionStockIndex.identityNorm(t)===n));
+  if(matches.length!==1||!direct.length&&RacionStockIndex.identityNorm(matches[0].name)!==n&&products.some(p=>p.id!==matches[0].id&&RacionStockIndex.identityNorm(p.name).startsWith(n)))return {ok:false,reason:'unknown_forbidden',name:w};
   if(!ids.includes(matches[0].id))ids.push(matches[0].id);
+  if(ids.length>40)return {ok:false,reason:'too_many_exclusions'};
  }
  return {ok:true,ids};
 }
@@ -408,9 +418,14 @@ function weeklyAddonRows(){
 }
 function weeklyManualPut(i,amount,acquiredDay=null){requireVerifiedMutation();
  const m=weeklyModules,cat=stockIdentityCatalog();if(!m||cat.version!==RacionStockIndex.catalog.version)throw Error('Справочник ещё не готов. Остатки сохранены.');
+ const original=stockIdentity(i);
+ // Remove an unresolved row only by its original physical identity. Never
+ // normalize it into a canonical product as part of a delete/edit action.
+ if(!original){if(amount!==0)throw Error('Выберите продукт из списка');let ix=S.fridge.items.indexOf(i);if(ix<0){const rows=S.fridge.items.map((row,j)=>row.id===i.id&&row.name===i.name&&row.unit===i.unit&&row.amount===i.amount?j:-1).filter(j=>j>=0);if(rows.length!==1)throw Error('Остаток изменился. Уточните его отдельно.');ix=rows[0];}
+  const removed=S.fridge.items[ix];if(RacionStockIndex.noIdHistoryConflict650(S.fridge,removed,null)||removed.id&&S.fridge.items.some((row,j)=>j!==ix&&row.id===removed.id)&&S.fridge.weeklyLots?.lots?.some(l=>l.id===removed.id))throw Error('Старый остаток связан с неподтверждённой историей. Уточните его отдельно.');
+  S.fridge.items.splice(ix,1);if(removed.id&&!S.fridge.items.some(row=>row.id===removed.id)&&Array.isArray(S.fridge.weeklyLots?.lots))S.fridge.weeklyLots.lots=S.fridge.weeklyLots.lots.filter(l=>l.id!==removed.id);S.fridge.revision=(S.fridge.revision||0)+1;return false;}
  normalizeStockIdentity();
- const p=stockIdentity(i);
- if(!p){if(amount===0){const ix=S.fridge.items.findIndex(row=>row.id===i.id&&row.name===i.name&&row.unit===i.unit&&row.amount===i.amount);if(ix>=0){S.fridge.items.splice(ix,1);S.fridge.revision=(S.fridge.revision||0)+1;}return false;}throw Error('Выберите продукт из списка');}
+ const p=stockIdentity(i);if(!p)throw Error('Остаток изменился. Уточните его отдельно.');
  const today=weekDayNumber(menuToday());
  // A zero manual amount removes only the targeted physical product. The native operation
  // clears all its live lots, while receipts, package preferences and the current ration stay intact.
@@ -3307,7 +3322,7 @@ function viewFridge() {
  const setProduct=(p)=>{if(!p)return;selected=p;name.value=p.name;unit.innerHTML=quantityOptions(p,p.unit);results.innerHTML='';closeResults();err.textContent='';resetNotice();};
  const highlightSuggestion=()=>{const options=[...results.querySelectorAll('[data-fridge-product]')];options.forEach((b,i)=>b.setAttribute('aria-selected',i===activeSuggestion?'true':'false'));if(activeSuggestion>=0){name.setAttribute('aria-activedescendant','fridge-option-'+suggestions[activeSuggestion].id);options[activeSuggestion]?.scrollIntoView?.({block:'nearest'});}else name.removeAttribute('aria-activedescendant');};
  const showResults=(allowEmpty=false)=>{selected=null;resetNotice();unit.innerHTML='';if(!allowEmpty&&!RacionStockIndex.norm(name.value)){results.innerHTML='';closeResults();return;}results.hidden=false;name.setAttribute('aria-expanded','true');activeSuggestion=-1;suggestions=RacionStockIndex.search(name.value,18);results.innerHTML=suggestions.length?suggestions.map(p=>`<div class="stock-suggestion" id="fridge-option-${esc(p.id)}" role="option" aria-selected="false" data-fridge-product="${esc(p.id)}"><span>${esc(p.name)}</span></div>`).join(''):'<p class="hint">Нет совпадений</p>';results.querySelectorAll('[data-fridge-product]').forEach(b=>b.onclick=()=>{setProduct(RacionStockIndex.byId.get(b.dataset.fridgeProduct));amountInput.focus();});};
- name.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeResults();return;}if(name.readOnly||!['ArrowDown','ArrowUp','Enter'].includes(e.key))return;if(e.key==='Enter'){if(results.hidden||!suggestions.length)return;e.preventDefault();const exact=RacionStockIndex.exact(name.value),p=activeSuggestion>=0?suggestions[activeSuggestion]:exact&&!RacionStockIndex.archived.has(exact.id)&&suggestions.some(x=>x.id===exact.id)?exact:null;if(!p){err.textContent='Выберите продукт из списка';return;}setProduct(p);amountInput.focus();return;}e.preventDefault();if(results.hidden)showResults(true);if(!suggestions.length)return;activeSuggestion=e.key==='ArrowDown'?Math.min(suggestions.length-1,activeSuggestion+1):Math.max(0,activeSuggestion<0?suggestions.length-1:activeSuggestion-1);highlightSuggestion();};
+ name.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeResults();return;}if(name.readOnly||!['ArrowDown','ArrowUp','Enter'].includes(e.key))return;if(e.key==='Enter'){if(results.hidden||!suggestions.length)return;e.preventDefault();const exact=RacionStockIndex.exactSelection(name.value),p=activeSuggestion>=0?suggestions[activeSuggestion]:exact&&!RacionStockIndex.archived.has(exact.id)&&suggestions.some(x=>x.id===exact.id)?exact:null;if(!p){err.textContent='Выберите продукт из списка';return;}setProduct(p);amountInput.focus();return;}e.preventDefault();if(results.hidden)showResults(true);if(!suggestions.length)return;activeSuggestion=e.key==='ArrowDown'?Math.min(suggestions.length-1,activeSuggestion+1):Math.max(0,activeSuggestion<0?suggestions.length-1:activeSuggestion-1);highlightSuggestion();};
  const open=(item=null)=>{editing=item;selected=null;resetNotice();$('#fridge-editor').hidden=false;name.readOnly=false;name.value='';amountInput.value='';err.textContent='';unit.innerHTML='';results.innerHTML='';results.hidden=true;
  if(item){const p=stockIdentity(item);if(p){setProduct(p);name.readOnly=true;}else{name.value=item.name;showResults();}
  const pcs=p?RacionPantry.wholePieces(p,item.amount):null;amountInput.value=pcs!==null?pcs:item.amount??'';if(p)unit.value=p.unit==='ml'?'ml':pcs!==null?'pcs':'g';}
@@ -3315,8 +3330,8 @@ function viewFridge() {
  };
  $('#fridge-add-product').onclick=()=>open();name.oninput=()=>showResults();
  $('#fridge-form').onsubmit=async e=>{e.preventDefault();if(submitting)return;submitting=true;try{
-  const owner=S,p=selected,form=$('#fridge-form'),edit=editing,raw=amountInput.value,revision=S.fridge.revision,day=menuToday(),profile=fridgeInputProfile609()?.key;if(!p||name.value!==p.name||RacionStockIndex.byId.get(p.id)!==p||(!editing&&RacionStockIndex.archived.has(p.id)))throw Error('Выберите продукт из списка');
-  const u=unit.value;if(!u)throw Error('Выберите единицу измерения');
+  const owner=S,p=selected,form=$('#fridge-form'),edit=editing,raw=amountInput.value,revision=S.fridge.revision,day=menuToday(),profile=fridgeInputProfile609()?.key;if(!p||name.value!==p.name||RacionStockIndex.byId.get(p.id)!==p||(RacionStockIndex.archived.has(p.id)&&(!editing||stockIdentity(editing)?.id!==p.id)))throw Error('Выберите продукт из списка');
+  const u=unit.value,allowedUnits=p.unit==='ml'?['ml','l']:p.unit==='pcs'?['pcs','g','kg']:p.unit==='g'?['g','kg']:[];if(!allowedUnits.includes(u)||u==='pcs'&&(!Number.isFinite(p.pcs_g)||p.pcs_g<=0))throw Error('Выберите единицу измерения');
   const rawAmount=amountInput.value.trim().replace(',','.');if(!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(rawAmount)||!Number.isFinite(+rawAmount)||+rawAmount<0||+rawAmount>1000000)throw Error('Укажите количество от 0 до 1 000 000');
   if(u==='pcs'&&!Number.isInteger(+rawAmount))throw Error('Укажите целое число штук или граммы.');
   const amount=RacionPantry.toBase(rawAmount,u,p),acquiredDay=null;
@@ -3336,7 +3351,7 @@ function viewFridge() {
   await verifiedMutation(()=>{
    if(!current())throw Error('Остаток изменился. Проверьте количество.');
    // An explicitly re-selected legacy unknown entry is reidentified, not duplicated.
-   if(editing&&!stockIdentity(editing)){const idx=S.fridge.items.findIndex(i=>i===editing||RacionPantry.key(i)===RacionPantry.key(editing));if(idx<0)throw Error('Остаток изменился');if(!RacionStockIndex.compatible(editing,p))throw Error('Единицы старого остатка отличаются. Добавьте продукт отдельно.');if(S.fridge.items.some((i,j)=>j!==idx&&stockIdentity(i)?.id===p.id))throw Error('Этот продукт уже есть. Уточните количество в его карточке.');const old=S.fridge.items[idx],oldKey=RacionPantry.key(old);S.fridge.items[idx]={...old,id:p.id,name:p.name,unit:p.unit,pcs_g:p.pcs_g,price:p.price};const nextKey=RacionPantry.key(S.fridge.items[idx]);if(S.fridge.packs[oldKey]&&!S.fridge.packs[nextKey])S.fridge.packs[nextKey]=S.fridge.packs[oldKey];S.fridge.revision++;}
+   if(editing&&!stockIdentity(editing)){const idx=S.fridge.items.indexOf(editing);if(idx<0)throw Error('Остаток изменился');if(!RacionStockIndex.compatible(editing,p))throw Error('Единицы старого остатка отличаются. Добавьте продукт отдельно.');S.fridge=RacionStockIndex.reidentifyLegacy(S.fridge,idx,p,RacionPantry.key);}
    weeklyManualPut(p,amount,acquiredDay);syncFridgeHome();return true;
   });render();
  }catch(error){if(formStillCurrent())err.textContent=error.message;}finally{submitting=false;}};
@@ -3629,7 +3644,7 @@ function weekWizardCheck(d,stage,macros=true){
 function weekWizardError(a){
  if(a.ok)return '';
  if(['invalid_meals','target_outside_server_range','too_many_exclusions','legacy_price','invalid_price','invalid_time','invalid_difficulty'].includes(a.reason))return settingsMessage587(a);
- if(a.reason==='unknown_forbidden')return 'Уточните исключённый продукт: '+a.name;
+ if(a.reason==='unknown_forbidden')return 'Уточните исключённый продукт: '+a.name+'. Укажите точное название или вариант.';
  if(a.reason==='family_size_limit')return 'Недельный сбор рассчитан на семью до 8 человек. Состав семьи не изменён.';
  if(a.reason==='child_preview_unavailable')return 'Автоматический недельный подбор для детей пока недоступен. Профили семьи сохранены.';
  if(a.reason==='unknown_diet')return 'Уточните тип питания, прежде чем собирать неделю.';
@@ -3692,7 +3707,7 @@ function viewSettings() {
     v.innerHTML = `${appbar(pg==='family'?'Семья':'Настройки', 'Профиль и приложение', {back: true})}
     <div class="settings-people">${S.people.map((p,i)=>{const t=personTargets(p);return `<button class="profile" data-person="${esc(p.id)}"><span class="mono">${esc(p.name.slice(0,1).toUpperCase())}</span><span><b>${esc(p.name)}</b><small>${i===0?'Владелец':'Участник'} · ${r0(t.E)} ккал в день</small></span>${ic('chev')}</button>`}).join('')}</div>${S.people.length<10?'<button class="btn ghost wide" id="st-add-root">Добавить человека</button>':''}
     ${pg==='family'?'':`<nav class="rows">${SET_PAGES.map(([k, t, s]) => `<button class="row" data-set="${k}"><span class="medal">${ic(SET_IC[k])}</span><span><b>${t}</b><small>${s}</small></span>${ic('chev', 'sm')}</button>`).join('')}</nav>
-    <p class="hint center">Мой рацион · версия 0.43.49</p>`}`;
+    <p class="hint center">Мой рацион · версия 0.43.50</p>`}`;
     v.querySelectorAll('[data-set]').forEach(b => b.onclick = () => { openSettingsPage(b.dataset.set); });
     v.querySelectorAll('[data-person]').forEach(b=>b.onclick=()=>editPerson(S.people.find(p=>p.id===b.dataset.person)));const add=$('#st-add-root');if(add)add.onclick=()=>editPerson(null);
     return;
