@@ -2421,6 +2421,15 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 @media(hover:hover){.more-tile:not(:disabled):hover{border-color:var(--gold);background:var(--surface2)}:root[data-theme="garden"] .more-tile:not(:disabled):hover{background:#173c2e;border-color:#789975}}
 @media(max-width:350px){.more-grid{gap:9px}.more-tile{gap:7px;padding:8px 6px}.more-tile-ic{width:44px;height:44px}.more-tile-ic .art-icon,.more-tile-ic .ic{width:30px;height:30px;flex-basis:30px}}
 
+/* Keep mobile navigation controls within physical screen insets. The outer nav
+   already owns the bottom safe area; don't add it again inside every tab. */
+@media(max-width:859px){
+  :root[data-theme="garden"] #app{padding-inline:max(16px,env(safe-area-inset-left,0px)) max(16px,env(safe-area-inset-right,0px))}
+  :root[data-theme="garden"] #nav{margin-inline:auto}
+  #nav>div,:root[data-theme="garden"] #nav>div{padding-inline:max(8px,env(safe-area-inset-left,0px)) max(8px,env(safe-area-inset-right,0px))}
+  :root[data-theme="garden"] #nav .tab{padding-bottom:10px}
+}
+
 </style>
 </head><body>
 <a class="skip-link" href="#view">К содержимому</a>
@@ -2430,14 +2439,14 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 <div id="toast" role="status" hidden></div>
 <script src="data.js?v=1797949990"></script>
 <script src="nutrition-data.js?v=1797949990"></script>
-<script src="analytics.js?v=20261226-v578"></script>
+<script src="analytics.js?v=20261228-v612"></script>
 <script src="packaging-data.js?v=1797949990"></script>
 <script src="pantry.js?v=1797949990"></script>
 <script src="stock-index-v585.js?v=20261227-v594-garden"></script>
-<script src="atelier.js?v=20261226-v578"></script>
+<script src="atelier.js?v=20261228-v612"></script>
 <script src="monthly-packs.js?v=1797949990"></script>
 <script src="dish-photos.js?v=1797949990"></script>
 <script src="pack-photos.js?v=1797949990"></script>
-<script type="module" src="main-idb-bootstrap-v579.mjs" data-racion-main-bootstrap data-state-key="moy-racion-v1" data-app-src="app.js?v=20261228-v611"></script>
+<script type="module" src="main-idb-bootstrap-v579.mjs" data-racion-main-bootstrap data-state-key="moy-racion-v1" data-app-src="app.js?v=20261228-v612"></script>
 </body>
 </html>
