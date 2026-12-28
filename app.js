@@ -1994,9 +1994,14 @@ function lifeHtml(people) { // «Образ жизни»: работа, трен
     <label class="field"><span><em class="field-label-art">${ic('goal')}Цель</em><select data-k="goal">${opt([['gain', 'Набор', !gainOk(p.height, p.weight)], ['keep', 'Поддержание'], ['loss', 'Снижение', !lossOk(p.height, p.weight)]], safeGoal(p, p.goal))}</select></span></label>
     <p class="hint energy-note">${ic('energy')}${r0(personTargets(p).E)} ккал в день</p></div>`).join('') + '<p class="hint">Указывайте честно: иначе расчёт даст недобор или перебор, это может навредить.</p>';
 }
+// Accepted weekly factors are bound to the exact original profile and roster.
+function weeklyProfileLocked648(){return V578_COLLECTION&&!!S.plan?.days?.some(d=>d.slots?.some(Boolean));}
+function allowWeeklyProfileEdit648(){if(!weeklyProfileLocked648())return true;toast('Текущий рацион сохранён. Измените профиль после завершения недели.');return false;}
 function bindLife(root, after) {
   root.querySelectorAll('[data-life] select').forEach(sel => sel.onchange = () => {
+    if(!allowWeeklyProfileEdit648()){after();return;}
     const p = S.people.find(x => x.id === sel.closest('[data-life]').dataset.life), k = sel.dataset.k;
+    if(!p){after();return;}
     p[k] = k === 'trN' || k === 'trMin' ? +sel.value : sel.value; if (k === 'trN' && p.trN && !p.trMin) p.trMin = 45; p.goal = safeGoal(p, p.goal); save(); after(); });
 }
 /* ---------- Онбординг: 6 шагов (S.ui.onb: 0 — приветствие) ---------- */
@@ -2077,7 +2082,7 @@ function bindOnboard() {
     on('onb-forb-add', add); const fi = $('#onb-forb'); if (fi) fi.onkeydown = e => { if (e.key === 'Enter') add(); };
     on('onb-next', () => go(2));
   }
-  if (n === 2) on('onb-next', () => { const p = readPersonMerged(S.people[0] || null); if (!p) return; S.people[0] = p; go(3); });
+  if (n === 2) on('onb-next', () => { if(!allowWeeklyProfileEdit648())return;const p = readPersonMerged(S.people[0] || null); if (!p) return; S.people[0] = p; go(3); });
   if (n === 4) { bindLife($('#view'), keep); on('onb-next', () => go(5)); }
   if (n === 5) on('onb-next', () => go(6));
 }
@@ -2241,6 +2246,7 @@ function viewPlan() {
   v.querySelectorAll('[data-replace]').forEach(b=>b.onclick=()=>{const [d,i]=b.dataset.replace.split(':').map(Number);replaceSlot(d,i);});
 }
 function weightCard() { // раз в 2 недели: «Обновите вес» — сразу для всей семьи
+  if(weeklyProfileLocked648())return '';
   if (!S.people.some(p => Date.now() - (p.wAt || 0) > WEIGHT_ASK) || (S.ui.wLater || 0) > Date.now()) return '';
   return `<section class="panel note" id="wcard"><p class="eyebrow">Обновите вес</p>${S.people.map(p => `<label class="field"><span><em>${esc(p.name)}, кг</em><input type="number" inputmode="decimal" min="1" max="250" step="0.1" data-w="${p.id}" value="${p.weight}"></span></label>`).join('')}
    <div class="actions two"><button class="btn ghost" id="w-later">Позже</button><button class="btn primary" id="w-save">Сохранить</button></div></section>`;
@@ -2251,9 +2257,11 @@ function b12Card() { // единственная пометка о питани�
    <label class="field check"><input type="checkbox" id="b12-off"><span>Больше не показывать</span></label><button class="btn ghost wide" id="b12-ok">Понятно</button></section>`;
 }
 function bindNotes(v) {
-  const ws = $('#w-save', v); if (ws) { ws.onclick = () => { let bad = false;
-      v.querySelectorAll('[data-w]').forEach(i => { const w = +i.value, p = S.people.find(x => x.id === i.dataset.w); if (!(w >= 35 && w <= 250)) { bad = true; return; } p.weight = r1(w); p.wAt = Date.now(); p.goal = safeGoal(p, p.goal); });
-      if (bad) { toast('Проверьте вес: от 35 до 250 кг'); return; } save(); render(); toast('Вес обновлён'); };
+  const ws = $('#w-save', v); if (ws) { ws.onclick = () => {
+      if(!allowWeeklyProfileEdit648()){render();return;}
+      const rows=Array.from(v.querySelectorAll('[data-w]'),i=>({w:+i.value,p:S.people.find(x=>x.id===i.dataset.w)}));
+      if(!rows.length||rows.length!==S.people.length||new Set(rows.map(x=>x.p?.id)).size!==rows.length||rows.some(x=>!x.p||!(x.w>=35&&x.w<=250))){toast('Проверьте вес: от 35 до 250 кг');return;}
+      const stamp=Date.now();for(const {w,p} of rows){p.weight=r1(w);p.wAt=stamp;p.goal=safeGoal(p,p.goal);}save();render();toast('Вес обновлён'); };
     $('#w-later', v).onclick = () => { S.ui.wLater = Date.now() + 3 * 864e5; save(); render(); }; }
   const bo = $('#b12-ok', v); if (bo) bo.onclick = () => { S.ui.b12At = Date.now(); if ($('#b12-off', v).checked) S.ui.b12Off = true; save(); render(); };
 }
@@ -3669,7 +3677,7 @@ function viewSettings() {
     v.innerHTML = `${appbar(pg==='family'?'Семья':'Настройки', 'Профиль и приложение', {back: true})}
     <div class="settings-people">${S.people.map((p,i)=>{const t=personTargets(p);return `<button class="profile" data-person="${esc(p.id)}"><span class="mono">${esc(p.name.slice(0,1).toUpperCase())}</span><span><b>${esc(p.name)}</b><small>${i===0?'Владелец':'Участник'} · ${r0(t.E)} ккал в день</small></span>${ic('chev')}</button>`}).join('')}</div>${S.people.length<10?'<button class="btn ghost wide" id="st-add-root">Добавить человека</button>':''}
     ${pg==='family'?'':`<nav class="rows">${SET_PAGES.map(([k, t, s]) => `<button class="row" data-set="${k}"><span class="medal">${ic(SET_IC[k])}</span><span><b>${t}</b><small>${s}</small></span>${ic('chev', 'sm')}</button>`).join('')}</nav>
-    <p class="hint center">Мой рацион · версия 0.43.47</p>`}`;
+    <p class="hint center">Мой рацион · версия 0.43.48</p>`}`;
     v.querySelectorAll('[data-set]').forEach(b => b.onclick = () => { openSettingsPage(b.dataset.set); });
     v.querySelectorAll('[data-person]').forEach(b=>b.onclick=()=>editPerson(S.people.find(p=>p.id===b.dataset.person)));const add=$('#st-add-root');if(add)add.onclick=()=>editPerson(null);
     return;
@@ -4032,27 +4040,30 @@ function openSettingsPage(page,extra={}) {
 }
 function focusSettingsHeading(){const heading=$('#view .appbar h1');if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});}}
 function settingsBack(){appBack();}
-function editPerson(p) {openSettingsPage('person',{personId:p?.id||'new',personReturn:S.ui.set||'root'});}
+function editPerson(p) {if(!p&&!allowWeeklyProfileEdit648())return;openSettingsPage('person',{personId:p?.id||'new',personReturn:S.ui.set||'root'});}
 function viewPersonSettings() {
   const p=S.people.find(p=>p.id===S.ui.personId)||null,v=$('#view');
   if(!p&&S.ui.personId!=='new'){S.ui.set=null;save();viewSettings();return;}
-  v.innerHTML=`${appbar(p?p.name:'Новый человек','Семья',{back:true})}<section class="person-editor">${personForm(p||{sex:'f',age:30,height:165,weight:60})}
+  const locked=weeklyProfileLocked648();
+  v.innerHTML=`${appbar(p?p.name:'Новый человек','Семья',{back:true})}<section class="person-editor">${locked?'<p class="hint">Изменения доступны после завершения недели.</p>':''}${personForm(p||{sex:'f',age:30,height:165,weight:60})}
    ${`<button class="person-life-link" id="pp-life"><span class="medal">${ic('leaf')}</span><span><b>Образ жизни</b><small>Работа, тренировки и цель</small></span>${ic('chev')}</button>`}
    <div class="actions two">${p&&S.people.length>1?'<button class="btn ghost danger" id="pp-del">Удалить</button>':'<span></span>'}<button class="btn primary" id="pp-save">Сохранить</button></div></section>`;
-  const commit=()=>{const np=readPersonMerged(p);if(!np)return null;if(p)S.people[S.people.findIndex(x=>x.id===p.id)]=np;else S.people.push(np);S.ui.personId=np.id;save();if(navReady)navRecord(navSnapshot(),true);return np;};
+  if(locked){v.querySelectorAll('.person-editor input,.person-editor select').forEach(el=>el.disabled=true);const saveButton=$('#pp-save'),deleteButton=$('#pp-del');if(saveButton)saveButton.disabled=true;if(deleteButton)deleteButton.disabled=true;}
+  const commit=()=>{if(!allowWeeklyProfileEdit648())return null;const idx=p?S.people.findIndex(x=>x.id===p.id):-1;if(p&&idx<0)return null;const np=readPersonMerged(p);if(!np)return null;if(p)S.people[idx]=np;else S.people.push(np);S.ui.personId=np.id;save();if(navReady)navRecord(navSnapshot(),true);return np;};
   $('#pp-save').onclick=()=>{if(commit()){toast('Сохранено');settingsBack();}};
-  const life=$('#pp-life');if(life)life.onclick=()=>{const np=commit();if(np)openSettingsPage('life-person',{personId:np.id,lifeReturn:'person'});};
-  const del=$('#pp-del');if(del)del.onclick=()=>{S.people=S.people.filter(x=>x.id!==p.id);save();settingsBack();};
+  const life=$('#pp-life');if(life)life.onclick=()=>{if(weeklyProfileLocked648()&&p&&S.people.some(x=>x.id===p.id)){openSettingsPage('life-person',{personId:p.id,lifeReturn:'person'});return;}const np=commit();if(np)openSettingsPage('life-person',{personId:np.id,lifeReturn:'person'});};
+  const del=$('#pp-del');if(del)del.onclick=()=>{if(!allowWeeklyProfileEdit648())return;S.people=S.people.filter(x=>x.id!==p.id);save();settingsBack();};
 }
 function viewLifePerson() {
   const p=S.people.find(p=>p.id===S.ui.personId),v=$('#view');if(!p){S.ui.set='life';save();viewSettings();return;}
-  v.innerHTML=`${appbar(p.name,'Образ жизни',{back:true})}<div class="life-intro"><span class="medal">${ic('leaf')}</span><p>Ваш ритм дня</p></div>${lifeHtml([p])}`;
+  const locked=weeklyProfileLocked648();
+  v.innerHTML=`${appbar(p.name,'Образ жизни',{back:true})}<div class="life-intro"><span class="medal">${ic('leaf')}</span><p>Ваш ритм дня</p></div>${locked?'<p class="hint">Изменения доступны после завершения недели.</p>':''}${lifeHtml([p])}`;
   bindLife(v,()=>{const sc=$('#scroller'),y=sc.scrollTop,key=document.activeElement?.dataset.lifeKey,value=document.activeElement?.dataset.lifeValue;render();$('#scroller').scrollTop=y;if(key)v.querySelectorAll('.life-choice').forEach(b=>{if(b.dataset.lifeKey===key&&b.dataset.lifeValue===value)b.focus({preventScroll:true});});});
   v.querySelectorAll('[data-life] select').forEach(select=>{
     const label=select.closest('label'),heading=label.querySelector('em');
     const choices=document.createElement('div');choices.className='life-choices';choices.setAttribute('role','group');choices.setAttribute('aria-label',heading.textContent);
-    for(const option of select.options){const button=document.createElement('button');button.className='life-choice';button.type='button';button.dataset.lifeKey=select.dataset.k;button.dataset.lifeValue=option.value;button.textContent=option.textContent;button.disabled=option.disabled;button.setAttribute('aria-pressed',String(option.selected));button.onclick=()=>{select.value=option.value;select.dispatchEvent(new Event('change',{bubbles:true}));};choices.append(button);}
-    select.hidden=true;label.append(choices);label.classList.add('life-field');
+    for(const option of select.options){const button=document.createElement('button');button.className='life-choice';button.type='button';button.dataset.lifeKey=select.dataset.k;button.dataset.lifeValue=option.value;button.textContent=option.textContent;button.disabled=option.disabled||locked;button.setAttribute('aria-pressed',String(option.selected));button.onclick=()=>{select.value=option.value;select.dispatchEvent(new Event('change',{bubbles:true}));};choices.append(button);}
+    select.hidden=true;if(locked)select.disabled=true;label.append(choices);label.classList.add('life-field');
   });
 }
 function historyHtml() {
