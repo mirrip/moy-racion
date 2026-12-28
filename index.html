@@ -2495,6 +2495,15 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
   #nav .tab:active,:root[data-theme="garden"] #nav .tab:active{transform:none}
 }
 
+/* A brief visual acknowledgment of already durably accepted days; never hides content. */
+@media(prefers-reduced-motion:no-preference){
+ .strip .daychip.week-ready-pulse::before{
+   content:"";position:absolute;inset:3px;border:2px solid currentColor;border-radius:inherit;pointer-events:none;opacity:0;
+   animation:week-ready-pulse 220ms ease var(--week-ready-delay,0ms);
+ }
+ @keyframes week-ready-pulse{0%,100%{opacity:0}45%{opacity:.82}}
+}
+
 </style>
 </head><body>
 <a class="skip-link" href="#view">К содержимому</a>
@@ -2504,14 +2513,14 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 <div id="toast" role="status" hidden></div>
 <script src="data.js?v=1797949990"></script>
 <script src="nutrition-data.js?v=1797949990"></script>
-<script src="analytics.js?v=20261228-v624"></script>
+<script src="analytics.js?v=20261228-v625"></script>
 <script src="packaging-data.js?v=1797949990"></script>
 <script src="pantry.js?v=1797949990"></script>
 <script src="stock-index-v585.js?v=20261227-v594-garden"></script>
-<script src="atelier.js?v=20261228-v624"></script>
+<script src="atelier.js?v=20261228-v625"></script>
 <script src="monthly-packs.js?v=1797949990"></script>
 <script src="dish-photos.js?v=1797949990"></script>
 <script src="pack-photos.js?v=1797949990"></script>
-<script type="module" src="main-idb-bootstrap-v579.mjs" data-racion-main-bootstrap data-state-key="moy-racion-v1" data-app-src="app.js?v=20261228-v624"></script>
+<script type="module" src="main-idb-bootstrap-v579.mjs" data-racion-main-bootstrap data-state-key="moy-racion-v1" data-app-src="app.js?v=20261228-v625"></script>
 </body>
 </html>
