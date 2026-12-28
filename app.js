@@ -2058,48 +2058,92 @@ function pastDay(j) { // j < 0: прошедший день из истории 
   const ds = addDays(menuToday(), j), k = Math.round((new Date(ds + 'T12:00:00') - new Date(H.start + 'T12:00:00')) / 864e5);
   return k >= 0 && k < H.days.length ? {d: H.days[k], pat: PATTERNS[H.meals] || pattern()} : null;
 }
-let stripKeep = null; // положение ленты дней между перерисовками
+const PLAN_DATE_OFF_MIN=-7,PLAN_DATE_OFF_MAX=6;
+const planDateOffset=value=>Number.isFinite(Number(value))?Math.max(PLAN_DATE_OFF_MIN,Math.min(PLAN_DATE_OFF_MAX,Math.trunc(Number(value)))):0;
+function planRibbonCenter(strip,offset){
+ const chip=strip?.querySelector('.daychip[data-off="'+offset+'"]');if(!chip||!(strip.clientWidth>0))return false;
+ const a=strip.getBoundingClientRect(),b=chip.getBoundingClientRect(),target=strip.scrollLeft+b.left+b.width/2-(a.left+strip.clientWidth/2);
+ strip.scrollLeft=Math.max(0,Math.min(Math.max(0,strip.scrollWidth-strip.clientWidth),target));return true;
+}
+function planRibbonNearest(strip){
+ if(!strip||!(strip.clientWidth>0))return null;const center=strip.getBoundingClientRect().left+strip.clientWidth/2;let best=null,dist=Infinity;
+ for(const chip of strip.querySelectorAll('.daychip[data-off]')){const b=chip.getBoundingClientRect(),off=Number(chip.dataset.off),d=Math.abs(b.left+b.width/2-center);if(Number.isInteger(off)&&off>=PLAN_DATE_OFF_MIN&&off<=PLAN_DATE_OFF_MAX&&d<dist){best=off;dist=d;}}
+ return best;
+}
+let planRibbonResizeBound=false,planSwipeClickGuard=null;
+function bindPlanDateRibbon(root,strip,off,choose){
+ if(!strip)return;planRibbonCenter(strip,off);let timer=null,width=strip.clientWidth,touchHeld=false,pointerHeld=null;
+ const clear=()=>{if(timer!==null){clearTimeout(timer);timer=null;}};
+ const settle=()=>{clear();if(touchHeld||pointerHeld!==null||!strip.isConnected||root.querySelector('.plan-date-strip')!==strip||S.ui.tab!=='plan'||planDateOffset(S.ui.off)!==off)return;if(strip.clientWidth!==width){width=strip.clientWidth;planRibbonCenter(strip,off);return;}const near=planRibbonNearest(strip);if(near!==null&&near!==off){const focused=strip.contains(document.activeElement);choose(near,{focus:focused});}};
+ const schedule=()=>{clear();timer=setTimeout(settle,120);};
+ // Native touch scrolling emits pointercancel, so track actual touch contact separately.
+ strip.addEventListener('touchstart',()=>{touchHeld=true;clear();},{passive:true});
+ const endTouch=e=>{touchHeld=!!e.touches?.length;if(!touchHeld)schedule();};
+ strip.addEventListener('touchend',endTouch,{passive:true});strip.addEventListener('touchcancel',endTouch,{passive:true});
+ strip.addEventListener('pointerdown',e=>{if(e.pointerType!=='touch'&&e.isPrimary!==false){pointerHeld=e.pointerId;clear();}},{passive:true});
+ const endPointer=e=>{if(pointerHeld!==null&&e.pointerId===pointerHeld){pointerHeld=null;schedule();}};
+ strip.addEventListener('pointerup',endPointer,{passive:true});strip.addEventListener('pointercancel',endPointer,{passive:true});strip.addEventListener('pointerleave',endPointer,{passive:true});
+ strip.addEventListener('scroll',schedule,{passive:true});
+ strip.addEventListener('scrollend',settle,{passive:true});
+ strip.querySelectorAll('.daychip[data-off]').forEach(chip=>{
+  chip.onclick=()=>{clear();choose(Number(chip.dataset.off),{tap:true,focus:document.activeElement===chip});};
+  chip.onkeydown=e=>{let next;if(e.key==='ArrowLeft')next=off-1;else if(e.key==='ArrowRight')next=off+1;else if(e.key==='Home')next=PLAN_DATE_OFF_MIN;else if(e.key==='End')next=PLAN_DATE_OFF_MAX;else return;e.preventDefault();clear();choose(planDateOffset(next),{focus:true});};
+ });
+ if(!planRibbonResizeBound){planRibbonResizeBound=true;window.addEventListener('resize',()=>{if(S.ui.tab!=='plan')return;const current=$('#view .plan-date-strip');if(current)planRibbonCenter(current,planDateOffset(S.ui.off));},{passive:true});}
+}
+function planSwipeDirection(dx,dy,vertical){if(vertical||!Number.isFinite(dx)||!Number.isFinite(dy)||Math.abs(dx)<48||Math.abs(dx)<=Math.abs(dy)*1.35)return 0;return dx<0?1:-1;}
+function bindPlanDaySwipe(root,content,off,choose){
+ if(!content)return;
+ if(!root.__planSwipeClickBound){root.__planSwipeClickBound=true;
+  root.addEventListener('click',e=>{const guard=planSwipeClickGuard;if(!guard||e.detail===0)return;planSwipeClickGuard=null;if(S.ui.tab==='plan'&&performance.now()<=guard.until&&e.target?.closest?.('.plan-day-content')){e.preventDefault();e.stopImmediatePropagation();}},true);
+  root.addEventListener('pointerdown',()=>{planSwipeClickGuard=null;},{capture:true,passive:true});
+ }
+ let g=null;
+ const blocked='a,input,textarea,select,[contenteditable="true"],button:not([data-meal]),.meal-status-actions,.note';
+ content.addEventListener('pointerdown',e=>{g=null;if(e.isPrimary===false||!['touch','pen'].includes(e.pointerType)||e.target?.closest?.(blocked))return;g={id:e.pointerId,x:e.clientX,y:e.clientY,vertical:false,horizontal:false};},{passive:true});
+ content.addEventListener('pointermove',e=>{if(!g||e.pointerId!==g.id)return;const x=e.clientX-g.x,y=e.clientY-g.y;if(Math.abs(y)>=12&&Math.abs(y)>Math.abs(x)*1.2)g.vertical=true;if(planSwipeDirection(x,y,g.vertical))g.horizontal=true;},{passive:true});
+ content.addEventListener('pointercancel',e=>{if(g&&e.pointerId===g.id)g=null;},{passive:true});
+ content.addEventListener('pointerup',e=>{if(!g||e.pointerId!==g.id)return;const old=g;g=null;if(!content.isConnected||root.querySelector('.plan-day-content')!==content||S.ui.tab!=='plan'||planDateOffset(S.ui.off)!==off)return;const direction=planSwipeDirection(e.clientX-old.x,e.clientY-old.y,old.vertical);if(!direction&&!old.horizontal)return;
+  planSwipeClickGuard={until:performance.now()+750};if(e.cancelable)e.preventDefault();if(!direction)return;const next=planDateOffset(off+direction);if(next!==off)choose(next,{});
+ });
+}
 function viewPlan() {
-  const v = $('#view'), ti = todayIdx(), off = Math.max(-7, Math.min(6, S.ui.off || 0));
+  const v = $('#view'), ti = todayIdx(), off = planDateOffset(S.ui.off||0);
   const inPlan = k => S.plan && k >= 0 && k < S.plan.len;
-  const past = []; for (let j = -7; j < 0; j++) { const p = pastDay(j); if (p && p.d.slots.some(Boolean)) { past.push(j); } else if (past.length) past.push(j); }
-  const chip = j => { const ds = addDays(menuToday(), j), dt = new Date(ds + 'T12:00:00');
-    const d = j < 0 ? (pastDay(j) || {}).d : inPlan(ti + j) ? S.plan.days[ti + j] : null, filled = d ? d.slots.filter(Boolean).length : 0;
-    const ready=!!d&&d.slots.length>0&&d.slots.every(sl=>sl&&!sl.unsafe&&sl.status!=='skipped'),bought=!!S.shop.bought[ds];
-    const archived=j<0&&filled>0;const state=archived?'archive':filled?(bought?'ready':'shopping'):'unplanned',stateLabel=archived?'История рациона':filled?(bought?'Покупки отмечены':'Есть блюда, покупки не отмечены'):'Меню не собрано';
-    const cls = (j === off ? ' on' : '') + (j === 0 ? ' today' : '') + (j < 0 ? ' past' : '')+' day-'+state;
-    return `<button class="daychip${cls}" data-off="${j}" aria-pressed="${j===off}" aria-label="${DOW[dt.getDay()]} ${dt.getDate()} ${MON[dt.getMonth()]}: ${stateLabel}"><span>${DOW[dt.getDay()]}</span><b>${dt.getDate()}</b><i class="day-state" aria-hidden="true">${archived?ic('history'):filled&&bought?ic('shield'):filled?ic('shop'):'<span></span>'}</i></button>`; };
-  const completed=S.plan?.days[ti]?.slots.some(sl=>sl&&['eaten','skipped'].includes(sl.status)),today=new Date(menuToday()+'T12:00:00');
-  const finishedChip=completed?`<button class="daychip day-archive" data-completed="${ti}" aria-label="Завершённые блюда за ${today.getDate()} ${MON[today.getMonth()]}"><span>${DOW[today.getDay()]}</span><b>${today.getDate()}</b><i class="day-state">${ic('history')}</i></button>`:'';
-  const strip = past.map(chip).join('')+finishedChip+[0,1,2,3,4,5,6].map(chip).join('');
-  const placeStrip = () => { const st = v.querySelector('.strip'); if (!st) return;
-    if (stripKeep != null) st.scrollLeft = stripKeep; else { const t = st.querySelector('.daychip.today'); if (t) st.scrollLeft = t.offsetLeft - st.offsetLeft - 3; }
-    stripKeep = null; };
-  const bindStrip = () => { placeStrip();v.querySelectorAll('[data-completed]').forEach(b=>b.onclick=()=>completedMealsPage(+b.dataset.completed)); v.querySelectorAll('.daychip[data-off]').forEach(b => b.onclick = () => { const j = +b.dataset.off, k = ti + j;
-    if (j >= 0 && j === off && inPlan(k) && S.plan.days[k].slots.some(Boolean)) return dayPassport(k);
-    stripKeep = v.querySelector('.strip').scrollLeft; S.ui.off = j; if (inPlan(k)) S.ui.day = k; save(); render(); }); consumeWeeklyReadyPulse(v.querySelector('.strip'),ti); };
-  const sdt = new Date(addDays(menuToday(), off) + 'T12:00:00'), dlabel = `${DOW[sdt.getDay()]}, ${sdt.getDate()} ${MON[sdt.getMonth()]}`;
-  const goCollect = () => { S.ui.tab = 'collect'; save(); render(); };
-  if (off < 0) { // прошедший день — только просмотр
-    const p = pastDay(off), d = p && p.d;
-    const meals = d && d.slots.some(Boolean) ? p.pat.map((m, i) => { const sl = d.slots[i]; if (!sl) return `<article class="meal empty-meal past"><p class="mtype">${m[1]}</p><p>Не выбрано</p></article>`;
-      const n = nut(sl.dish); return `<article class="meal past"><div class="mhead"><span class="mtype">${m[1]}${sl.status === 'eaten' ? ' · съедено' : sl.status === 'skipped' ? ' · пропущено' : sl.closureStatus==='unconfirmed'?' · не отмечено':''}</span><span class="mname">${esc(sl.dish.name)}</span><span class="macro">${kbju(n)}</span></div>${!sl.unsafe&&!sl.weekRequestId?`<div class="meal-status-actions"><button data-past-status="${addDays(menuToday(),off)}:${i}:skipped" aria-pressed="${sl.status==='skipped'}">${ic('skip')}Пропущено</button><button data-past-status="${addDays(menuToday(),off)}:${i}:eaten" aria-pressed="${sl.status==='eaten'}">${ic('take')}Съедено</button></div>`:''}</article>`; }).join('')
-      : `<div class="empty"><h3>В этот день блюд не было</h3><p>Прошедшие дни показываются только для просмотра.</p></div>`;
-    v.innerHTML = `${appbar('Рацион', 'Прошедший день')}<nav class="strip" aria-label="Дни рациона, смена дня в 01:00 МСК">${strip}</nav><p class="dayhint">${dlabel} · прошедший день</p><div class="meals">${meals}</div>`;
-    bindStrip();v.querySelectorAll('[data-past-status]').forEach(b=>b.onclick=()=>markPastMeal(...b.dataset.pastStatus.split(':')));return; }
-  if (!S.plan) { v.innerHTML = `${appbar('Рацион', 'С сегодняшнего дня')}${weightCard()}${b12Card()}<nav class="strip" aria-label="Дни рациона, смена дня в 01:00 МСК">${strip}</nav><div class="empty"><p class="eyebrow">Рацион не собран</p><h3>Рацион на 7 дней с сегодняшнего</h3><p>Соберите рацион — блюда появятся здесь по дням, а список покупок — в «Продуктах».</p><button class="btn primary wide" id="go-collect">Собрать рацион</button></div>`; bindStrip(); bindNotes(v); $('#go-collect').onclick = goCollect; return; }
-  const day = ti + off, has = inPlan(day), pat = pattern();
-  const filled = has && S.plan.days[day].slots.some(Boolean);
-  const meals = filled ? (pat.map((m,i)=>({m,i})).filter(({i})=>{const sl=S.plan.days[day].slots[i];return sl&&!['eaten','skipped'].includes(sl.status);}).map(({m,i})=>mealCard(day,i,m)).join('')||'<section class="empty"><h3>Всё отмечено</h3><p>Завершённые блюда — в дне с отметкой истории слева.</p></section>') : `<div class="empty"><h3>На этот день блюд нет</h3><p>${has ? 'Соберите рацион, чтобы заполнить день.' : 'Этот день не входит в текущий рацион — он появится в следующем сборе.'}</p><button class="btn primary wide" id="go-collect">Собрать рацион</button></div>`;
-  const end = new Date(addDays(S.plan.start, S.plan.len - 1) + 'T12:00:00');
-  v.innerHTML = `${appbar('Рацион', `${S.plan.len} дн. · по ${end.getDate()} ${MON[end.getMonth()]}`)}${weightCard()}${b12Card()}
-  <nav class="strip" aria-label="Дни рациона, смена дня в 01:00 МСК">${strip}</nav>
-  ${weeklyNutritionAlert()}${weeklyStockNotice()}<p class="dayhint">${dlabel}${off === 0 ? ' · сегодня' : ''}</p>
-  <div class="meals">${meals}${filled ? addonCard(day) : ''}</div>`;
-  bindStrip(); bindNotes(v);bindMealStatus(v);
-  const gc = $('#go-collect'); if (gc) gc.onclick = goCollect;
-  v.querySelectorAll('[data-meal]').forEach(b => b.onclick = () => { const [d, i] = b.dataset.meal.split(':').map(Number); mealPage(d, i); });
-  v.querySelectorAll('[data-replace]').forEach(b => b.onclick = () => { const [d, i] = b.dataset.replace.split(':').map(Number); replaceSlot(d, i); });
+  const dayRecord=j=>{const k=ti+j;if(inPlan(k))return {d:S.plan.days[k],pat:PATTERNS[S.plan.meals]||pattern(),current:true};if(j<0){const p=pastDay(j);if(p)return {...p,current:false};}return null;};
+  const chip = j => { const ds=addDays(menuToday(),j),dt=new Date(ds+'T12:00:00'),d=dayRecord(j)?.d,filled=d?d.slots.filter(Boolean).length:0,bought=!!S.shop.bought[ds];
+    const archived=j<0&&filled>0,state=archived?'archive':filled?(bought?'ready':'shopping'):'unplanned',stateLabel=archived?'История рациона':filled?(bought?'Покупки отмечены':'Есть блюда, покупки не отмечены'):'Меню не собрано';
+    const name=j===-1?'Вчера':j===0?'Сегодня':j===1?'Завтра':DOW[dt.getDay()],date=dt.getDate()+' '+MON[dt.getMonth()];
+    const cls=(j===off?' on':'')+(j===0?' today':'')+(j<0?' past':'')+' day-'+state;
+    return `<button type="button" class="daychip${cls}" data-off="${j}" tabindex="${j===off?0:-1}" aria-pressed="${j===off}" aria-label="${name}, ${DOW[dt.getDay()]} ${date}: ${stateLabel}"><span>${name}</span><b>${date}</b></button>`; };
+  const strip=Array.from({length:PLAN_DATE_OFF_MAX-PLAN_DATE_OFF_MIN+1},(_,i)=>chip(i+PLAN_DATE_OFF_MIN)).join('');
+  const ribbon=`<nav class="strip plan-date-strip" aria-label="Дни рациона, смена дня в 01:00 МСК">${strip}</nav>`;
+  const choose=(value,{tap=false,focus=false}={})=>{if(S.ui.tab!=='plan'||autoRun||verifiedBusy||planDateOffset(S.ui.off)!==off)return;const j=planDateOffset(value),k=ti+j;
+    if(j===off){if(tap&&j>=0&&inPlan(k)&&S.plan.days[k].slots.some(Boolean))dayPassport(k);return;}
+    S.ui.off=j;if(inPlan(k))S.ui.day=k;save();render();
+    const sc=$('#scroller');if(sc)sc.scrollTop=0;
+    if(focus){const selected=$('#view .plan-date-strip .daychip[data-off="'+j+'"]');if(selected)selected.focus({preventScroll:true});}
+  };
+  const bindStrip=()=>{const st=v.querySelector('.plan-date-strip');bindPlanDateRibbon(v,st,off,choose);bindPlanDaySwipe(v,v.querySelector('.plan-day-content'),off,choose);v.querySelectorAll('[data-completed]').forEach(b=>b.onclick=()=>completedMealsPage(+b.dataset.completed));consumeWeeklyReadyPulse(st,ti);};
+  const sdt=new Date(addDays(menuToday(),off)+'T12:00:00'),dlabel=`${DOW[sdt.getDay()]}, ${sdt.getDate()} ${MON[sdt.getMonth()]}`;
+  const goCollect=()=>{S.ui.tab='collect';save();render();};
+  if(off<0){ // actual past day from current plan or history, read-only
+    const p=dayRecord(off),d=p&&p.d;
+    const meals=d&&d.slots.some(Boolean)?p.pat.map((m,i)=>{const sl=d.slots[i];if(!sl)return `<article class="meal empty-meal past"><p class="mtype">${m[1]}</p><p>Не выбрано</p></article>`;
+      const n=nut(sl.dish);return `<article class="meal past"><div class="mhead"><span class="mtype">${m[1]}${sl.status==='eaten'?' · съедено':sl.status==='skipped'?' · пропущено':sl.closureStatus==='unconfirmed'?' · не отмечено':''}</span><span class="mname">${esc(sl.dish.name)}</span><span class="macro">${kbju(n)}</span></div>${!p.current&&!sl.unsafe&&!sl.weekRequestId?`<div class="meal-status-actions"><button data-past-status="${addDays(menuToday(),off)}:${i}:skipped" aria-pressed="${sl.status==='skipped'}">${ic('skip')}Пропущено</button><button data-past-status="${addDays(menuToday(),off)}:${i}:eaten" aria-pressed="${sl.status==='eaten'}">${ic('take')}Съедено</button></div>`:''}</article>`;}).join('')
+      :`<div class="empty"><h3>В этот день блюд не было</h3><p>Прошедшие дни показываются только для просмотра.</p></div>`;
+    v.innerHTML=`${ribbon}<section class="meals plan-day-content" aria-label="${esc(dlabel)}">${meals}</section>`;
+    bindStrip();v.querySelectorAll('[data-past-status]').forEach(b=>b.onclick=()=>markPastMeal(...b.dataset.pastStatus.split(':')));return;
+  }
+  if(!S.plan){v.innerHTML=`${ribbon}${weightCard()}${b12Card()}<section class="empty plan-day-content" aria-label="${esc(dlabel)}"><p class="eyebrow">Рацион не собран</p><h3>Рацион на 7 дней с сегодняшнего</h3><p>Соберите рацион — блюда появятся здесь по дням, а список покупок — в «Продуктах».</p><button class="btn primary wide" id="go-collect">Собрать рацион</button></section>`;bindStrip();bindNotes(v);$('#go-collect').onclick=goCollect;return;}
+  const day=ti+off,has=inPlan(day),pat=pattern(),filled=has&&S.plan.days[day].slots.some(Boolean),completed=has&&S.plan.days[day].slots.some(sl=>sl&&['eaten','skipped'].includes(sl.status));
+  const history=completed?`<div class="plan-day-history"><button type="button" class="plan-history-action" data-completed="${day}" aria-label="Завершённые блюда за ${esc(dlabel)}">История дня</button></div>`:'';
+  const meals=filled?(pat.map((m,i)=>({m,i})).filter(({i})=>{const sl=S.plan.days[day].slots[i];return sl&&!['eaten','skipped'].includes(sl.status);}).map(({m,i})=>mealCard(day,i,m)).join('')||'<section class="empty"><h3>Всё отмечено</h3><p>Завершённые блюда доступны в истории дня.</p></section>'):`<div class="empty"><h3>На этот день блюд нет</h3><p>${has?'Соберите рацион, чтобы заполнить день.':'Этот день не входит в текущий рацион — он появится в следующем сборе.'}</p><button class="btn primary wide" id="go-collect">Собрать рацион</button></div>`;
+  v.innerHTML=`${ribbon}${weightCard()}${b12Card()}${weeklyNutritionAlert()}${weeklyStockNotice()}${history}<section class="meals plan-day-content" aria-label="${esc(dlabel)}">${meals}${filled?addonCard(day):''}</section>`;
+  bindStrip();bindNotes(v);bindMealStatus(v);
+  const gc=$('#go-collect');if(gc)gc.onclick=goCollect;
+  v.querySelectorAll('[data-meal]').forEach(b=>b.onclick=()=>{const [d,i]=b.dataset.meal.split(':').map(Number);mealPage(d,i);});
+  v.querySelectorAll('[data-replace]').forEach(b=>b.onclick=()=>{const [d,i]=b.dataset.replace.split(':').map(Number);replaceSlot(d,i);});
 }
 function weightCard() { // раз в 2 недели: «Обновите вес» — сразу для всей семьи
   if (!S.people.some(p => Date.now() - (p.wAt || 0) > WEIGHT_ASK) || (S.ui.wLater || 0) > Date.now()) return '';
@@ -3493,7 +3537,7 @@ function viewSettings() {
     v.innerHTML = `${appbar(pg==='family'?'Семья':'Настройки', 'Профиль и приложение', {back: true})}
     <div class="settings-people">${S.people.map((p,i)=>{const t=personTargets(p);return `<button class="profile" data-person="${esc(p.id)}"><span class="mono">${esc(p.name.slice(0,1).toUpperCase())}</span><span><b>${esc(p.name)}</b><small>${i===0?'Владелец':'Участник'} · ${r0(t.E)} ккал в день</small></span>${ic('chev')}</button>`}).join('')}</div>${S.people.length<10?'<button class="btn ghost wide" id="st-add-root">Добавить человека</button>':''}
     ${pg==='family'?'':`<nav class="rows">${SET_PAGES.map(([k, t, s]) => `<button class="row" data-set="${k}"><span class="medal">${ic(SET_IC[k])}</span><span><b>${t}</b><small>${s}</small></span>${ic('chev', 'sm')}</button>`).join('')}</nav>
-    <p class="hint center">Мой рацион · версия 0.43.28</p>`}`;
+    <p class="hint center">Мой рацион · версия 0.43.31</p>`}`;
     v.querySelectorAll('[data-set]').forEach(b => b.onclick = () => { openSettingsPage(b.dataset.set); });
     v.querySelectorAll('[data-person]').forEach(b=>b.onclick=()=>editPerson(S.people.find(p=>p.id===b.dataset.person)));const add=$('#st-add-root');if(add)add.onclick=()=>editPerson(null);
     return;
