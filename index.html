@@ -2506,19 +2506,56 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
    min-height:0;padding-block:0 4px;margin-block:0 6px;
  }
 }
-/* Plan calendar: three equal date slots, free native horizontal scrolling.
-   Only activating a date changes the plan; no blank spacers at the boundaries. */
+/* Plan calendar: three equal date slots with native settle-snap.
+   Scrolling never selects a day; the arrow returns explicitly to Today. */
+:root #view[data-page="plan"] .plan-date-ribbon{position:relative;min-width:0;margin:0 0 12px;}
+:root #view[data-page="plan"] .plan-date-ribbon::before,
+:root #view[data-page="plan"] .plan-date-ribbon::after{
+ content:"";position:absolute;left:50%;width:100vw;transform:translateX(-50%);height:1px;pointer-events:none;z-index:1;
+ background:linear-gradient(to right,transparent 0,var(--line) 4%,var(--line) 96%,transparent 100%);
+}
+:root #view[data-page="plan"] .plan-date-ribbon::before{top:0;}
+:root #view[data-page="plan"] .plan-date-ribbon::after{bottom:0;}
+/* The full-bleed lines reach the physical screen edges without moving the date controls into safe insets. */
+@media(max-width:520px){
+ :root #view[data-page="plan"] .plan-date-ribbon::before,:root #view[data-page="plan"] .plan-date-ribbon::after{
+  left:calc(0px - max(18px,env(safe-area-inset-left,0px)));right:calc(0px - max(18px,env(safe-area-inset-right,0px)));width:auto;transform:none;
+ }
+}
+@media(max-width:859px){
+ :root[data-theme="garden"] #view[data-page="plan"] .plan-date-ribbon::before,:root[data-theme="garden"] #view[data-page="plan"] .plan-date-ribbon::after{
+  left:calc(0px - max(16px,env(safe-area-inset-left,0px)));right:calc(0px - max(16px,env(safe-area-inset-right,0px)));width:auto;transform:none;
+ }
+}
+:root #view[data-page="plan"] .plan-today-arrow{
+ position:absolute;top:50%;transform:translateY(-50%);z-index:3;display:grid;place-items:center;
+ min-width:36px;width:36px;height:44px;padding:0;border:0;background:transparent;color:var(--fg);
+}
+:root #view[data-page="plan"] .plan-today-arrow[hidden]{display:none;}
+:root #view[data-page="plan"] .plan-today-left{left:0;justify-items:start;}
+:root #view[data-page="plan"] .plan-today-right{right:0;justify-items:end;}
+:root #view[data-page="plan"] .plan-today-arrow span{
+ display:grid;place-items:center;width:25px;height:30px;border-radius:12px;background:var(--surface);border:1px solid var(--line);
+ box-shadow:0 1px 5px var(--shade);font:500 24px/1 var(--body);pointer-events:none;
+}
+:root #view[data-page="plan"] .plan-today-arrow:focus-visible{outline:2px solid currentColor;outline-offset:-3px;border-radius:12px;}
+
 :root #view[data-page="plan"] .plan-date-strip{
  display:flex;gap:0;align-items:stretch;overflow-x:auto;overflow-y:hidden;
- padding:4px 0;margin:0 0 12px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);scroll-padding-inline:0;
- scroll-snap-type:none;scroll-behavior:auto;scrollbar-width:none;overscroll-behavior-x:contain;
+ padding:4px 0;margin:0;border:0;scroll-padding-inline:0;
+ scroll-snap-type:x mandatory;scroll-behavior:auto;scrollbar-width:none;overscroll-behavior-x:contain;
  touch-action:pan-x pan-y pinch-zoom;-webkit-overflow-scrolling:touch;
+}
+/* Edge spacers permit centering first/last real dates; they are not dates or selectable controls. */
+:root #view[data-page="plan"] .plan-date-strip::before,
+:root #view[data-page="plan"] .plan-date-strip::after{
+ content:"";display:block;flex:0 0 calc(100% / 3);min-width:0;pointer-events:none;
 }
 :root #view[data-page="plan"] .plan-date-strip .daychip{
  box-sizing:border-box;flex:0 0 calc(100% / 3);width:auto;min-width:0;max-width:none;
  min-height:48px;height:auto;padding:7px 4px 10px;margin:0;position:relative;
  display:grid;grid-template-columns:1fr;grid-template-rows:auto auto;align-content:center;justify-items:center;gap:3px;
- scroll-snap-align:none;text-align:center;border:0;border-radius:18px;box-shadow:none;isolation:isolate;
+ scroll-snap-align:center;scroll-snap-stop:normal;text-align:center;border:0;border-radius:18px;box-shadow:none;isolation:isolate;
  background:transparent;color:var(--muted);opacity:1;transform:none;transition:none;
 }
 :root #view[data-page="plan"] .plan-date-strip .daychip.on{
@@ -2565,14 +2602,14 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 <div id="toast" role="status" hidden></div>
 <script src="data.js?v=1797949990"></script>
 <script src="nutrition-data.js?v=1797949990"></script>
-<script src="analytics.js?v=20261229-v633"></script>
+<script src="analytics.js?v=20261229-v634"></script>
 <script src="packaging-data.js?v=1797949990"></script>
 <script src="pantry.js?v=1797949990"></script>
 <script src="stock-index-v585.js?v=20261227-v594-garden"></script>
-<script src="atelier.js?v=20261229-v633"></script>
+<script src="atelier.js?v=20261229-v634"></script>
 <script src="monthly-packs.js?v=1797949990"></script>
 <script src="dish-photos.js?v=1797949990"></script>
 <script src="pack-photos.js?v=1797949990"></script>
-<script type="module" src="main-idb-bootstrap-v579.mjs" data-racion-main-bootstrap data-state-key="moy-racion-v1" data-app-src="app.js?v=20261229-v633"></script>
+<script type="module" src="main-idb-bootstrap-v579.mjs" data-racion-main-bootstrap data-state-key="moy-racion-v1" data-app-src="app.js?v=20261229-v634"></script>
 </body>
 </html>
