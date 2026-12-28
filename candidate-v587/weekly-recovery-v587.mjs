@@ -1,6 +1,6 @@
 // Retry only real candidate qualification failures, not auth, stale state, or corruption.
 // Wire invariants: payload, catalog, date, and revisions are identical; only receipt/requestId change.
-import {diagnosticErrorDetail} from './diagnostics-v587.mjs?v=20261229-v636';
+import {diagnosticErrorDetail} from './diagnostics-v587.mjs?v=20261229-v639';
 const RETRY_REASONS=new Set(['final_calendar_failure','strict_final_stock_shortfall','strict_medium_stock_shortfall','short_mix_calendar_infeasible','new_leftover','new_package_expires','purchase_or_stock_shortfall','purchase_mass_mismatch','purchase_balance_mismatch','pack_size_mismatch','authoritative_safety_failure','budget_or_family_macro_interval','individual_macro_bounds','diversity_failure','legacy_plan_safety','calendar','ledger']);
 const RETRY_CODES=new Set(['weekly_candidate_unqualified','calendar_source_unverified']);
 export function shouldRecover(e){return RETRY_CODES.has(e?.code)&&RETRY_REASONS.has(e.data?.detail?.reason||e.detail?.reason);}
