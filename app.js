@@ -422,8 +422,7 @@ function weeklyManualPut(i,amount,acquiredDay=null){requireVerifiedMutation();
  // Remove an unresolved row only by its original physical identity. Never
  // normalize it into a canonical product as part of a delete/edit action.
  if(!original){if(amount!==0)throw Error('Выберите продукт из списка');let ix=S.fridge.items.indexOf(i);if(ix<0){const rows=S.fridge.items.map((row,j)=>row.id===i.id&&row.name===i.name&&row.unit===i.unit&&row.amount===i.amount?j:-1).filter(j=>j>=0);if(rows.length!==1)throw Error('Остаток изменился. Уточните его отдельно.');ix=rows[0];}
-  const removed=S.fridge.items[ix];if(RacionStockIndex.noIdHistoryConflict650(S.fridge,removed,null)||removed.id&&S.fridge.items.some((row,j)=>j!==ix&&row.id===removed.id)&&S.fridge.weeklyLots?.lots?.some(l=>l.id===removed.id))throw Error('Старый остаток связан с неподтверждённой историей. Уточните его отдельно.');
-  S.fridge.items.splice(ix,1);if(removed.id&&!S.fridge.items.some(row=>row.id===removed.id)&&Array.isArray(S.fridge.weeklyLots?.lots))S.fridge.weeklyLots.lots=S.fridge.weeklyLots.lots.filter(l=>l.id!==removed.id);S.fridge.revision=(S.fridge.revision||0)+1;return false;}
+  S.fridge=RacionStockIndex.removeUnresolvedStock651(S.fridge,ix);return false;}
  normalizeStockIdentity();
  const p=stockIdentity(i);if(!p)throw Error('Остаток изменился. Уточните его отдельно.');
  const today=weekDayNumber(menuToday());
@@ -3324,7 +3323,9 @@ function viewFridge() {
  const showResults=(allowEmpty=false)=>{selected=null;resetNotice();unit.innerHTML='';if(!allowEmpty&&!RacionStockIndex.norm(name.value)){results.innerHTML='';closeResults();return;}results.hidden=false;name.setAttribute('aria-expanded','true');activeSuggestion=-1;suggestions=RacionStockIndex.search(name.value,18);results.innerHTML=suggestions.length?suggestions.map(p=>`<div class="stock-suggestion" id="fridge-option-${esc(p.id)}" role="option" aria-selected="false" data-fridge-product="${esc(p.id)}"><span>${esc(p.name)}</span></div>`).join(''):'<p class="hint">Нет совпадений</p>';results.querySelectorAll('[data-fridge-product]').forEach(b=>b.onclick=()=>{setProduct(RacionStockIndex.byId.get(b.dataset.fridgeProduct));amountInput.focus();});};
  name.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeResults();return;}if(name.readOnly||!['ArrowDown','ArrowUp','Enter'].includes(e.key))return;if(e.key==='Enter'){if(results.hidden||!suggestions.length)return;e.preventDefault();const exact=RacionStockIndex.exactSelection(name.value),p=activeSuggestion>=0?suggestions[activeSuggestion]:exact&&!RacionStockIndex.archived.has(exact.id)&&suggestions.some(x=>x.id===exact.id)?exact:null;if(!p){err.textContent='Выберите продукт из списка';return;}setProduct(p);amountInput.focus();return;}e.preventDefault();if(results.hidden)showResults(true);if(!suggestions.length)return;activeSuggestion=e.key==='ArrowDown'?Math.min(suggestions.length-1,activeSuggestion+1):Math.max(0,activeSuggestion<0?suggestions.length-1:activeSuggestion-1);highlightSuggestion();};
  const open=(item=null)=>{editing=item;selected=null;resetNotice();$('#fridge-editor').hidden=false;name.readOnly=false;name.value='';amountInput.value='';err.textContent='';unit.innerHTML='';results.innerHTML='';results.hidden=true;
- if(item){const p=stockIdentity(item);if(p){setProduct(p);name.readOnly=true;}else{name.value=item.name;showResults();}
+ if(item){const p=stockIdentity(item),known=RacionStockIndex.byId.get(item.id);
+ if(!p&&known&&!RacionStockIndex.compatible(item,known)&&!RacionStockIndex.archived.has(known.id)){setProduct(known);name.readOnly=true;amountInput.value='';note.textContent='У старого остатка другая единица. Введите фактическое количество в правильной единице.';amountInput.focus();return;}
+ if(p){setProduct(p);name.readOnly=true;}else{name.value=item.name;showResults();}
  const pcs=p?RacionPantry.wholePieces(p,item.amount):null;amountInput.value=pcs!==null?pcs:item.amount??'';if(p)unit.value=p.unit==='ml'?'ml':pcs!==null?'pcs':'g';}
  else{name.focus();closeResults();}
  };
@@ -3351,7 +3352,7 @@ function viewFridge() {
   await verifiedMutation(()=>{
    if(!current())throw Error('Остаток изменился. Проверьте количество.');
    // An explicitly re-selected legacy unknown entry is reidentified, not duplicated.
-   if(editing&&!stockIdentity(editing)){const idx=S.fridge.items.indexOf(editing);if(idx<0)throw Error('Остаток изменился');if(!RacionStockIndex.compatible(editing,p))throw Error('Единицы старого остатка отличаются. Добавьте продукт отдельно.');S.fridge=RacionStockIndex.reidentifyLegacy(S.fridge,idx,p,RacionPantry.key);}
+   if(editing&&!stockIdentity(editing)){const idx=S.fridge.items.indexOf(editing);if(idx<0)throw Error('Остаток изменился');const known=RacionStockIndex.byId.get(editing.id);if(known===p&&!RacionStockIndex.compatible(editing,p)){const corrected=RacionStockIndex.correctKnownUnit651(S.fridge,idx,p,amount);S.fridge=corrected.fridge;syncFridgeHome();return true;}if(!RacionStockIndex.compatible(editing,p))throw Error('Единицы старого остатка отличаются. Добавьте продукт отдельно.');S.fridge=RacionStockIndex.reidentifyLegacy(S.fridge,idx,p,RacionPantry.key);}
    weeklyManualPut(p,amount,acquiredDay);syncFridgeHome();return true;
   });render();
  }catch(error){if(formStillCurrent())err.textContent=error.message;}finally{submitting=false;}};
@@ -3707,7 +3708,7 @@ function viewSettings() {
     v.innerHTML = `${appbar(pg==='family'?'Семья':'Настройки', 'Профиль и приложение', {back: true})}
     <div class="settings-people">${S.people.map((p,i)=>{const t=personTargets(p);return `<button class="profile" data-person="${esc(p.id)}"><span class="mono">${esc(p.name.slice(0,1).toUpperCase())}</span><span><b>${esc(p.name)}</b><small>${i===0?'Владелец':'Участник'} · ${r0(t.E)} ккал в день</small></span>${ic('chev')}</button>`}).join('')}</div>${S.people.length<10?'<button class="btn ghost wide" id="st-add-root">Добавить человека</button>':''}
     ${pg==='family'?'':`<nav class="rows">${SET_PAGES.map(([k, t, s]) => `<button class="row" data-set="${k}"><span class="medal">${ic(SET_IC[k])}</span><span><b>${t}</b><small>${s}</small></span>${ic('chev', 'sm')}</button>`).join('')}</nav>
-    <p class="hint center">Мой рацион · версия 0.43.50</p>`}`;
+    <p class="hint center">Мой рацион · версия 0.43.51</p>`}`;
     v.querySelectorAll('[data-set]').forEach(b => b.onclick = () => { openSettingsPage(b.dataset.set); });
     v.querySelectorAll('[data-person]').forEach(b=>b.onclick=()=>editPerson(S.people.find(p=>p.id===b.dataset.person)));const add=$('#st-add-root');if(add)add.onclick=()=>editPerson(null);
     return;

@@ -76,6 +76,59 @@ const RacionStockIndex = (() => {
   if(changed)f.revision=(f.revision||0)+1;
   return {fridge:changed?f:fridge,changed,unresolved};
  }
+ // Known canonical ID with incompatible old entered unit: never infer a
+ // mass↔volume conversion. Remaining canonical owners must be unambiguous
+ // before removing the erroneous row or reusing its raw canonical lots.
+ function canonicalOwners651(fridge,index,p){
+  return fridge.items.filter((q,j)=>j!==index&&(q.id===p.id||((q.id===null||q.id===undefined||q.id==='')&&identityNorm(q.name)===identityNorm(p.name))));
+ }
+ function knownRaw651(fridge,p){
+  if(fridge.weeklyLots!=null&&(fridge.weeklyLots.v!==1||!Array.isArray(fridge.weeklyLots.lots)||!Array.isArray(fridge.weeklyLots.eventIds)))throw Error('Не удалось подтвердить историю остатков.');
+  const all=fridge.weeklyLots?.lots||[],raw=all.filter(l=>l.id===p.id);
+  if(raw.some(l=>typeof l.lotId!=='string'||!l.lotId||!Number.isFinite(l.g)||l.g<0||typeof l.verified!=='boolean'||all.filter(q=>q.lotId===l.lotId).length!==1))throw Error('Не удалось однозначно подтвердить старые остатки. Проверьте их историю.');
+  const mass=raw.reduce((n,l)=>n+l.g,0);if(!Number.isFinite(mass))throw Error('Не удалось подтвердить количество старых остатков.');return {raw,mass};
+ }
+ function removeUnresolvedStock651(fridge,index){
+  const old=fridge?.items?.[index];if(!old||compatible(old,identify(old,fridge)))throw Error('Остаток изменился. Уточните его отдельно.');
+  const known=byId.get(old.id),f=structuredClone(fridge);
+  if(known){
+   const owners=canonicalOwners651(fridge,index,known),{raw,mass}=knownRaw651(fridge,known);
+   // Exact separate canonical owner(s) account for every raw gram/ml.
+   // Preserve their physical row and existing lot/receipt/date evidence.
+   if(raw.length&&owners.length&&(owners.some(q=>identify(q,fridge)!==known||!compatible(q,known)||!Number.isFinite(q.amount)||q.amount<0)||!Number.isFinite(owners.reduce((n,q)=>n+q.amount,0))||Math.abs(owners.reduce((n,q)=>n+q.amount,0)-mass)>1e-5))throw Error('Неясно, какой карточке принадлежат старые остатки. Уточните количество отдельно.');
+   f.items.splice(index,1);
+   if(!owners.length&&Array.isArray(f.weeklyLots?.lots))f.weeklyLots.lots=f.weeklyLots.lots.filter(l=>l.id!==known.id);
+  }else{
+   if(noIdHistoryConflict650(fridge,old,null)||old.id&&fridge.items.some((q,j)=>j!==index&&q.id===old.id)&&fridge.weeklyLots?.lots?.some(l=>l.id===old.id))throw Error('Старый остаток связан с неподтверждённой историей. Уточните его отдельно.');
+   f.items.splice(index,1);if(old.id&&!f.items.some(q=>q.id===old.id)&&Array.isArray(f.weeklyLots?.lots))f.weeklyLots.lots=f.weeklyLots.lots.filter(l=>l.id!==old.id);
+  }
+  f.revision=(f.revision||0)+1;return f;
+ }
+ /** User explicitly enters amount in a canonical unit, never old value
+  * converted automatically. A unit-only correction is not a new purchase
+  * or assertion of a newly acquired batch. No-raw legacy amount stays
+  * unverified, with any old date evidence retained, until existing workflow
+  * independently confirms usable storage. */
+ function correctKnownUnit651(fridge,index,p,amount){
+  const old=fridge?.items?.[index];
+  if(!old||old.id!==p?.id||byId.get(old.id)!==p||archived.has(p.id)||compatible(old,p)||!Number.isFinite(amount)||amount<0)throw Error('Введите фактическое количество в правильной единице.');
+  if(canonicalOwners651(fridge,index,p).length)throw Error('У этого продукта уже есть другая карточка. Удалите ошибочную запись, затем уточните количество в правильной.');
+  const {raw,mass}=knownRaw651(fridge,p),f=structuredClone(fridge);
+  if(raw.length){
+   // Correct metadata only. Date and lot evidence remains byte-identical.
+   if(amount<=1e-5||Math.abs(amount-mass)>1e-5)throw Error('Количество не совпадает с сохранёнными остатками. Уточните его или удалите ошибочную карточку.');
+   f.items[index]={...f.items[index],id:p.id,name:p.name,unit:p.unit,pcs_g:p.pcs_g,price:p.price,amount:mass};
+  }else if(amount<=1e-5)f.items.splice(index,1);
+  else{
+   f.items[index]={...f.items[index],id:p.id,name:p.name,unit:p.unit,pcs_g:p.pcs_g,price:p.price,amount};
+   const ledger=f.weeklyLots||(f.weeklyLots={v:1,lots:[],eventIds:[]});let lotId='legacy-unit:'+p.id,k=0;while(ledger.lots.some(l=>l.lotId===lotId))lotId='legacy-unit:'+p.id+':'+(++k);
+   const legacyDates=Object.fromEntries(['acquiredDay','usableThroughDay','openedDay','enteredDay','labelThroughDay','afterOpenDays','thawedDay','opened','storage','dateSource','availabilitySource','verified'].filter(key=>Object.hasOwn(old,key)).map(key=>[key,old[key]]));
+   const lot={id:p.id,lotId,g:amount,acquiredDay:Number.isInteger(old.acquiredDay)?old.acquiredDay:null,usableThroughDay:Number.isInteger(old.usableThroughDay)?old.usableThroughDay:null,verified:false,dateSource:'legacy_unit_corrected_unknown'};
+   if(Object.keys(legacyDates).length)lot.legacyUnitEvidence=legacyDates;
+   ledger.lots.push(lot);
+  }
+  f.revision=(f.revision||0)+1;return {fridge:f};
+ }
  // Explicit user re-selection of one unresolved physical legacy row.
  // A raw old lot may be rebound only with unique physical ownership and
  // exact quantity. Preserve lot IDs/date evidence; previous storage proof
@@ -130,5 +183,5 @@ const RacionStockIndex = (() => {
   }
   return changed?{fridge:client.attachWeeklyLedger(r.fridge,ledger,cat),unknownAdded:false}:r;
  }
- return Object.freeze({catalog,active,archived,byId,norm,identityNorm,exact,exactSelection,identify,noIdHistoryConflict650,compatible,search,canonicalize,reidentifyLegacy,putStock});
+ return Object.freeze({catalog,active,archived,byId,norm,identityNorm,exact,exactSelection,identify,noIdHistoryConflict650,compatible,search,canonicalize,reidentifyLegacy,removeUnresolvedStock651,correctKnownUnit651,putStock});
 })();
