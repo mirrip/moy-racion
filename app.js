@@ -1832,7 +1832,7 @@ const IC = {"plan":"<rect x=\"3\" y=\"5\" width=\"18\" height=\"16\" rx=\"4\" fi
 if(typeof RacionAtelier!=='undefined')Object.assign(IC,RacionAtelier.icons);
 const ic = (n, cls = '') => n==='more'?`<svg class="ic ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>`:typeof RacionAtelier!=='undefined'?RacionAtelier.art(n,cls):`<svg class="ic ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n]||IC.leaf}</svg>`;
 function appbar(title, sub, opts = {}) {
-  return `<header class="appbar${opts.back?' appbar-simple':''}">${opts.back ? `<button class="iconbtn" data-back aria-label="Назад">${ic('back')}</button>` : ''}<div class="ab-t"><p class="eyebrow">${ic(({plan:'plan',analytics:'analytics',collect:'collect',stream:'stream',shop:'shop',fridge:'fridge',prices:'price','shopping-list':'shop',settings:'gear',more:'more'})[S.ui.tab]||'leaf','section-mark')}${sub || 'Мой рацион'}</p><h1 class="gt">${title}</h1></div>${opts.back || opts.hideGear ? '' : `<button class="iconbtn" data-gear aria-label="Настройки">${ic('gear')}</button>`}</header>`;
+  return `<header class="appbar${opts.back?' appbar-simple':''}">${opts.back ? `<button class="iconbtn" data-back aria-label="Назад">${ic('back')}</button>` : ''}<div class="ab-t"><p class="eyebrow">${ic(({plan:'plan',analytics:'analytics',collect:'collect',stream:'stream',shop:'shop',fridge:'fridge',prices:'price','shopping-list':'shop',settings:'gear',more:'more'})[S.ui.tab]||'leaf','section-mark')}${sub || 'Мой рацион'}</p><h1 class="gt">${title}</h1></div></header>`;
 }
 const kbju = n => `<span class="k"><b>${r0(n.kcal)}</b> ккал</span><span>Б ${r0(n.p)}</span><span>Ж ${r0(n.f)}</span><span>У ${r0(n.c)}</span>`;
 function bindSurfaceLight() {
@@ -3493,7 +3493,7 @@ function viewSettings() {
     v.innerHTML = `${appbar(pg==='family'?'Семья':'Настройки', 'Профиль и приложение', {back: true})}
     <div class="settings-people">${S.people.map((p,i)=>{const t=personTargets(p);return `<button class="profile" data-person="${esc(p.id)}"><span class="mono">${esc(p.name.slice(0,1).toUpperCase())}</span><span><b>${esc(p.name)}</b><small>${i===0?'Владелец':'Участник'} · ${r0(t.E)} ккал в день</small></span>${ic('chev')}</button>`}).join('')}</div>${S.people.length<10?'<button class="btn ghost wide" id="st-add-root">Добавить человека</button>':''}
     ${pg==='family'?'':`<nav class="rows">${SET_PAGES.map(([k, t, s]) => `<button class="row" data-set="${k}"><span class="medal">${ic(SET_IC[k])}</span><span><b>${t}</b><small>${s}</small></span>${ic('chev', 'sm')}</button>`).join('')}</nav>
-    <p class="hint center">Мой рацион · версия 0.43.25</p>`}`;
+    <p class="hint center">Мой рацион · версия 0.43.26</p>`}`;
     v.querySelectorAll('[data-set]').forEach(b => b.onclick = () => { openSettingsPage(b.dataset.set); });
     v.querySelectorAll('[data-person]').forEach(b=>b.onclick=()=>editPerson(S.people.find(p=>p.id===b.dataset.person)));const add=$('#st-add-root');if(add)add.onclick=()=>editPerson(null);
     return;
@@ -3953,9 +3953,7 @@ document.querySelectorAll('.tab').forEach(b => b.onclick = () => { if(autoRun||v
 window.addEventListener('popstate',e=>navPop(e.state));
 
 document.addEventListener('click', e => {
-  if (autoRun && (e.target.closest('[data-gear]') || e.target.closest('[data-back]'))) return;
-  if (e.target.closest('[data-gear]')) { S.ui.prevTab=S.ui.tab;openSettingsPage(null); }
-  else if (e.target.closest('[data-back]')) appBack();
+  if (!autoRun && e.target.closest('[data-back]')) appBack();
 });
 document.addEventListener('input', e => { if (e.target.id !== 'pf-height' && e.target.id !== 'pf-weight') return;
   const g = $('#pf-goal'), o = g && g.querySelector('option[value="loss"]'); if (!o) return;
