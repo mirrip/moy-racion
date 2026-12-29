@@ -202,6 +202,19 @@ function rebaseBlankWeeklyDraft656(state,plan,date){
  if(state.shop?.receiptId&&!Array.isArray(state.shop.lastBought))return false;
  plan.start=date;return true;
 }
+/* V663: one budget-only transition after first server refusal. Check raw reason,
+   not diagnostic whitelist's collapsed unknown. No retry for named non-budget faults. */
+function mayRetryBudget663(p,e){
+ if(!Number.isFinite(p?.fallback)||!(p.requested>0)||p.initial!==p.requested||!(p.requested<p.neutral)||p.fallback<=p.initial||e?.httpStatus!==400||e.code!=='bad_request')return false;
+ const attempts=e.weeklyAttempts;if(!Array.isArray(attempts)||attempts.length!==1||attempts[0]?.attempt!==0||attempts[0].stage!=='server'||attempts[0].code!=='bad_request')return false;
+ const unknown=x=>x==null||x===''||x==='unknown';
+ for(const x of [e?.data?.detail,e?.detail,e?.data,e]){
+  if(x==null)continue;if(typeof x==='string'){if(!unknown(x))return false;continue;}
+  if(typeof x!=='object'||Array.isArray(x))return false;
+  if(!unknown(x.reason)||!(unknown(x.field)||x.field==='weeklyBudget'))return false;
+ }
+ return true;
+}
 async function weeklyCollect({forceRefresh=false}={}){
  if(autoRun||autoCollect.pending||Object.values(S.settings.medical).some(Boolean))return;
  weeklyReadyPulseTicket=null;
@@ -229,10 +242,22 @@ async function weeklyCollect({forceRefresh=false}={}){
    const collectionDate=menuToday();if(!rebaseBlankWeeklyDraft656(S,plan,collectionDate))throw Error('Дата рациона изменилась. Сохранённые данные не изменены; попробуйте собрать неделю ещё раз.');
     const cat=weeklyCatalog(),signature=weeklySignature(),price=weeklyPriceInputs(),today=weekDayNumber(collectionDate),allLots=S.collect.homeOn?m.readWeeklyPantry(S.fridge,cat,today).lots:[],archivedLots=stageArchiveEnabled()?allLots.filter(l=>STAGE_NO_RECIPE_IDS.has(l.id)):[],lots=allLots.filter(l=>!archivedLots.includes(l));
   const budget=weeklyBudget();if(!Number.isFinite(budget)||budget<0||budget>500000)throw Error(weekWizardError({ok:false,reason:'invalid_budget'}));
-  const request={start:plan.start,days:7,meals:plan.meals,filters:weeklyFilters(),targets:weeklyTargets(),weeklyBudget:budget>0?budget:500000,packageSizes:price.sizes,storePrices:price.prices};
-  if(budget>0){const floor=provenWeeklyBudgetFloor640(cat,price.prices,request.targets);if(floor&&budget+1e-8<floor.threshold)throw Error(weekWizardError({ok:false,reason:'proven_budget_floor',minimum:floor.minimum}));}
-  const strict555=await import("./candidate-v555/strict-stock-contract.mjs");let ctx=strict555.promoteStrictStock(m.prepareTransport({request,catalog:cat,lots,today,inventoryRevision:S.fridge.revision,profileRevision:0,requestId:crypto.randomUUID(),previousPlan:S.weeklyPriorApproved?S.weeklyPrior||[]:[]}));
-  const [stockCapacity525,stockManifest525]=await Promise.all([import('./candidate-v525/stock-capacity-v525.mjs'),import('./candidate-v525/stock-capacity-data-v525.mjs')]);stockCapacity525.precheckStockCapacity(ctx,cat,stockManifest525.default);strict555.verifyStrictWire(ctx.strictStock,ctx.wire.payload);
+  const baseRequest={start:plan.start,days:7,meals:plan.meals,filters:weeklyFilters(),targets:weeklyTargets(),packageSizes:price.sizes,storePrices:price.prices};
+  const floor=budget>0?provenWeeklyBudgetFloor640(cat,price.prices,baseRequest.targets):null;
+  if(floor&&floor.threshold>500000+1e-8)throw Error(weekWizardError({ok:false,reason:'proven_budget_floor',minimum:floor.minimum}));
+  const budgetPolicy=weeklyBudgetPolicy663(budget,baseRequest.targets,floor);
+  const strict555=await import("./candidate-v555/strict-stock-contract.mjs");
+  const [stockCapacity525,stockManifest525]=await Promise.all([import('./candidate-v525/stock-capacity-v525.mjs'),import('./candidate-v525/stock-capacity-data-v525.mjs')]);
+  const [combinedCap591,capacityCompute591,capacityManifest591]=await Promise.all([import('./candidate-v587/joint-cap-stock.mjs'),import('./candidate-v587/compute-capacity.mjs?v=20261229-v661'),import('./candidate-v587/capacity-manifest.mjs')]);
+  const computeProof591=({ctx:current,catalog})=>{const proof=capacityCompute591.computeInventoryCapacity({manifest:capacityManifest591.default,catalog,payload:current.wire.payload});/* Only independently checked full-client V2 proofs; unavailable manifest leaves original per-product quotas strict. Joint mass/energy proof remains separate. */return proof.ok===true&&proof.proofModel==='hydrator-mass-conservative-v2'?proof:{catalogVersion:catalog.version,products:{}};};
+  const [v513,policy,chronology,diversity,recipes]=await Promise.all([import('./candidate-v517/frontend-v517.mjs'),import('./candidate-v513/app-client-bounds.mjs'),import('./candidate-v587/arrange-v589.mjs?v=20261229-v647'),import('./candidate-v513/weekly-diversity-v500.mjs'),import('./candidate-v513/recipe-hydrator.mjs')]);
+  const checkCurrent=()=>{if(job.cancelled||S!==owner||S.plan!==plan||apiIdentity()!==identity||weeklySignature()!==signature)throw staleRequest();if(menuToday()!==collectionDate)throw Error('Начался новый день. Рацион не сохранён; можно повторить сбор.');};
+  const inventoryRevision=S.fridge.revision,previousPlan=S.weeklyPriorApproved?S.weeklyPrior||[]:[];
+  const buildBudgetContext=(effective)=>{
+    checkCurrent();
+    const request={...baseRequest,weeklyBudget:effective};
+    let ctx=strict555.promoteStrictStock(m.prepareTransport({request,catalog:cat,lots,today,inventoryRevision,profileRevision:0,requestId:crypto.randomUUID(),previousPlan}));
+    stockCapacity525.precheckStockCapacity(ctx,cat,stockManifest525.default);strict555.verifyStrictWire(ctx.strictStock,ctx.wire.payload);
   const appLimits=S.people.map(p=>{const t=personTargets(p),m=microNorm(p,S.settings.norms);return RacionAnalytics.limits(p,t,m,S.settings.norms);});
   if(WEEKLY_MICRO_FEEDBACK){const source=cat.version+":quality-v401";const observed=m.completeWeeks(S.weeklyConfirmed||{},menuToday(),S.people,"confirmed",source);ctx.wire.payload.microHints=m.actualHints(observed,S.people,plan.meals,appLimits);}
   ctx.individualBounds=appLimits.map(n=>Object.fromEntries(['kcal','p','f','c'].map(k=>[k,{min:n[k].min*7,max:n[k].max*7}])));
@@ -243,18 +268,16 @@ async function weeklyCollect({forceRefresh=false}={}){
   const map=(m,fn)=>Object.fromEntries(['b','l','d','s'].map(k=>[k,fn(k,pattern.find(x=>x[0]===k)?.[2]||0)]));
   ctx.wire.payload.legacySafety={person:main,mealNa:map('na',k=>naMeal(k)),mealSfa:map('sfa',(k,share)=>E*share/100*.1/9),mealSugar:SAFE.sugar_meal,daily,weekly:{fish:2,rare:(S.rareLog||[]).some(x=>Math.abs(Date.parse(plan.start)-Date.parse(x))<30*864e5)?0:1,egg:385,red:500}};
   
-  const [combinedCap591,capacityCompute591,capacityManifest591]=await Promise.all([import('./candidate-v587/joint-cap-stock.mjs'),import('./candidate-v587/compute-capacity.mjs?v=20261229-v661'),import('./candidate-v587/capacity-manifest.mjs')]);
-  const computeProof591=({ctx:current,catalog})=>{const proof=capacityCompute591.computeInventoryCapacity({manifest:capacityManifest591.default,catalog,payload:current.wire.payload});/* Only independently checked full-client V2 proofs; unavailable manifest leaves original per-product quotas strict. Joint mass/energy proof remains separate. */return proof.ok===true&&proof.proofModel==='hydrator-mass-conservative-v2'?proof:{catalogVersion:catalog.version,products:{}};};
   ctx=combinedCap591.capCombinedStock(ctx,cat,computeProof591);
   combinedCap591.verifyCombinedStock(ctx,cat,computeProof591);
-  const [v513,policy,chronology,diversity,recipes]=await Promise.all([import('./candidate-v517/frontend-v517.mjs'),import('./candidate-v513/app-client-bounds.mjs'),import('./candidate-v587/arrange-v589.mjs?v=20261229-v647'),import('./candidate-v513/weekly-diversity-v500.mjs'),import('./candidate-v513/recipe-hydrator.mjs')]);
-  const checkCurrent=()=>{if(job.cancelled||S!==owner||S.plan!==plan||apiIdentity()!==identity||weeklySignature()!==signature)throw staleRequest();if(menuToday()!==collectionDate)throw Error('Начался новый день. Рацион не сохранён; можно повторить сбор.');};
+    checkCurrent();strict555.verifyStrictWire(ctx.strictStock,ctx.wire.payload);return ctx;
+  };
+  let ctx=buildBudgetContext(budgetPolicy.initial);
   checkCurrent();
-  strict555.verifyStrictWire(ctx.strictStock,ctx.wire.payload);
   const recovery587=await import('./candidate-v587/weekly-recovery-v587.mjs?v=20261229-v639');
   const receive528=(reply,ctx)=>{if(!reply.week?.recipeHydration)throw Error('Не удалось подтвердить состав блюд. Рацион не сохранён.');const hydrateRecipe=recipes.createRecipeHydrator({...reply.week.recipeHydration,isShort:policy.shortQA});const app=policy,options={catalog:cat,app,hydrate:RacionPacks.hydrate,fromApi,currentRevision:S.fridge.revision,profileRevision:0,hydrateRecipe,principalAnchors:diversity.principalAnchors,strictDiversityReview:diversity.strictDiversityReview,arrangePackages:args=>chronology.arrangeV530({...args,isShort:id=>policy.shortQA(id)||(ctx.wire.payload.mandatoryUse?.[id]||0)>0,familyWeekly:ctx.wire.payload.family.weekly},{prepared:ctx,catalog:cat,app,hydrateRecipe})};return boundedV578.receiveBoundedCandidateV578(reply,ctx,{...options,knownDataAdmission:true});};
   setWeeklyLocalProgress('Подбираем блюда на 7 дней…');
-  const accepted=await recovery587.collectQualifiedWeek({ctx,call:(wire,timeout)=>Server.call('/v1/weekly/plan',wire,{timeout,quiet:true}),receive:(reply,attemptCtx)=>{
+  const collectAt=(ctx,totalTimeoutMs)=>recovery587.collectQualifiedWeek({ctx,totalTimeoutMs,call:(wire,timeout)=>Server.call('/v1/weekly/plan',wire,{timeout,quiet:true}),receive:(reply,attemptCtx)=>{
     setWeeklyLocalProgress('Проверяем состав и распределяем блюда по дням…');
     const draft=receive528(reply,attemptCtx);
     // Evaluate the final legacy app safety check on a temporary pure draft, before durable mutation.
@@ -267,7 +290,20 @@ async function weeklyCollect({forceRefresh=false}={}){
     }finally{S=original;}
     return draft;
   },checkCurrent,verify:c=>combinedCap591.verifyCombinedStock(c,cat,computeProof591),onRetry:()=>{S.ui.autoProgress='Подбираем другой подходящий набор…';render();}});
+  const budgetStarted=Date.now();let accepted,budgetAttempts=[];
+  try{accepted=await collectAt(ctx,180000);}catch(first){
+    if(!mayRetryBudget663(budgetPolicy,first))throw first;
+    budgetAttempts=first.weeklyAttempts.slice();
+    try{
+      checkCurrent();const remaining=180000-(Date.now()-budgetStarted);if(remaining<=0)throw first;
+      setWeeklyLocalProgress('Проверяем ближайший доступный бюджет…');
+      ctx=buildBudgetContext(budgetPolicy.fallback);
+      checkCurrent();const nextRemaining=180000-(Date.now()-budgetStarted);if(nextRemaining<=0)throw first;
+      accepted=await collectAt(ctx,nextRemaining);
+    }catch(second){if(second!==first)second.weeklyAttempts=[...budgetAttempts,...(Array.isArray(second.weeklyAttempts)?second.weeklyAttempts:[])];throw second;}
+  }
   ctx=accepted.ctx;const {reply,draft}=accepted;
+  if(budgetPolicy.requested>0&&ctx.wire.payload.weeklyBudget>budgetPolicy.requested){draft.userBudgetRequested=budgetPolicy.requested;draft.effectiveBudgetRaised=true;}
   const stockCards525=stockCapacity525.stockWarningCards(ctx,draft);if(stockCards525.length){for(const w of stockCards525){const i=draft.warnings.findIndex(x=>x.id===w.id);if(i>=0)draft.warnings[i]={...draft.warnings[i],message:w.message,code:w.code};else draft.warnings.push(w);}}
   for(const l of archivedLots){if(l.g>1e-5)draft.warnings.push({id:l.id,grams:l.g,lotId:l.lotId,code:'archived_product',message:'Продукт в архиве: в каталоге нет блюд. Не списан, проверьте срок и расход вне рациона.'});}
   draft.compositionVersion=cat.version;draft.store=price.store;draft.priceChannel=price.channel;draft.profileSignature=m.weeklyProfileSignature(S);weeklyV513=v513;
@@ -281,14 +317,15 @@ async function weeklyCollect({forceRefresh=false}={}){
    return true;
   });
   // Diagnostic summary contains no credential and no actual full stock.
-  S.weeklyLastConnection={count:draft.days.flatMap(d=>d.slots).length,cost:draft.estimatedCost,serverCost:draft.localStockReconciliation?.serverCost??null,requestId:draft.requestId,unsafe:S.weeklyForecast.safetyReview?.length||0,stockWarnings:draft.warnings.length,stockFallback:reply.week?.stockFallback===true,stockFallbackReason:reply.week?.stockFallbackReason??null,flexCalendarRepair527:draft.flexCalendarRepair527??null,recoveryAttempts:accepted.attempts.length};save();
+  S.weeklyLastConnection={count:draft.days.flatMap(d=>d.slots).length,cost:draft.estimatedCost,serverCost:draft.localStockReconciliation?.serverCost??null,requestId:draft.requestId,unsafe:S.weeklyForecast.safetyReview?.length||0,stockWarnings:draft.warnings.length,stockFallback:reply.week?.stockFallback===true,stockFallbackReason:reply.week?.stockFallbackReason??null,flexCalendarRepair527:draft.flexCalendarRepair527??null,recoveryAttempts:budgetAttempts.length+accepted.attempts.length};save();
+  if(committed===true)try{const budgetNotice=weeklyBudgetOverText663(actualRationCost(),budget);if(budgetNotice)toast(budgetNotice);}catch{}
   if(committed===true)try{weeklyReadyPulseTicket=makeWeeklyPulseTicket(S,ctx.wire.requestId,job,performance.now());}catch{weeklyReadyPulseTicket=null;}
  }catch(e){
  weeklyReadyPulseTicket=null;
  const x=e.data?.detail||e.detail,reason=typeof x==='string'?x:x?.reason||null;
  if(job.cancelled){S.ui.autoResult='Сбор остановлен. Холодильник не изменён.';delete S.weeklyLastConnection;}
  else{
-  let diagnostic=null;try{const d=await import('./candidate-v587/diagnostics-v587.mjs?v=20261229-v639');diagnostic=d.diagnoseWeeklyFailure({appRelease:WEEKLY_DIAGNOSTIC_RELEASE,catalogVersion:S.productCatalog?.version,code:e.code||'unknown',detail:d.diagnosticErrorDetail(e),attempts:e.weeklyAttempts,httpStatus:e.httpStatus,transport:e.transport});}catch{}
+  let diagnostic=null;try{const d=await import('./candidate-v587/diagnostics-v587.mjs?v=20261229-v663');diagnostic=d.diagnoseWeeklyFailure({appRelease:WEEKLY_DIAGNOSTIC_RELEASE,catalogVersion:S.productCatalog?.version,code:e.code||'unknown',detail:d.diagnosticErrorDetail(e),attempts:e.weeklyAttempts,httpStatus:e.httpStatus,transport:e.transport});}catch{}
   S.weeklyLastConnection={failed:true,code:e.code||'app',reason,diagnostic:diagnostic?.receipt||null};
   const specific=stockFailureMessage(x,id=>weeklyProduct(id)?.name);
   // Preserve actual local input/food-safety checks. Do not prescribe random settings after server or calendar failure.
@@ -2683,7 +2720,7 @@ function viewCollect(){
  $('#c-pack-settings').disabled=busy;$('#c-pack-settings').onclick=weekWizardStart;$('#c-auto').onclick=autoCollect;
  if(!rolloverFailed&&!busy&&S.weeklyLastConnection?.failed&&S.weeklyLastConnection.diagnostic&&S.ui.autoResult){
   const btn=document.createElement('button');btn.className='linkbtn';btn.textContent='Скопировать сведения для поддержки';btn.id='c-diagnostic';
-  $('.auto-result').after(btn);btn.onclick=async()=>{const {serializeDiagnostic}=await import('./candidate-v587/diagnostics-v587.mjs?v=20261229-v639'),t=serializeDiagnostic(S.weeklyLastConnection?.diagnostic);try{await navigator.clipboard.writeText(t);toast('Код скопирован');}catch{sheet('<h3>Код диагностики</h3><textarea class="copybox" id="c-diag-text" readonly>'+esc(t)+'</textarea>',b=>{$('#c-diag-text',b).focus();$('#c-diag-text',b).select();});}};
+  $('.auto-result').after(btn);btn.onclick=async()=>{const {serializeDiagnostic}=await import('./candidate-v587/diagnostics-v587.mjs?v=20261229-v663'),t=serializeDiagnostic(S.weeklyLastConnection?.diagnostic);try{await navigator.clipboard.writeText(t);toast('Код скопирован');}catch{sheet('<h3>Код диагностики</h3><textarea class="copybox" id="c-diag-text" readonly>'+esc(t)+'</textarea>',b=>{$('#c-diag-text',b).focus();$('#c-diag-text',b).select();});}};
  }
  if(busy)$('#c-auto-stop').onclick=()=>{autoRun.cancelled=true;$('#c-auto-stop').disabled=true;};
 }
@@ -3599,7 +3636,12 @@ function viewPrices() {
   document.querySelectorAll('[data-price-replace]').forEach(button=>button.onclick=async()=>{const [day,slot]=button.dataset.priceReplace.split(':').map(Number);button.disabled=true;button.textContent='Подбираем…';const result=await replaceCheaper(day,slot,false);if(S.ui.tab!=='prices')return;viewPrices();$('#price-message').textContent=result?`${result.after}. Примерная стоимость ${r0(result.price)} ₽.`:'Другого подходящего варианта пока нет. Блюдо сохранено.';});
 }
 function actualRationCost(){const d=currentWeekly();return d&&Number.isFinite(d.rationCost)?d.rationCost:null;}
-function rationCostNotice(){const r=actualRationCost(),cap=weeklyBudget();if(r===null)return '';const over=cap>0&&r>cap+.01;return '<p class="hint" role="status">Стоимость рациона: ≈ '+esc(shopMoney(r))+(over?' · выше выбранного бюджета на '+esc(shopMoney(r-cap)):'')+'.</p>';}
+function weeklyBudgetOverText663(cost,cap){
+ if(!Number.isFinite(cost)||cost<0||!Number.isFinite(cap)||cap<=0||cost<=cap+.01)return '';
+ const money=n=>new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2}).format(n)+' ₽';
+ return 'Рацион на неделю: ≈ '+money(cost)+' · выше выбранного бюджета на '+money(cost-cap)+'.';
+}
+function rationCostNotice(){const r=actualRationCost(),cap=weeklyBudget();if(r===null)return '';return '<p class="hint" role="status">'+esc(weeklyBudgetOverText663(r,cap)||('Стоимость рациона: ≈ '+shopMoney(r)+'.'))+'</p>';}
 function budgetPage(){
  const store=selectedPriceStore(),days=S.plan?shopDays().pend:[],productRows=(days.length||currentWeekly())?shopList(days):[],totals=shopTotals(days.length?productRows:[]),len=S.plan?.len||S.settings.planLen||7,purchaseNotice=weeklyRemainingPurchaseNotice(activeShopStore(),productRows);
  const period=S.plan?fmtDates(S.plan.days.map((_,i)=>i),true):len+' дн.';
@@ -3738,12 +3780,8 @@ function provenWeeklyBudgetFloor640(catalog,prices,targets,identityCatalog=Racio
 function currentWeeklyBudgetFloor640(targets){
  try{const catalog=stockIdentityCatalog();return provenWeeklyBudgetFloor640(catalog,weeklyPriceInputs(catalog).prices,targets);}catch{return null;}
 }
-function weeklyBudgetError640(weekly){
- if(!Number.isFinite(weekly)||weekly<0||weekly>500000)return weekWizardError({ok:false,reason:'invalid_budget'});
- if(weekly===0)return '';
- try{const floor=currentWeeklyBudgetFloor640(S.people.map(macroSettingsTarget));if(floor&&weekly+1e-8<floor.threshold)return weekWizardError({ok:false,reason:'proven_budget_floor',minimum:floor.minimum});}catch{}
- return '';
-}
+function weeklyBudgetPolicy663(requested,targets,floor){if(!Number.isFinite(requested)||requested<0||requested>500000)throw Error('invalid_budget');if(!Array.isArray(targets)||!targets.length||targets.some(t=>!Number.isFinite(t?.kcal)||t.kcal<=0))throw Error('invalid_targets');const neutral=Math.min(500000,Math.ceil(targets.reduce((sum,t)=>sum+t.kcal,0)));const bound=floor&&Number.isFinite(floor.threshold)&&floor.threshold>0&&Number.isSafeInteger(floor.minimum)&&floor.minimum>=Math.ceil(floor.threshold-1e-9*Math.max(1,floor.threshold))?floor:null;if(requested>0&&bound&&bound.threshold>500000+1e-8)throw Error('budget_domain_exceeded');const provenInsufficient=requested>0&&bound!==null&&requested+1e-8<bound.threshold;const ceiling=Math.min(500000,Math.max(requested,neutral,bound?.minimum||0));const initial=requested===0?500000:provenInsufficient?ceiling:requested;return Object.freeze({requested,neutral,provenInsufficient,initial,fallback:requested>0&&requested<neutral&&ceiling>initial?ceiling:null});}
+function weeklyBudgetError640(weekly){if(!Number.isFinite(weekly)||weekly<0||weekly>500000)return weekWizardError({ok:false,reason:'invalid_budget'});return '';}
 function weekWizardCheck(d,stage,macros=true){
  if(S.people.length>8)return {ok:false,reason:'family_size_limit'};
  if(S.people.some(p=>p.age<18))return {ok:false,reason:'child_preview_unavailable'};
@@ -3752,7 +3790,6 @@ function weekWizardCheck(d,stage,macros=true){
  if(stage>=3&&(!Number.isSafeInteger(d.budget)||d.budget<0||d.budget>500000))return {ok:false,reason:'invalid_budget'};
  const ts=S.people.map(macroSettingsTarget);
  const contract=settingsContract587(d,ts,stage);if(!contract.ok)return contract;
- if(stage>=3&&d.budget>0){const floor=currentWeeklyBudgetFloor640(ts);if(floor&&d.budget+1e-8<floor.threshold)return {ok:false,reason:'proven_budget_floor',minimum:floor.minimum};}
  if(stage===5&&d.density!=='auto'&&(d.diet==='vegan'||(d.density==='light'&&V71Settings.densityFor(ts.map(t=>t.kcal),d.meals).maximum>(d.meals===3?1500:d.meals===4?1700:1950))))return {ok:false,reason:'density_incompatible'};
  const f={stove:true,oven:stage<2?true:d.oven,diet:stage<1?'all':DIET_API[d.diet]||'all',allergens:stage<1?0:ALLERGENS.reduce((m,[k],i)=>m|(d.allergens.includes(k)?1<<i:0),0),forbid:[],density:stage===5&&d.density!=='auto'?d.density:'any',price:stage<3?null:d.price,difficulty:stage<4?null:d.difficulty,time:stage<4?{b:null,l:null,d:null,s:null}:d.time,preference:d.preference,variant:0};
  if(stage>=1&&d.forbidden.length){
@@ -3827,7 +3864,7 @@ function viewSettings() {
     v.innerHTML = `${appbar(pg==='family'?'Семья':'Настройки', 'Профиль и приложение', {back: true})}
     <div class="settings-people">${S.people.map((p,i)=>{const t=personTargets(p);return `<button class="profile" data-person="${esc(p.id)}"><span class="mono">${esc(p.name.slice(0,1).toUpperCase())}</span><span><b>${esc(p.name)}</b><small>${i===0?'Владелец':'Участник'} · ${r0(t.E)} ккал в день</small></span>${ic('chev')}</button>`}).join('')}</div>${S.people.length<10?'<button class="btn ghost wide" id="st-add-root">Добавить человека</button>':''}
     ${pg==='family'?'':`<nav class="rows">${SET_PAGES.map(([k, t, s]) => `<button class="row" data-set="${k}"><span class="medal">${ic(SET_IC[k])}</span><span><b>${t}</b><small>${s}</small></span>${ic('chev', 'sm')}</button>`).join('')}</nav>
-    <p class="hint center">Мой рацион · версия 0.43.62</p>`}`;
+    <p class="hint center">Мой рацион · версия 0.43.63</p>`}`;
     v.querySelectorAll('[data-set]').forEach(b => b.onclick = () => { openSettingsPage(b.dataset.set); });
     v.querySelectorAll('[data-person]').forEach(b=>b.onclick=()=>editPerson(S.people.find(p=>p.id===b.dataset.person)));const add=$('#st-add-root');if(add)add.onclick=()=>editPerson(null);
     return;

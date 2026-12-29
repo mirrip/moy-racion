@@ -41,7 +41,7 @@ const texts={
  other:'Не удалось завершить сбор. Настройки и холодильник сохранены.'
 };
 export function diagnoseWeeklyFailure(input={}){
- const code=safe(input.code,codes),detail=diagnosticErrorDetail({detail:input.detail}),reason=detail.reason,kind=category(code,reason),attempts=Array.isArray(input.attempts)?input.attempts.slice(0,3).map(a=>Object.freeze({stage:['server','client','qualified'].includes(a?.stage)?a.stage:'unknown',code:safe(a?.code,codes),...diagnosticErrorDetail(a)})):[];
+ const code=safe(input.code,codes),detail=diagnosticErrorDetail({detail:input.detail}),reason=detail.reason,kind=category(code,reason),attempts=Array.isArray(input.attempts)?input.attempts.slice(0,4).map(a=>Object.freeze({stage:['server','client','qualified'].includes(a?.stage)?a.stage:'unknown',code:safe(a?.code,codes),...diagnosticErrorDetail(a)})):[];
  const receipt=Object.freeze({schema:'racion-diagnostic-v1',app:release(input.appRelease),catalog:catalog(input.catalogVersion),category:kind,code,...detail,attempts:Object.freeze(attempts),http:status(input.httpStatus),...(transport(input.transport)?{transport:transport(input.transport)}:{})});
  let statusText=texts[kind];
  if(code==='catalog_changed')statusText='Каталог обновился. Обновите страницу перед повторным сбором. Настройки сохранены.';
