@@ -2365,10 +2365,35 @@ function dayTotals(day) {
   S.plan.days[day].slots.forEach((sl, i) => { if (!sl || sl.status === 'skipped') return; const n = nut(sl.dish, famFactor(sl.dish, i)); Object.keys(t).forEach(k => t[k] += n[k]); });
   return t;
 }
+// Passport shows an accepted person's own portions, never a share of the family total by calorie target.
+function dayPassportPeople652(day,addons){
+ const keys=['kcal','p','f','c'],people=S.people,ids=people.map(p=>p.id),empty=()=>people.map(()=>({...Object.fromEntries(keys.map(k=>[k,null])),partial:Object.fromEntries(keys.map(k=>[k,true]))}));
+ if(!ids.length||new Set(ids).size!==ids.length||ids.some(id=>id==null||id==='')||typeof RacionAnalytics==='undefined')return empty();
+ const rows=people.map(()=>({...Object.fromEntries(keys.map(k=>[k,0])),partial:{}}));
+ const add=(j,values,strict,f,weekly=false)=>{for(const k of keys){const known=strict.known?.[k]===true,v=known?values?.[k]:strict.values?.[k];if(!known)rows[j].partial[k]=true;if(weekly&&known&&(!Number.isFinite(strict.values?.[k])||Math.abs(v-strict.values[k])>1e-5)||!Number.isFinite(v)||v<0||!Number.isFinite(v*f)||!Number.isFinite(rows[j][k]+v*f)){rows[j].partial[k]=true;continue;}rows[j][k]+=v*f;}};
+ try{
+  for(const [i,sl] of S.plan.days[day].slots.entries()){
+   if(!sl||sl.status==='skipped')continue;
+   const d=sl.dish,weekly=!!(S.plan.weekRequestId||sl.weekRequestId||d.weeklyFactors);let fs;
+   if(weekly){
+    const w=d.weeklyFactors,f=sl.plannedFactors;
+    if(!S.plan.weekRequestId||sl.weekRequestId!==S.plan.weekRequestId||w?.id!==sl.weekRequestId||w.slot!==i||!Array.isArray(f)||!Array.isArray(w.values)||w.values.length!==f.length||w.values.some((v,j)=>v!==f[j]))return empty();
+    const order=JSON.parse(w.profile).people.map(p=>p.id);if(order.length!==ids.length||f.length!==order.length||new Set(order).size!==order.length||ids.some(id=>!order.includes(id)))return empty();
+    fs=ids.map(id=>f[order.indexOf(id)]);
+   }else fs=slotFactor(d,i);
+   if(!Array.isArray(fs)||fs.length!==ids.length||fs.some(v=>!Number.isFinite(v)||v<=0))return empty();
+   const values=nut(d),strict=RacionAnalytics.dish(d);fs.forEach((f,j)=>add(j,values,strict,f,weekly));
+  }
+  for(const a of addons){const j=ids.indexOf(a.pid);if(j<0)return empty();const strict=RacionAnalytics.dish({ing:[{...a.ing,g:a.g}]});add(j,a.n,strict,1);}
+ }catch{return empty();}
+ for(const row of rows)for(const k of keys)if(row.partial[k]&&row[k]===0)row[k]=null;
+ return rows;
+}
 function dayPassport(day) { // только калории, БЖУ и клетчатка (решения 14.10: всё о питании — под капотом)
   const t = Object.assign({}, dayTotals(day)), fam = familyDay();
-  (planAddons()[day] || []).forEach(x => ['kcal', 'p', 'f', 'c', 'fib'].forEach(k => t[k] += x.n[k]));
-  const tm = dayTotals(day);
+  const addons=planAddons()[day]||[];
+  addons.forEach(x => ['kcal', 'p', 'f', 'c', 'fib'].forEach(k => t[k] += x.n[k]));
+  const own=S.people.length>1?dayPassportPeople652(day,addons):[],show652=(v,partial)=>Number.isFinite(v)?(partial?'≈ ':'')+r0(v):'—';
   const filled = S.plan.days[day].slots.filter(Boolean).length, all = S.plan.days[day].slots.length;
   const dt = new Date(addDays(S.plan.start, day) + 'T12:00:00');
   sheet(`<p class="eyebrow">Паспорт дня</p><h2 class="pg-title">${DOW[dt.getDay()]}, ${dt.getDate()} ${MON[dt.getMonth()]}</h2>
@@ -2377,7 +2402,7 @@ function dayPassport(day) { // только калории, БЖУ и клетч
   ${filled===all&&fam.E-t.kcal>=50?`<p class="hint">До ориентира на день: ${r0(fam.E-t.kcal)} ккал${S.people.length>1?' на всех':''}. Можно добавить то, что вам подходит.</p>`:''}
   ${filled < all ? `<p class="hint">Собрано ${filled} из ${all} приёмов.</p>` : ''}
   <h4>Приёмы дня</h4><ul class="ing">${pattern().map((m, i) => { const sl = S.plan.days[day].slots[i]; return `<li><span>${m[1]}${sl ? ' · ' + esc(sl.dish.name) : ''}</span><b>${sl ? r0(nut(sl.dish, famFactor(sl.dish, i)).kcal) + ' ккал' : '—'}</b></li>`; }).join('')}</ul>
-  ${S.people.length > 1 ? `<h4>По людям</h4><ul class="ing">${S.people.map(p => { const sh = personTargets(p).E / fam.E, ad = (planAddons()[day] || []).filter(x => x.pid === p.id).reduce((o, x) => { ['kcal', 'p', 'f', 'c'].forEach(k => o[k] += x.n[k]); return o; }, {kcal: 0, p: 0, f: 0, c: 0}); return `<li><span>${esc(p.name)}</span><b>${r0(tm.kcal * sh + ad.kcal)} ккал · Б ${r0(tm.p * sh + ad.p)} · Ж ${r0(tm.f * sh + ad.f)} · У ${r0(tm.c * sh + ad.c)}</b></li>`; }).join('')}</ul>` : ''}`, null, {full: true});
+  ${S.people.length > 1 ? `<h4>По людям</h4><ul class="ing">${S.people.map((p,j) => {const a=own[j];return `<li><span>${esc(p.name)}</span><b>${show652(a.kcal,a.partial["kcal"])} ккал · Б ${show652(a.p,a.partial["p"])} · Ж ${show652(a.f,a.partial["f"])} · У ${show652(a.c,a.partial["c"])}</b></li>`;}).join('')}</ul>` : ''}`, null, {full: true});
 }
 
 /* ---------- Аналитика: ежедневные снимки сохраняются дольше истории рецептов ---------- */
@@ -3708,7 +3733,7 @@ function viewSettings() {
     v.innerHTML = `${appbar(pg==='family'?'Семья':'Настройки', 'Профиль и приложение', {back: true})}
     <div class="settings-people">${S.people.map((p,i)=>{const t=personTargets(p);return `<button class="profile" data-person="${esc(p.id)}"><span class="mono">${esc(p.name.slice(0,1).toUpperCase())}</span><span><b>${esc(p.name)}</b><small>${i===0?'Владелец':'Участник'} · ${r0(t.E)} ккал в день</small></span>${ic('chev')}</button>`}).join('')}</div>${S.people.length<10?'<button class="btn ghost wide" id="st-add-root">Добавить человека</button>':''}
     ${pg==='family'?'':`<nav class="rows">${SET_PAGES.map(([k, t, s]) => `<button class="row" data-set="${k}"><span class="medal">${ic(SET_IC[k])}</span><span><b>${t}</b><small>${s}</small></span>${ic('chev', 'sm')}</button>`).join('')}</nav>
-    <p class="hint center">Мой рацион · версия 0.43.51</p>`}`;
+    <p class="hint center">Мой рацион · версия 0.43.52</p>`}`;
     v.querySelectorAll('[data-set]').forEach(b => b.onclick = () => { openSettingsPage(b.dataset.set); });
     v.querySelectorAll('[data-person]').forEach(b=>b.onclick=()=>editPerson(S.people.find(p=>p.id===b.dataset.person)));const add=$('#st-add-root');if(add)add.onclick=()=>editPerson(null);
     return;
