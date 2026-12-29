@@ -74,18 +74,27 @@ globalThis.RacionAtelier=(()=>{
   }
   return [...groups].sort(([a],[b])=>a.localeCompare(b)).map(([start,{days,anchored}])=>({start,end:plus(start,6),days,dates:days,anchored,...(menu?{a:RacionAnalytics.aggregate(Object.fromEntries(days.map(date=>[date,menu[date]])),'0000-01-01','9999-12-31',selected)}:{})}));
  }
+ function analyticsRingSvg668(c){
+  const total=c.rated||1;let offset=0;
+  const sectors=c.rated?[['normal','#a6c59a'],['low','#dfc384'],['high','#cc9587']].map(([key,color])=>{
+   const length=c[key]/total*100,begin=offset;offset+=length;
+   if(!Number.isFinite(length)||length<=0)return '';
+   return '<circle cx="50" cy="50" r="44" fill="none" stroke="'+color+'" stroke-width="10" pathLength="100"'+(length>=100?'':' stroke-dasharray="'+length+' '+(100-length)+'" stroke-dashoffset="'+(-begin)+'"')+' transform="rotate(-90 50 50)"/>';
+  }).join(''):'';
+  return '<svg class="analytics-ring-svg668" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><circle cx="50" cy="50" r="49" fill="#16382b"/><circle cx="50" cy="50" r="44" fill="none" stroke="#b9c4a7" stroke-opacity=".22" stroke-width="10"/>'+sectors+'</svg>';
+ }
  function analyticsRingDetail665(a,scope){
   if(scope!=='macro'&&scope!=='micro')return '';
   const c=a.days?counts(a,scope):{normal:0,low:0,high:0,unknown:0,unrated:0,rated:0,percent:null,dailyHigh:0};
-  const total=c.rated||1,normal=c.normal/total*100,low=c.low/total*100,label=scope==='macro'?'Макро':'Микро';
-  return `<section class="insight-card analytics-ring-detail665"><div class="insight-ring" role="img" aria-label="${label}: ${c.percent==null?'нет оценки':c.percent+'% показателей в диапазоне'}" style="--normal:${normal}%;--low:${normal+low}%;--ring-fill:${c.rated?'1':'0'}"><div><b>${c.percent==null?'—':c.percent+'<small>%</small>'}</b><span>${c.rated?'в диапазоне':'Нет оценки'}</span></div></div><div class="insight-legend">${[['normal','В диапазоне'],['low','Ниже ориентира'],['high','Выше границы']].map(([key,title])=>`<button type="button" class="insight-state" data-analytics-ring-state665="${key}"${c.rated?'':' disabled'}><i class="dot ${key}"></i><span>${title}</span><b>${c[key]}</b></button>`).join('')}</div><p class="insight-caption">${c.rated?c.rated+' с оценкой':'Нет оценки'}${c.unknown?' · Неполные данные: '+c.unknown:''}${c.dailyHigh?' · Дневные превышения: '+c.dailyHigh:''}</p></section>`;
+  const label=scope==='macro'?'Макро':'Микро';
+  return `<section class="insight-card analytics-ring-detail665"><div class="insight-ring analytics-svg-ring668" role="img" aria-label="${label}: ${c.percent==null?'нет оценки':c.percent+'% показателей в диапазоне'}">${analyticsRingSvg668(c)}<div><b>${c.percent==null?'—':c.percent+'<small>%</small>'}</b><span>${c.rated?'в диапазоне':'Нет оценки'}</span></div></div><div class="insight-legend">${[['normal','В диапазоне'],['low','Ниже ориентира'],['high','Выше границы']].map(([key,title])=>`<button type="button" class="insight-state" data-analytics-ring-state665="${key}"${c.rated?'':' disabled'}><i class="dot ${key}"></i><span>${title}</span><b>${c[key]}</b></button>`).join('')}</div><p class="insight-caption">${c.rated?c.rated+' с оценкой':'Нет оценки'}${c.unknown?' · Неполные данные: '+c.unknown:''}${c.dailyHigh?' · Дневные превышения: '+c.dailyHigh:''}</p></section>`;
  }
  function analyticsOverview664(a,{dates=[],menu={},selected='all',trendOffset=0,weekAnchors={}}={}){
   const empty={normal:0,low:0,high:0,unknown:0,unrated:0,rated:0,percent:null};
   const scopes=[['macro','Макро'],['micro','Микро']];
   const ring=(scope,label)=>{
-   const c=a.days?counts(a,scope):empty, total=c.rated||1, normal=c.normal/total*100, low=c.low/total*100;
-   return `<div class="analytics-ring-block664"><h3>${label}</h3><button type="button" class="insight-ring analytics-ring-button665" data-analytics-ring665="${scope}" aria-label="${label}: ${c.percent==null?'нет оценки':c.percent+'% показателей в диапазоне'}" style="--normal:${normal}%;--low:${normal+low}%;--ring-fill:${c.rated?'1':'0'}"><span class="analytics-ring-center665"><b>${c.percent==null?'—':c.percent+'<small>%</small>'}</b><span>${c.rated?'в диапазоне':'Нет оценки'}</span></span></button><div class="analytics-ring-count664"><span>${c.rated?c.rated+' с оценкой':'Нет оценки'}</span>${c.unknown?'<span>Неполные данные: '+c.unknown+'</span>':''}${c.dailyHigh?'<span>Дневные превышения: '+c.dailyHigh+'</span>':''}</div></div>`;
+   const c=a.days?counts(a,scope):empty;
+   return `<div class="analytics-ring-block664"><h3>${label}</h3><button type="button" class="insight-ring analytics-ring-button665 analytics-svg-ring668" data-analytics-ring665="${scope}" aria-label="${label}: ${c.percent==null?'нет оценки':c.percent+'% показателей в диапазоне'}">${analyticsRingSvg668(c)}<span class="analytics-ring-center665"><b>${c.percent==null?'—':c.percent+'<small>%</small>'}</b><span>${c.rated?'в диапазоне':'Нет оценки'}</span></span></button><div class="analytics-ring-count664"><span>${c.rated?c.rated+' с оценкой':'Нет оценки'}</span>${c.unknown?'<span>Неполные данные: '+c.unknown+'</span>':''}${c.dailyHigh?'<span>Дневные превышения: '+c.dailyHigh+'</span>':''}</div></div>`;
   };
   const weeks=analyticsWeeks664(dates,menu,selected,weekAnchors);
   const visible=weeks;
