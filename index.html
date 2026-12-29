@@ -2842,6 +2842,15 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
   :root:is([data-theme],:not([data-theme])) #view[data-page="analytics"] .analytics-ring-card670 .analytics-ring-button665:active {transform:none;}
 }
 
+/* V673 scoped contrast correction following visible onboarding regression:
+ * dark ink #102c23 on dark green gradient #20533e–#0b3429.
+ * preserve selected styles and underlying selection logic; fix only selected chip text/border. */
+:root[data-theme="garden"] .chip.on,
+:root[data-theme="garden"] .chip.pref.like {
+ color:#f4f0e2;
+ border-color:#a6c59a80;
+}
+
 </style>
 </head><body>
 <a class="skip-link" href="#view">К содержимому</a>
@@ -2855,10 +2864,10 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 <script src="packaging-data.js?v=1797949990"></script>
 <script src="pantry.js?v=1797949990"></script>
 <script src="stock-index-v585.js?v=20261229-v651"></script>
-<script src="atelier.js?v=20261230-v674"></script>
+<script src="atelier.js?v=20261230-v675"></script>
 <script src="monthly-packs.js?v=1797949990"></script>
 <script src="dish-photos.js?v=1797949990"></script>
 <script src="pack-photos.js?v=1797949990"></script>
-<script type="module" src="main-idb-bootstrap-v579.mjs" data-racion-main-bootstrap data-state-key="moy-racion-v1" data-app-src="app.js?v=20261230-v674"></script>
+<script type="module" src="main-idb-bootstrap-v579.mjs" data-racion-main-bootstrap data-state-key="moy-racion-v1" data-app-src="app.js?v=20261230-v675"></script>
 </body>
 </html>
