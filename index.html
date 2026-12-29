@@ -2721,6 +2721,15 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 :root .analytics-ring-block664 .analytics-svg-ring668>.analytics-ring-center665,
 :root .analytics-ring-detail665 .analytics-svg-ring668>div{position:absolute;display:flex;flex-direction:column;justify-content:center;align-items:center;inset:0;width:auto;height:auto;margin:0;padding:0;background:none;border:0;border-radius:0;box-shadow:none;pointer-events:none;text-align:center;}
 
+
+/* V669 main analytics only: clean plot; actual SVG rings and detail views unchanged. */
+:root #view[data-page="analytics"] .analytics-dynamics664 .insight-trend{height:104px;min-height:104px;align-items:flex-end;gap:3px;padding:4px 0 0;border-bottom:1px solid #abc19150}
+:root #view[data-page="analytics"] .analytics-dynamics664 .analytics-week-point664{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:0;flex:0 0 24px;width:24px;min-width:24px;max-width:24px;height:100%;padding:0;border:0;border-radius:0;box-shadow:none;background:transparent;box-sizing:border-box}
+:root #view[data-page="analytics"] .analytics-dynamics664 .analytics-week-point664>.trend-track{position:relative;display:flex;flex:1 1 auto;align-self:stretch;align-items:flex-end;justify-content:center;width:8px;min-width:8px;max-width:8px;height:100%;min-height:0;margin-inline:auto;border-radius:0;overflow:hidden;background:none}
+:root #view[data-page="analytics"] .analytics-dynamics664 .analytics-week-point664>.trend-track>i{width:8px;min-width:8px;max-width:8px;min-height:0;border-radius:3px 3px 0 0}
+:root #view[data-page="analytics"] .analytics-dynamics664 .analytics-week-point664[data-trend-state="unknown"]>.trend-track::after{content:"";position:absolute;bottom:2px;left:1px;width:6px;height:4px;border:1px dashed #9eb9a3;border-radius:1px;box-sizing:border-box}
+:root #view[data-page="analytics"] .analytics-dynamics664 .analytics-week-point664:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
+
 </style>
 </head><body>
 <a class="skip-link" href="#view">К содержимому</a>
@@ -2734,10 +2743,10 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 <script src="packaging-data.js?v=1797949990"></script>
 <script src="pantry.js?v=1797949990"></script>
 <script src="stock-index-v585.js?v=20261229-v651"></script>
-<script src="atelier.js?v=20261229-v668"></script>
+<script src="atelier.js?v=20261229-v669"></script>
 <script src="monthly-packs.js?v=1797949990"></script>
 <script src="dish-photos.js?v=1797949990"></script>
 <script src="pack-photos.js?v=1797949990"></script>
-<script type="module" src="main-idb-bootstrap-v579.mjs" data-racion-main-bootstrap data-state-key="moy-racion-v1" data-app-src="app.js?v=20261229-v668"></script>
+<script type="module" src="main-idb-bootstrap-v579.mjs" data-racion-main-bootstrap data-state-key="moy-racion-v1" data-app-src="app.js?v=20261229-v669"></script>
 </body>
 </html>
