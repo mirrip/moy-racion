@@ -2665,6 +2665,52 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 :root #view[data-page="plan"] .plan-date-strip .daychip>span,
 :root #view[data-page="plan"] .plan-date-strip .daychip>b{transform:none;}
 
+
+/* V667 isolated visual refinements; no calculations changed. */
+:root #view[data-page="plan"] .plan-today-arrow:not([hidden]){animation:plan-today-enter667 220ms cubic-bezier(.2,.8,.2,1) both;}
+:root #view[data-page="plan"] .plan-today-arrow[hidden]{display:none;pointer-events:none;}
+@keyframes plan-today-enter667{from{opacity:0;transform:translateY(calc(-50% + 3px));}to{opacity:1;transform:translateY(-50%);}}
+@media(prefers-reduced-motion:reduce){:root #view[data-page="plan"] .plan-today-arrow:not([hidden]){animation:none;}}
+/* Keep both rings square; absolute inner circles cannot grow the outer aspect. */
+:root .analytics-ring-block664 .analytics-ring-button665,
+:root .analytics-ring-detail665 .insight-ring{position:relative;box-sizing:border-box;aspect-ratio:1 / 1;height:auto;block-size:auto;min-height:0;min-block-size:0;max-height:none;max-block-size:none;min-width:0;align-self:start;justify-self:center;flex:none;}
+:root .analytics-ring-block664 .analytics-ring-button665{width:min(100%,126px);padding:12px;}
+:root .analytics-ring-detail665 .insight-ring{width:min(100%,196px);padding:19px;}
+:root .analytics-ring-button665 .analytics-ring-center665{position:absolute;inset:12px;width:auto;height:auto;margin:0;}
+:root .analytics-ring-detail665 .insight-ring>div{position:absolute;inset:19px;width:auto;height:auto;}
+/* One compact freely scrollable tape; fixed date rows preserve the common zero baseline. */
+:root #view[data-page="analytics"] .analytics-dynamics664{padding:10px 8px 8px;margin-bottom:8px;}
+:root .analytics-dynamics664 h3{font-size:12px;line-height:1.3;text-align:center;margin:0;}
+:root .analytics-dynamics664 .insight-trend{height:144px;min-height:144px;display:flex;justify-content:flex-start;align-items:stretch;gap:2px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:none;scrollbar-width:thin;overscroll-behavior-x:contain;margin-top:4px;padding-top:4px;padding-bottom:3px;}
+:root .analytics-dynamics664 .analytics-week-point664{flex:0 0 52px;width:52px;min-width:52px;max-width:52px;grid-template-rows:14px minmax(0,1fr) 42px;gap:3px;height:100%;padding:0 1px;scroll-snap-align:none;}
+:root .analytics-dynamics664 .analytics-week-point664>.trend-track{width:12px;border-radius:4px 4px 2px 2px;}
+:root .analytics-dynamics664 .analytics-week-point664>.trend-track i{border-radius:4px 4px 0 0;}
+:root .analytics-dynamics664 .analytics-week-point664>.trend-value{font-size:10px;line-height:14px;}
+:root .analytics-dynamics664 .analytics-week-point664>b{height:42px;font-size:9px;white-space:normal;overflow-wrap:normal;}
+:root .analytics-dynamics664 .analytics-week-point664>b small{font-size:8px;margin-top:2px;}
+.nutrient-trend-bars664{gap:2px;scroll-snap-type:none;}
+.nutrient-trend-point664{flex:0 0 38px;width:38px;min-width:38px;max-width:38px;gap:3px;scroll-snap-align:none;}
+.nutrient-trend-track664{width:10px;border-radius:4px 4px 2px 2px;}
+.nutrient-trend-fill664{border-radius:4px 4px 0 0;}
+/* When container units are supported, make both physical dimensions identical. */
+@supports(width:1cqw){
+ :root .analytics-ring-block664,:root .analytics-ring-detail665{container-type:inline-size;}
+ :root .analytics-ring-detail665{width:100%;box-sizing:border-box;}
+ :root .analytics-ring-block664 .analytics-ring-button665{width:min(100cqw,126px);height:min(100cqw,126px);}
+ :root .analytics-ring-detail665 .insight-ring{width:min(100cqw,196px);height:min(100cqw,196px);}
+}
+/* V667 R3: no text overlap at compact width; row heights keep baselines invariant. */
+:root .analytics-dynamics664 .insight-trend{height:156px;min-height:156px;}
+:root .analytics-dynamics664 .analytics-week-point664{grid-template-rows:14px minmax(0,1fr) 54px;}
+:root .analytics-dynamics664 .analytics-week-point664>b{height:54px;line-height:1.15;display:block;max-width:100%;overflow-wrap:anywhere;}
+:root .analytics-dynamics664 .analytics-week-point664>b small{white-space:normal;}
+:root .nutrient-trend-point664{display:grid;grid-template-rows:100px 26px 26px;align-items:end;justify-items:center;gap:3px;}
+:root .nutrient-trend-point664>.nutrient-trend-track664{grid-row:1;height:100px;align-self:end;}
+:root .nutrient-trend-point664>.nutrient-trend-value664,
+:root .nutrient-trend-point664>.nutrient-trend-date664{display:block;width:100%;min-width:0;max-width:100%;height:26px;line-height:12px;white-space:normal;overflow-wrap:anywhere;text-align:center;align-self:start;overflow:hidden;}
+:root .nutrient-trend-point664>.nutrient-trend-value664{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;}
+:root .nutrient-trend-point664>.nutrient-trend-date664>span{display:block;white-space:nowrap;line-height:12px;}
+
 </style>
 </head><body>
 <a class="skip-link" href="#view">К содержимому</a>
@@ -2678,10 +2724,10 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 <script src="packaging-data.js?v=1797949990"></script>
 <script src="pantry.js?v=1797949990"></script>
 <script src="stock-index-v585.js?v=20261229-v651"></script>
-<script src="atelier.js?v=20261229-v665"></script>
+<script src="atelier.js?v=20261229-v667"></script>
 <script src="monthly-packs.js?v=1797949990"></script>
 <script src="dish-photos.js?v=1797949990"></script>
 <script src="pack-photos.js?v=1797949990"></script>
-<script type="module" src="main-idb-bootstrap-v579.mjs" data-racion-main-bootstrap data-state-key="moy-racion-v1" data-app-src="app.js?v=20261229-v666"></script>
+<script type="module" src="main-idb-bootstrap-v579.mjs" data-racion-main-bootstrap data-state-key="moy-racion-v1" data-app-src="app.js?v=20261229-v667"></script>
 </body>
 </html>
