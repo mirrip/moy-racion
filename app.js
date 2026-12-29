@@ -1,10 +1,20 @@
 // V587 settings contract candidate; not published.
 /* No network, state mutation, inference of nutritional feasibility or relaxation of restrictions. */
+// Mirror the current prepareTransport planner domain with components disabled.
+function plannerTargetDomain655(targets){
+ if(!Array.isArray(targets)||!targets.length||targets.length>8)return {ok:false,reason:'family_size_limit'};
+ for(const t of targets){
+  if(!Number.isFinite(t?.kcal)||t.kcal<1200||t.kcal>5000)return {ok:false,reason:'target_outside_server_range'};
+  if(!Number.isFinite(t.protein)||Math.max(20,t.protein)>250)return {ok:false,reason:'planner_protein_unsupported',value:t.protein};
+  if(!Number.isFinite(t.calcium)||Math.max(500,t.calcium)>2500)return {ok:false,reason:'planner_calcium_unsupported',value:t.calcium};
+ }
+ return {ok:true};
+}
 function settingsContract587(d, targets, stage=5) {
   const fail=(reason,extra={})=>({ok:false,reason,...extra});
   if(![3,4,5].includes(d.meals))return fail('invalid_meals');
   if(!Array.isArray(targets)||!targets.length||targets.length>8)return fail('family_size_limit');
-  if(targets.some(t=>!Number.isFinite(t.kcal)||t.kcal<1000||t.kcal>5000))return fail('target_outside_server_range');
+  const plannerDomain=plannerTargetDomain655(targets);if(!plannerDomain.ok)return plannerDomain;
   if(stage>=1&&(!Array.isArray(d.forbidden)||new Set(d.forbidden).size>40))return fail('too_many_exclusions');
   if(stage>=3&&![100,150,220,350,null].includes(d.price))return fail(d.price===60?'legacy_price':'invalid_price');
   if(stage>=4&&![2,5,7,null].includes(d.difficulty))return fail('invalid_difficulty');
@@ -14,9 +24,12 @@ function settingsContract587(d, targets, stage=5) {
 function settingsMessage587(input) {
   const a=typeof input==='string'?{reason:input}:input||{};
   const code=typeof a.reason==='string'?a.reason:typeof a.detail?.reason==='string'?a.detail.reason: a.code||a.error;
+  const plannerValue=Number.isFinite(a.value)?new Intl.NumberFormat('ru-RU',{maximumFractionDigits:3}).format(a.value):null;
+  if(code==='planner_protein_unsupported')return plannerValue&&a.value>250?'Сборка пока не поддерживает рассчитанную норму белка '+(a.value-250<0.0005?'свыше 250':plannerValue)+' г/день (поддерживается до 250 г). Профиль и нормы сохранены.':'Не удалось подтвердить рассчитанную норму белка для сборки. Профиль сохранён.';
+  if(code==='planner_calcium_unsupported')return plannerValue&&a.value>2500?'Сборка пока не поддерживает рассчитанную норму кальция '+(a.value-2500<0.0005?'свыше 2500':plannerValue)+' мг/день (поддерживается до 2500 мг). Профиль и нормы сохранены.':'Не удалось подтвердить рассчитанную норму кальция для сборки. Профиль сохранён.';
   const messages={
     invalid_meals:'Выберите 3, 4 или 5 приёмов пищи.',
-    target_outside_server_range:'Расчётная потребность участника выходит за поддерживаемый диапазон 1000–5000 ккал. Нормы не изменены; такой профиль пока не поддерживается.',
+    target_outside_server_range:'Расчётная потребность участника выходит за поддерживаемый диапазон 1200–5000 ккал. Нормы не изменены; такой профиль пока не поддерживается.',
     too_many_exclusions:'Подбор поддерживает до 40 исключённых продуктов. Сохранённые исключения не изменены.',
     legacy_price:'Сохранён старый предел порции 60 ₽. Он больше не поддерживается. Выберите предел в настройках подбора.',
     invalid_price:'Сохранён неизвестный предел цены порции. Проверьте этот пункт в настройках подбора.',
@@ -83,7 +96,7 @@ function weeklyProduct(id){return weeklyCatalog()?.products.find(x=>x.id===id);}
 function stockIdentityCatalog(){const c=weeklyCatalog();return c?.version===RacionStockIndex.catalog.version?c:RacionStockIndex.catalog;}
 function stockIdentity(item){const p=RacionStockIndex.identify(item,S.fridge);return RacionStockIndex.compatible(item,p)?p:null;}
 function normalizeStockIdentity(){requireVerifiedMutation();const normalized=RacionStockIndex.canonicalize(S.fridge);if(normalized.changed){S.fridge=normalized.fridge;syncFridgeHome();}return normalized;}
-function macroSettingsTarget(p){const t=personTargets(p),m=microNorm(p,S.settings.norms),l=RacionAnalytics.limits(p,t,m,S.settings.norms);return {kcal:t.E,protein:t.P,fat:t.F,carb:t.C,bounds:Object.fromEntries(['kcal','p','f','c'].map(k=>[k,{min:l[k].min,max:l[k].max}]))};}
+function macroSettingsTarget(p){const t=personTargets(p),m=microNorm(p,S.settings.norms),l=RacionAnalytics.limits(p,t,m,S.settings.norms);return {kcal:t.E,protein:t.P,fat:t.F,carb:t.C,calcium:m.ca,bounds:Object.fromEntries(['kcal','p','f','c'].map(k=>[k,{min:l[k].min,max:l[k].max}]))};}
 function weeklyExclusionIds(values,products){
  const ids=[];
  for(const raw of values){
@@ -186,6 +199,7 @@ async function weeklyCollect({forceRefresh=false}={}){
  if(!durableStateReadable)return toast('Не удалось прочитать данные устройства. Сбор заблокирован.');
  if(weeklyRolloverDue()){if(!await requestWeeklyRollover(true))return;if(autoRun||autoCollect.pending)return;}
  if(S.plan?.days.some(d=>d.slots.some(Boolean))){S.ui.tab='plan';render();return toast('Текущий рацион сохранён. Новую неделю можно составить после завершения текущей.');}
+ const plannerDomain=plannerTargetDomain655(S.people.map(p=>{const t=personTargets(p),m=microNorm(p,S.settings.norms);return {kcal:t.E,protein:t.P,calcium:m.ca};}));if(!plannerDomain.ok)return toast(settingsMessage587(plannerDomain));
  const job=autoRun={cancelled:false},owner=S,identity=apiIdentity();let plan=S.plan;S.ui.autoResult=null;delete S.weeklyLastConnection;S.ui.autoProgress='Проверяем настройки и холодильник…';render();
  try{
   const access=await checkKey(true);if(!access.packs_enabled)throw new ApiError('packs_disabled');
@@ -3670,7 +3684,7 @@ function weekWizardCheck(d,stage,macros=true){
 }
 function weekWizardError(a){
  if(a.ok)return '';
- if(['invalid_meals','target_outside_server_range','too_many_exclusions','legacy_price','invalid_price','invalid_time','invalid_difficulty'].includes(a.reason))return settingsMessage587(a);
+ if(['invalid_meals','target_outside_server_range','planner_protein_unsupported','planner_calcium_unsupported','too_many_exclusions','legacy_price','invalid_price','invalid_time','invalid_difficulty'].includes(a.reason))return settingsMessage587(a);
  if(a.reason==='unknown_forbidden')return 'Уточните исключённый продукт: '+a.name+'. Укажите точное название или вариант.';
  if(a.reason==='family_size_limit')return 'Недельный сбор рассчитан на семью до 8 человек. Состав семьи не изменён.';
  if(a.reason==='child_preview_unavailable')return 'Автоматический недельный подбор для детей пока недоступен. Профили семьи сохранены.';
@@ -3734,7 +3748,7 @@ function viewSettings() {
     v.innerHTML = `${appbar(pg==='family'?'Семья':'Настройки', 'Профиль и приложение', {back: true})}
     <div class="settings-people">${S.people.map((p,i)=>{const t=personTargets(p);return `<button class="profile" data-person="${esc(p.id)}"><span class="mono">${esc(p.name.slice(0,1).toUpperCase())}</span><span><b>${esc(p.name)}</b><small>${i===0?'Владелец':'Участник'} · ${r0(t.E)} ккал в день</small></span>${ic('chev')}</button>`}).join('')}</div>${S.people.length<10?'<button class="btn ghost wide" id="st-add-root">Добавить человека</button>':''}
     ${pg==='family'?'':`<nav class="rows">${SET_PAGES.map(([k, t, s]) => `<button class="row" data-set="${k}"><span class="medal">${ic(SET_IC[k])}</span><span><b>${t}</b><small>${s}</small></span>${ic('chev', 'sm')}</button>`).join('')}</nav>
-    <p class="hint center">Мой рацион · версия 0.43.54</p>`}`;
+    <p class="hint center">Мой рацион · версия 0.43.55</p>`}`;
     v.querySelectorAll('[data-set]').forEach(b => b.onclick = () => { openSettingsPage(b.dataset.set); });
     v.querySelectorAll('[data-person]').forEach(b=>b.onclick=()=>editPerson(S.people.find(p=>p.id===b.dataset.person)));const add=$('#st-add-root');if(add)add.onclick=()=>editPerson(null);
     return;
