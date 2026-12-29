@@ -2763,6 +2763,85 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 :root #view[data-page="analytics"] .analytics-dynamics664 .analytics-trend-date671{display:block;flex:0 0 auto;writing-mode:vertical-rl;transform:rotate(180deg);margin:5px 0 0;width:11px;max-width:11px;font:400 8px/11px var(--body);font-variant-numeric:tabular-nums;white-space:nowrap;color:#c1d0b9;opacity:.8;pointer-events:none;}
 :root #view[data-page="analytics"] .analytics-dynamics664 .analytics-chart-frame671>.insight-trend>.hint{margin-top:28px;position:relative;z-index:1;}
 
+/* V673 DESIGN CANDIDATE. Append immediately before </style> in V672+ index.html.
+   CSS only. Existing artwork: botanical-depth-v1.webp, culinary-light-v1.webp.
+   Keep SVG geometry, stroke colors, chart 136px plot/8px bar, notch, labels,
+   data hooks, scrolling, filters and chart values; no new dependencies. */
+:root:is([data-theme],:not([data-theme])) #view[data-page="analytics"] .analytics-ring-card670,
+:root:is([data-theme],:not([data-theme])) #view[data-page="analytics"] .analytics-dynamics664 {
+  --an-surface:#153c31;
+  --an-dark:#09271f;
+  --an-ink:#f4f0e2;
+  --an-art:url('images/atelier/culinary-light-v1.webp');
+  color:var(--an-ink);
+  background-color:var(--an-dark);
+  background-image:linear-gradient(145deg,#173e32ec 5%,#0b2b23e8 57%,#0b2b23b8),var(--an-art);
+  background-position:center,87% 68%;
+  background-size:cover;
+  border-color:#a5bf9a46;
+  border-radius:20px;
+  box-shadow:inset 0 1px 0 #e7ebd315,0 8px 18px -14px #0008;
+}
+:root:is([data-theme],:not([data-theme])) #view[data-page="analytics"] .analytics-ring-card670:nth-child(2),
+:root:is([data-theme],:not([data-theme])) #view[data-page="analytics"] .analytics-dynamics664+.analytics-dynamics664 {
+  --an-art:url('images/atelier/botanical-depth-v1.webp');
+  background-position:center,96% 60%;
+  background-image:linear-gradient(145deg,#163d32ee 5%,#0b2c26ed 57%,#0b2c26b8),var(--an-art);
+}
+:root:is([data-theme],:not([data-theme])) #view[data-page="analytics"] .analytics-ring-card670 h3 {
+  color:var(--an-ink);
+  font-size:clamp(11px,3.55vw,14px);
+  letter-spacing:-.02em;
+}
+:root:is([data-theme],:not([data-theme])) #view[data-page="analytics"] .analytics-ring-card670 .analytics-ring-button665 {
+  transition:transform 180ms cubic-bezier(.2,.7,.25,1);
+}
+:root:is([data-theme],:not([data-theme])) #view[data-page="analytics"] .analytics-ring-card670 .analytics-ring-button665:active {transform:scale(.97);}
+:root:is([data-theme],:not([data-theme])) #view[data-page="analytics"] .analytics-ring-card670 .analytics-ring-svg668 circle:first-child {
+  fill:#15382e;fill-opacity:.88;
+}
+:root:is([data-theme],:not([data-theme])) #view[data-page="analytics"] .analytics-ring-card670 .analytics-ring-center665 b {
+  color:var(--an-ink);font-weight:600;letter-spacing:-.045em;font-variant-numeric:tabular-nums;
+}
+:root:is([data-theme],:not([data-theme])) #view[data-page="analytics"] .analytics-dynamics664 {
+  /* Shape, plot, notch and date footer remain V671. Art is deliberately
+     faint under numerical values, stronger in the unoccupied lower corners. */
+  background-image:linear-gradient(145deg,#173e32f7,#0b2b23f2 63%,#0b2b23d8),var(--an-art);
+}
+:root:is([data-theme],:not([data-theme])) #view[data-page="analytics"] .analytics-dynamics664+.analytics-dynamics664 {
+  background-image:linear-gradient(145deg,#163d32f7,#0b2c26f2 63%,#0b2c26d8),var(--an-art);
+}
+:root:is([data-theme],:not([data-theme])) #view[data-page="analytics"] .analytics-chart-grid671 {border-bottom-color:#b9d1b25c;}
+:root:is([data-theme],:not([data-theme])) #view[data-page="analytics"] .analytics-grid-line671 {border-top-color:#b9d1b22c;}
+:root:is([data-theme],:not([data-theme])) #view[data-page="analytics"] .analytics-grid-line671>span,
+:root:is([data-theme],:not([data-theme])) #view[data-page="analytics"] .analytics-dynamics664 .analytics-trend-date671 {
+  color:#d5e0d1;opacity:.86;font-variant-numeric:tabular-nums;
+}
+:root:is([data-theme],:not([data-theme])) #view[data-page="analytics"] .analytics-dynamics664 .analytics-week-point664>.trend-track>i {
+  background:linear-gradient(to bottom,#c4d6ab 0%,#8db488 48%,#658e69 100%);
+}
+:root:is([data-theme],:not([data-theme])) #view[data-page="analytics"] .analytics-dynamics664+.analytics-dynamics664 .analytics-week-point664>.trend-track>i {
+  background:linear-gradient(to bottom,#cbd9b9 0%,#9fbf9c 48%,#729d81 100%);
+}
+:root:is([data-theme],:not([data-theme])) #view[data-page="analytics"] .analytics-dynamics664 .analytics-chart-frame671>.insight-trend {
+  --an-tape-gap:3px;
+  gap:var(--an-tape-gap);
+}
+:root:is([data-theme],:not([data-theme])) #view[data-page="analytics"] .analytics-dynamics664 .analytics-chart-frame671 .analytics-week-point664 {
+  /* Ten full columns + 9 gaps = viewport width. Wider desktop retains ten
+     by default; earlier periods continue left in the native scroll tape. */
+  flex:0 0 calc((100% - 9 * var(--an-tape-gap))/10);
+  width:calc((100% - 9 * var(--an-tape-gap))/10);
+  min-width:0;max-width:none;
+}
+:root:is([data-theme],:not([data-theme])) #view[data-page="analytics"] .analytics-dynamics664 .analytics-week-point664:active>.trend-track>i {
+  filter:brightness(1.12);
+}
+@media (prefers-reduced-motion:reduce) {
+  :root:is([data-theme],:not([data-theme])) #view[data-page="analytics"] .analytics-ring-card670 .analytics-ring-button665 {transition:none!important;}
+  :root:is([data-theme],:not([data-theme])) #view[data-page="analytics"] .analytics-ring-card670 .analytics-ring-button665:active {transform:none;}
+}
+
 </style>
 </head><body>
 <a class="skip-link" href="#view">К содержимому</a>
@@ -2776,10 +2855,10 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 <script src="packaging-data.js?v=1797949990"></script>
 <script src="pantry.js?v=1797949990"></script>
 <script src="stock-index-v585.js?v=20261229-v651"></script>
-<script src="atelier.js?v=20261230-v672"></script>
+<script src="atelier.js?v=20261230-v673"></script>
 <script src="monthly-packs.js?v=1797949990"></script>
 <script src="dish-photos.js?v=1797949990"></script>
 <script src="pack-photos.js?v=1797949990"></script>
-<script type="module" src="main-idb-bootstrap-v579.mjs" data-racion-main-bootstrap data-state-key="moy-racion-v1" data-app-src="app.js?v=20261230-v672"></script>
+<script type="module" src="main-idb-bootstrap-v579.mjs" data-racion-main-bootstrap data-state-key="moy-racion-v1" data-app-src="app.js?v=20261230-v673"></script>
 </body>
 </html>

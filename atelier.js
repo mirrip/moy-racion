@@ -121,7 +121,7 @@ globalThis.RacionAtelier=(()=>{
  function analyticsOverview664(a,{dates=[],menu={},selected='all',trendOffset=0,weekAnchors={},units=null,unitDays=7}={}){
   const empty={normal:0,low:0,high:0,unknown:0,unrated:0,rated:0,percent:null};
   const scopes=[['macro','Макро'],['micro','Микро']];
-  const coverageText=x=>{const c=x?.coverage670;return c&&[1,7,30].includes(c.expected)&&Number.isInteger(c.days)?` · ${c.days} из ${c.expected} дней меню${c.unresolved?' · неполный исторический ориентир':c.reference==='current-matching'?' · полная норма периода, состав записанного меню':''}`:'';};
+  const coverageText=x=>{const c=x?.coverage670;return c&&Number.isInteger(c.expected)&&c.expected>0&&Number.isInteger(c.days)?` · ${c.periodCount673?'Периодов в сводке: '+c.periodCount673+' (до 10) · ':''}${c.days} из ${c.expected} дней меню${c.unresolved?' · неполный исторический ориентир':c.reference==='current-matching'?(c.periodCount673?' · сохранённые нормы; полный ориентир текущего периода, состав меню':' · полная норма периода, состав записанного меню'):''}`:'';};
   const ring=(scope,label)=>{
    const c=a.days?counts(a,scope):empty;
    return `<section class="insight-card analytics-ring-block664 analytics-ring-card670"><h3>${label}</h3><button type="button" class="insight-ring analytics-ring-button665 analytics-svg-ring668" data-analytics-ring665="${scope}" aria-label="${label}: ${c.percent==null?'нет оценки':c.percent+'% показателей в диапазоне'} · ${c.rated} с оценкой${c.unknown?' · неполные данные: '+c.unknown:''}${c.dailyHigh?' · дневные превышения: '+c.dailyHigh:''}${coverageText(a)}">${analyticsRingSvg668(c)}<span class="analytics-ring-center665"><b>${c.percent==null?'—':c.percent+'<small>%</small>'}</b></span></button></section>`;

@@ -2748,6 +2748,30 @@ function analyticsPeriodSum670(menu,group,selected,refs,today){
  }
  return a;
 }
+// V673: ring summaries use the same last ten available units as the recent chart.
+// Reaggregate the original menu rows for display-sidecar amounts; reference bounds
+// are the sum of each fully qualified unit's existing bounds, not averaged percentages.
+function analyticsLastPeriods673(menu,units,selected){
+ const recent=units.slice(-10);
+ if(!recent.length)return null;
+ const first=recent[0],last=recent.at(-1),dates=[...new Set(recent.flatMap(w=>w.dates))].filter(date=>menu[date]).sort();
+ const days=Object.fromEntries(dates.map(date=>[date,menu[date]]));
+ const a=(RacionAnalytics.displayAggregate612||RacionAnalytics.aggregate)(days,first.start,last.end,selected);
+ const nominal=new Set(recent.flatMap(w=>Array.from({length:w.unitDays},(_,i)=>addDays(w.start,i))));
+ const expected=nominal.size,overlap=expected!==recent.reduce((n,w)=>n+w.unitDays,0),unresolved=overlap||recent.some(w=>w.a.coverage670?.unresolved);
+ const reference=unresolved?'unresolved':recent.some(w=>w.a.coverage670?.reference==='current-matching')?'current-matching':'stored';
+ for(const {id:k} of RacionAnalytics.data.nutrients){
+  const r=a.ranges[k];if(!r)continue;
+  const rs=recent.map(w=>w.a.ranges[k]);
+  for(const key of ['min','max']){
+   const known=key+'Known',valid=!unresolved&&rs.every(x=>x?.[known]===true&&Number.isFinite(x[key])&&x[key]>0);
+   r[known]=valid;r[key]=valid?rs.reduce((sum,x)=>sum+x[key],0):null;
+  }
+  if(unresolved||recent.some(w=>w.a.missing[k]))a.missing[k]=true;
+ }
+ a.coverage670={days:a.days,expected,reference,unresolved,periodCount673:recent.length,unitDays673:first.unitDays,start673:first.start,end673:last.end};
+ return {a,dates,start:first.start,end:last.end,unitDays:expected,periodCount673:recent.length,detailDates673:dates};
+}
 function viewAnalytics() {
   const previousView=$('#view'),oldTrends=[...previousView.querySelectorAll('.analytics-dynamics664 .insight-trend')];
   if(oldTrends.length)analyticsScroll667={key:previousView.dataset.analyticsScrollKey667,positions:oldTrends.map(el=>el.scrollLeft)};else analyticsScroll667=null;
@@ -2761,8 +2785,8 @@ function viewAnalytics() {
   const chosenDates=dates,weekAnchors=analyticsWeekAnchors667(menu),scrollKey=JSON.stringify([selected,period,chosenDates]);
   const refs=Object.create(null);for(const p of S.people){try{refs[p.id]=RacionAnalytics.limits(p,personTargets(p),microNorm(p,S.settings.norms),S.settings.norms);}catch{}}
   const weeks=analyticsUnits670(chosenDates,menu,selected,unitDays,weekAnchors).map(w=>({...w,a:analyticsPeriodSum670(menu,w,selected,refs,now)}));
-  const latest=weeks.at(-1)||null,a=latest?.a||(RacionAnalytics.displayAggregate612||RacionAnalytics.aggregate)({},'0000-01-01','9999-12-31',selected);
-  const coverageText=w=>w? w.a.days+'/'+w.unitDays+' дн. с данными'+(w.a.coverage670?.reference==='current-matching'?' · полная норма периода по текущему профилю':w.a.coverage670?.unresolved?' · неполный исторический ориентир':''):'Нет данных';
+  const recent=analyticsLastPeriods673(menu,weeks,selected),a=recent?.a||(RacionAnalytics.displayAggregate612||RacionAnalytics.aggregate)({},'0000-01-01','9999-12-31',selected);
+  const coverageText=w=>w? (w.periodCount673?'Периодов в сводке: '+w.periodCount673+' (до 10) · ':'')+w.a.days+'/'+w.unitDays+' дн. с данными'+(w.a.coverage670?.unresolved?' · неполный исторический ориентир':w.a.coverage670?.reference==='current-matching'?(w.periodCount673?' · сохранённые нормы; полный ориентир текущего периода':' · полная норма периода по текущему профилю'):''):'Нет данных';
   const history = RacionAnalytics.history(menu, '9999-12-31', selected);
   const partial = chosenDates.filter(date => Object.entries(menu[date].people || {}).some(([id, p]) => (selected === 'all' || id === selected) && Number.isInteger(p.filled) && p.filled < menu[date].meals)).length;
   const since = history.first ? new Date(history.first + 'T12:00:00').toLocaleDateString('ru-RU', {day: 'numeric', month: 'long', year: 'numeric'}) : null;
@@ -2789,7 +2813,7 @@ function viewAnalytics() {
   };
   const detailsInfo= `    <div class="analytics-history"><strong>${since ? 'Меню с ' + since : 'История ещё не началась'}</strong><span>${history.days} ${ruDays(history.days)} с записями${selected === 'all' ? ' · семья' : ' · ' + esc(people[selected])}${partial ? ` · неполных: ${partial}` : ''}</span></div>
     ${history.days < 30 ? `<aside class="analytics-caution" role="note"><div class="caution-heading"><strong>${ic('bell')}Предварительная сводка</strong><span class="history-counter">${history.days} / 30 дней</span></div><p>Менее 30 дней меню — пока недостаточно для устойчивой картины питания.</p><details><summary>Подробнее об оценке</summary><p>Учтено ${history.days} ${ruDays(history.days)} собранного рациона, включая будущие даты. Это состав меню, а не подтверждение съеденного. Даже 30 дней не подтверждают фактическое потребление.</p></details></aside>` : ''}
-    <details class="analytics-method"><summary>${ic('help')}Как считаются показатели</summary><p class="hint analytics-note">По дням собранного рациона, включая будущие даты и неотмеченные приёмы. Масштаб определяет длительность каждого столбца: 1, 7 или 30 последовательных дней. Недели привязаны к рациону при подтверждённых датах; тридцатидневные интервалы начинаются от первой известной недели (или первой записи). Суммы учитывают только имеющиеся записи меню, а не среднее по заполненным дням. Частично заполненный день учитывается, но его полный дневной ориентир не уменьшается — дополните меню перед оценкой. Пропущенные блюда исключены. Это состав меню, а не подтверждение съеденного. Границы суммируются по нормам участников. При неполном текущем интервале и совпадении профилей и сохранённых норм используется полная норма периода. Если исторические нормы не подтверждены — оценки нет. Отсутствие записи не означает нулевое фактическое потребление. 100% потребности не означает верхний предел.</p></details>
+    <details class="analytics-method"><summary>${ic('help')}Как считаются показатели</summary><p class="hint analytics-note">По дням собранного рациона, включая будущие даты и неотмеченные приёмы. Масштаб определяет длительность каждого столбца: 1, 7 или 30 последовательных дней. Недели привязаны к рациону при подтверждённых датах; тридцатидневные интервалы начинаются от первой известной недели (или первой записи). Круги и общий разбор суммируют последние десять имеющихся периодов этого масштаба (или меньше, если записей меньше). Столбцы показывают каждый период отдельно. Суммы учитывают только имеющиеся записи меню, а не среднее по заполненным дням. Частично заполненный день учитывается, но его полный дневной ориентир не уменьшается — дополните меню перед оценкой. Пропущенные блюда исключены. Это состав меню, а не подтверждение съеденного. Границы суммируются по нормам участников. При неполном текущем интервале и совпадении профилей и сохранённых норм используется полная норма периода. Если исторические нормы не подтверждены — оценки нет. Отсутствие записи не означает нулевое фактическое потребление. 100% потребности не означает верхний предел.</p></details>
 `;
   $('#view').innerHTML = `
     <div class="analytics-controls">
@@ -2800,7 +2824,7 @@ function viewAnalytics() {
     <button class="btn ghost wide" id="a-reports">${ic('stream')} Отчёт по рациону</button>
     `;
   document.querySelectorAll('[data-insight-view]').forEach(b=>b.onclick=()=>{S.ui.analyticsView=b.dataset.insightView;S.ui.analyticsTrendOffset=0;save();render();});
-  const openSet=(kind,value,week=null,scope=S.ui.analyticsScope||'micro')=>{const targetWeek=week||latest,stats=targetWeek?targetWeek.a:a, detailDates=targetWeek?Array.from({length:targetWeek.unitDays},(_,i)=>addDays(targetWeek.start,i)):[];const titles={vitamin:'Витамины',mineral:'Минералы',amino:'Аминокислоты',fat:'Жирные кислоты',macro:'Энергия и БЖУ',carb:'Клетчатка и сахара',energy:'Энергия',other:'Другие показатели',normal:'В диапазоне',low:'Ниже ориентира',high:'Выше границы',unknown:'Неполные данные',unrated:'Нет оценки'};
+  const openSet=(kind,value,week=null,scope=S.ui.analyticsScope||'micro')=>{const targetWeek=week||recent,stats=targetWeek?targetWeek.a:a, detailDates=targetWeek?targetWeek.detailDates673||Array.from({length:targetWeek.unitDays},(_,i)=>addDays(targetWeek.start,i)):[];const titles={vitamin:'Витамины',mineral:'Минералы',amino:'Аминокислоты',fat:'Жирные кислоты',macro:'Энергия и БЖУ',carb:'Клетчатка и сахара',energy:'Энергия',other:'Другие показатели',normal:'В диапазоне',low:'Ниже ориентира',high:'Выше границы',unknown:'Неполные данные',unrated:'Нет оценки'};
    const ns=RacionAnalytics.data.nutrients.filter(n=>kind==='group'?(RacionAtelier.categories.find(c=>c.id===value)?.groups||[value]).includes(n.group):kind==='scope'?RacionAtelier.inScope(n,scope):RacionAtelier.inScope(n,scope)&&RacionAtelier.stateFor(stats,n)===value);
    const ordered=stats.days?RacionAnalytics.ordered(ns,stats.ranges):[];let selectedId=ordered[0]?.id;const trendState={};
    sheet(`<button class="iconbtn" data-back aria-label="Назад">${ic('back')}</button><p class="eyebrow">Аналитика · ${esc(coverageText(targetWeek))}</p><h2>${esc(kind==='scope'?(scope==='macro'?'Макроэлементы':'Микроэлементы'):(titles[value]||'Показатели'))}</h2><div class="nutrient-selected665" data-nutrient-selected665></div><div class="nutrient-category-list">${stats.days?ordered.map(n=>card(n,stats)).join(''):'<p class="hint">Нет данных за выбранный период.</p>'}${stats.days&&!ns.length?'<p class="hint">Таких показателей за выбранный период нет.</p>':''}</div>`,root=>{
@@ -2809,14 +2833,14 @@ function viewAnalytics() {
     items.forEach(el=>{el.onclick=()=>{select(el.dataset.nutrient);graph.scrollIntoView?.({block:'start',behavior:'auto'});};el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();el.click();}};});if(selectedId)select(selectedId);
    },{full:true,navKey:'nutrient-set:'+kind+':'+value+':'+scope+':'+(targetWeek?.start||'all')});};
   const openRing665=scope=>{if(!['macro','micro'].includes(scope))return;
-    sheet(`<button class="iconbtn" data-back aria-label="Назад">${ic('back')}</button><h2>${scope==='macro'?'Макроэлементы':'Микроэлементы'}</h2><p class="hint">${esc(coverageText(latest))} · состав меню</p>${RacionAtelier.analyticsRingDetail665(a,scope)}<button class="btn ghost wide" data-ring-all665>Все показатели ${ic('chev')}</button>`,root=>{root.querySelector('[data-ring-all665]').onclick=()=>openSet('scope',scope,null,scope);root.querySelectorAll('[data-analytics-ring-state665]').forEach(b=>b.onclick=()=>openSet('state',b.dataset.analyticsRingState665,null,scope));},{full:true,navKey:'analytics-ring:'+scope});};
+    sheet(`<button class="iconbtn" data-back aria-label="Назад">${ic('back')}</button><h2>${scope==='macro'?'Макроэлементы':'Микроэлементы'}</h2><p class="hint">${esc(coverageText(recent))} · состав меню</p>${RacionAtelier.analyticsRingDetail665(a,scope)}<button class="btn ghost wide" data-ring-all665>Все показатели ${ic('chev')}</button>`,root=>{root.querySelector('[data-ring-all665]').onclick=()=>openSet('scope',scope,null,scope);root.querySelectorAll('[data-analytics-ring-state665]').forEach(b=>b.onclick=()=>openSet('state',b.dataset.analyticsRingState665,null,scope));},{full:true,navKey:'analytics-ring:'+scope});};
   $('#view').querySelectorAll('[data-analytics-ring665]').forEach(b=>b.onclick=()=>openRing665(b.dataset.analyticsRing665));
   const weekLabel=w=>w.start.slice(8)+'.'+w.start.slice(5,7)+'.'+w.start.slice(0,4)+' – '+w.end.slice(8)+'.'+w.end.slice(5,7)+'.'+w.end.slice(0,4)+(w.anchored||w.unitDays===1?'':' · без привязки к рациону');
   const openWeek=start=>{
    const week=weeks.find(w=>w.start===start);if(!week)return;
    sheet(`<button class="iconbtn" data-back aria-label="Назад">${ic('back')}</button><h2>Разбор периода</h2><p class="hint">${esc(weekLabel(week))} · ${esc(coverageText(week))}${week.dates.some(date=>date>now)?' · включает будущие даты':''}</p><p class="hint">Выберите показатель для просмотра по дням.</p>${RacionAtelier.analyticsGroups664(week.a)}`,root=>root.querySelectorAll('[data-insight-group]').forEach(b=>b.onclick=()=>openSet('group',b.dataset.insightGroup,week)),{full:true,navKey:'analytics-week:'+start});
   };
-  $('#a-details').onclick=()=>sheet(`<button class="iconbtn" data-back aria-label="Назад">${ic('back')}</button><h2>Подробный разбор</h2>${RacionAtelier.analyticsGroups664(a)}<section class="panel"><h3>Разбор периода</h3>${weeks.length?[...weeks].reverse().map(w=>'<button class="btn ghost wide" data-week-analysis664="'+esc(w.start)+'">'+esc(weekLabel(w))+' · '+esc(coverageText(w))+' '+ic('chev')+'</button>').join(''):'<p class="hint">Нет периодов с данными.</p>'}</section>${detailsInfo}`,root=>{root.querySelectorAll('[data-insight-group]').forEach(b=>b.onclick=()=>openSet('group',b.dataset.insightGroup));root.querySelectorAll('[data-week-analysis664]').forEach(b=>b.onclick=()=>openWeek(b.dataset.weekAnalysis664));},{full:true,navKey:'analytics-details'});
+  $('#a-details').onclick=()=>sheet(`<button class="iconbtn" data-back aria-label="Назад">${ic('back')}</button><h2>Подробный разбор</h2><p class="hint">${esc(coverageText(recent))} · состав меню</p>${RacionAtelier.analyticsGroups664(a)}<section class="panel"><h3>Разбор периода</h3>${weeks.length?[...weeks].reverse().map(w=>'<button class="btn ghost wide" data-week-analysis664="'+esc(w.start)+'">'+esc(weekLabel(w))+' · '+esc(coverageText(w))+' '+ic('chev')+'</button>').join(''):'<p class="hint">Нет периодов с данными.</p>'}</section>${detailsInfo}`,root=>{root.querySelectorAll('[data-insight-group]').forEach(b=>b.onclick=()=>openSet('group',b.dataset.insightGroup));root.querySelectorAll('[data-week-analysis664]').forEach(b=>b.onclick=()=>openWeek(b.dataset.weekAnalysis664));},{full:true,navKey:'analytics-details'});
   $('#view').querySelectorAll('[data-week-analysis664]').forEach(b=>b.onclick=()=>openWeek(b.dataset.weekAnalysis664));
   document.querySelectorAll('[data-insight-group]').forEach(b=>b.onclick=()=>openSet('group',b.dataset.insightGroup));
   document.querySelectorAll('[data-insight-scope]').forEach(b=>b.onclick=()=>{S.ui.analyticsScope=b.dataset.insightScope;S.ui.analyticsTrendOffset=0;save();render();});
@@ -3998,7 +4022,7 @@ function viewSettings() {
     v.innerHTML = `${appbar(pg==='family'?'Семья':'Настройки', 'Профиль и приложение', {back: true})}
     <div class="settings-people">${S.people.map((p,i)=>{const t=personTargets(p);return `<button class="profile" data-person="${esc(p.id)}"><span class="mono">${esc(p.name.slice(0,1).toUpperCase())}</span><span><b>${esc(p.name)}</b><small>${i===0?'Владелец':'Участник'} · ${r0(t.E)} ккал в день</small></span>${ic('chev')}</button>`}).join('')}</div>${S.people.length<10?'<button class="btn ghost wide" id="st-add-root">Добавить человека</button>':''}
     ${pg==='family'?'':`<nav class="rows">${SET_PAGES.map(([k, t, s]) => `<button class="row" data-set="${k}"><span class="medal">${ic(SET_IC[k])}</span><span><b>${t}</b><small>${s}</small></span>${ic('chev', 'sm')}</button>`).join('')}</nav>
-    <p class="hint center">Мой рацион · версия 0.43.72</p>`}`;
+    <p class="hint center">Мой рацион · версия 0.43.73</p>`}`;
     v.querySelectorAll('[data-set]').forEach(b => b.onclick = () => { openSettingsPage(b.dataset.set); });
     v.querySelectorAll('[data-person]').forEach(b=>b.onclick=()=>editPerson(S.people.find(p=>p.id===b.dataset.person)));const add=$('#st-add-root');if(add)add.onclick=()=>editPerson(null);
     return;
