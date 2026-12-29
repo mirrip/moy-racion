@@ -64,12 +64,18 @@ globalThis.RacionAtelier=(()=>{
   for(const date of dates){if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||(menu&&!menu[date]))continue;const d=new Date(date+'T00:00:00Z');if(!Number.isFinite(+d)||d.toISOString().slice(0,10)!==date)continue;d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7);const key=d.toISOString().slice(0,10);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(date);}
   return [...groups].sort(([a],[b])=>a.localeCompare(b)).map(([start,days])=>{const d=new Date(start+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+6);return {start,end:d.toISOString().slice(0,10),days,dates:days,...(menu?{a:RacionAnalytics.aggregate(Object.fromEntries(days.map(date=>[date,menu[date]])),'0000-01-01','9999-12-31',selected)}:{})};});
  }
+ function analyticsRingDetail665(a,scope){
+  if(scope!=='macro'&&scope!=='micro')return '';
+  const c=a.days?counts(a,scope):{normal:0,low:0,high:0,unknown:0,unrated:0,rated:0,percent:null,dailyHigh:0};
+  const total=c.rated||1,normal=c.normal/total*100,low=c.low/total*100,label=scope==='macro'?'Макро':'Микро';
+  return `<section class="insight-card analytics-ring-detail665"><div class="insight-ring" role="img" aria-label="${label}: ${c.percent==null?'нет оценки':c.percent+'% показателей в диапазоне'}" style="--normal:${normal}%;--low:${normal+low}%;--ring-fill:${c.rated?'1':'0'}"><div><b>${c.percent==null?'—':c.percent+'<small>%</small>'}</b><span>${c.rated?'в диапазоне':'Нет оценки'}</span></div></div><div class="insight-legend">${[['normal','В диапазоне'],['low','Ниже ориентира'],['high','Выше границы']].map(([key,title])=>`<button type="button" class="insight-state" data-analytics-ring-state665="${key}"${c.rated?'':' disabled'}><i class="dot ${key}"></i><span>${title}</span><b>${c[key]}</b></button>`).join('')}</div><p class="insight-caption">${c.rated?c.rated+' с оценкой':'Нет оценки'}${c.unknown?' · Неполные данные: '+c.unknown:''}${c.dailyHigh?' · Дневные превышения: '+c.dailyHigh:''}</p></section>`;
+ }
  function analyticsOverview664(a,{dates=[],menu={},selected='all',trendOffset=0}={}){
   const empty={normal:0,low:0,high:0,unknown:0,unrated:0,rated:0,percent:null};
   const scopes=[['macro','Макро'],['micro','Микро']];
   const ring=(scope,label)=>{
    const c=a.days?counts(a,scope):empty, total=c.rated||1, normal=c.normal/total*100, low=c.low/total*100;
-   return `<div class="analytics-ring-block664"><h3>${label}</h3><div class="insight-ring" role="img" aria-label="${label}: ${c.percent==null?'нет оценки':c.percent+'% показателей в диапазоне'}" style="--normal:${normal}%;--low:${normal+low}%;--ring-fill:${c.rated?'1':'0'}"><div><b>${c.percent==null?'—':c.percent+'<small>%</small>'}</b><span>${c.rated?'в диапазоне':'Нет оценки'}</span></div></div><div class="analytics-ring-count664"><span>${c.rated?c.rated+' с оценкой':'Нет оценки'}</span>${c.unknown?'<span>Неполные данные: '+c.unknown+'</span>':''}${c.dailyHigh?'<span>Дневные превышения: '+c.dailyHigh+'</span>':''}</div></div>`;
+   return `<div class="analytics-ring-block664"><h3>${label}</h3><button type="button" class="insight-ring analytics-ring-button665" data-analytics-ring665="${scope}" aria-label="${label}: ${c.percent==null?'нет оценки':c.percent+'% показателей в диапазоне'}" style="--normal:${normal}%;--low:${normal+low}%;--ring-fill:${c.rated?'1':'0'}"><span class="analytics-ring-center665"><b>${c.percent==null?'—':c.percent+'<small>%</small>'}</b><span>${c.rated?'в диапазоне':'Нет оценки'}</span></span></button><div class="analytics-ring-count664"><span>${c.rated?c.rated+' с оценкой':'Нет оценки'}</span>${c.unknown?'<span>Неполные данные: '+c.unknown+'</span>':''}${c.dailyHigh?'<span>Дневные превышения: '+c.dailyHigh+'</span>':''}</div></div>`;
   };
   const weeks=analyticsWeeks664(dates,menu,selected);
   const offset=Math.min(Math.max(0,Number(trendOffset)||0),Math.max(0,weeks.length-1)), end=weeks.length-offset,start=Math.max(0,end-12),visible=weeks.slice(start,end);
@@ -86,5 +92,5 @@ globalThis.RacionAtelier=(()=>{
   }).join('')}</div>`;
  }
  function reports(){return `<section class="reports-hero"><p class="eyebrow">Личное пространство</p><h2>Больше понимания.<br>Больше заботы.</h2><p>Разборы вашего рациона —<br>в одном спокойном месте.</p></section><section class="report-empty"><span class="report-emblem">${art('stream')}</span><p class="eyebrow">Ваши отчёты</p><h3>История начинается с вас</h3><p>Персональных разборов пока нет. Уже сейчас можно посмотреть состав собранного меню в аналитике.</p><button class="btn primary wide" id="reports-analytics">Открыть аналитику ${art('chev')}</button><details><summary>Как появятся персональные разборы</summary><p>Здесь планируется чат с отчётами по вашему запросу. Сервис разборов и лимиты обращений ещё не подключены.</p></details></section>`;}
- return {icons,art,artCatalog,componentArt,componentMark,sourceFoods,foodSources,stateFor,inScope,cookingActions,cookingMatches,cookingGuide,cookingStep,categories,counts,overview,analyticsWeeks664,analyticsOverview664,analyticsGroups664,reports};
+ return {icons,art,artCatalog,componentArt,componentMark,sourceFoods,foodSources,stateFor,inScope,cookingActions,cookingMatches,cookingGuide,cookingStep,categories,counts,overview,analyticsWeeks664,analyticsOverview664,analyticsGroups664,analyticsRingDetail665,reports};
 })();
