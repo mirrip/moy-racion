@@ -2485,6 +2485,32 @@ function analyticsDayText612(days,date,pid,id,unit){
   if(typeof RacionAnalytics.displayForDate612==='function'&&typeof RacionAnalytics.formatDisplay612==='function')return RacionAnalytics.formatDisplay612(RacionAnalytics.displayForDate612(days,date,pid,id),unit);
   return analyticsText612(RacionAnalytics.aggregate(days,date,date,pid),id,unit);
 }
+// Keep reset-confirmed consumption separate from the ordinary historical menu.
+function historicalResetAmount658(state,menu,date,today,pid,nutrient,unit){
+ try{
+  if(typeof date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>=today||!Object.hasOwn(menu,date))return null;
+  const ordinary=menu[date],closed=state.analytics?.closedWeeklyDays?.[date],requestId=ordinary?.weekRequestId;
+  if(ordinary?.date!==date||ordinary.historyKind!=='confirmed_consumed'||typeof requestId!=='string'||!requestId||closed?.requestId!==requestId||closed.date!==date||!Number.isInteger(closed.eaten)||closed.eaten<=0||closed.planned!==ordinary.meals||closed.eaten>ordinary.meals||!ordinary.people||typeof ordinary.people!=='object'||Array.isArray(ordinary.people))return null;
+  const ids=Object.keys(ordinary.people);if(!ids.length||ids.some(id=>!id||ordinary.people[id]?.filled!==closed.eaten))return null;
+  const active=state.plan;if(active!=null&&(!Array.isArray(active.days)||!active.days.length||typeof active.start!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(active.start)||!Number.isFinite(Date.parse(active.start+'T00:00:00Z'))||new Date(active.start+'T00:00:00Z').toISOString().slice(0,10)!==active.start||Array.from(active.days).some((day,i)=>!day||addDays(active.start,i)===date)))return null;
+  const archive=state.ownerTestResetActualDays;
+  if(archive?.v!==1||!Array.isArray(archive.tables)||!archive.requests||typeof archive.requests!=='object'||Array.isArray(archive.requests))return null;
+  let record=null;
+  for(const [key,req] of Object.entries(archive.requests)){
+   if(!req?.days||!Object.hasOwn(req.days,date))continue;
+   if(record)return null;
+   const sourceId=JSON.parse(key);if(typeof sourceId!=='string'||!sourceId||JSON.stringify(sourceId)!==key||sourceId===requestId)return null;
+   record=ownerResetActualRecord657(archive,sourceId,date);if(record?.status!=='confirmed_consumed'||record.date!==date||record.requestId!==sourceId||record.snapshot?.date!==date)return null;
+  }
+  if(!record||!Array.isArray(state.ownerTestResetHistory))return null;
+  const seen=new Set();for(const row of state.ownerTestResetHistory){if(row?.date!==date||row.status!=='eaten')continue;if(row.requestId!==record.requestId||!record.eatenSlots.includes(row.slot)||seen.has(row.slot))return null;seen.add(row.slot);}
+  if(seen.size!==record.eatenSlots.length)return null;
+  const people=record.snapshot.people,archivedIds=Object.keys(people);
+  if(pid==='all'?JSON.stringify([...ids].sort())!==JSON.stringify([...archivedIds].sort()):!Object.hasOwn(ordinary.people,pid)||!Object.hasOwn(people,pid))return null;
+  if(typeof RacionAnalytics.displayForDate612!=='function'||typeof RacionAnalytics.formatDisplay612!=='function')return null;
+  return RacionAnalytics.formatDisplay612(RacionAnalytics.displayForDate612({[date]:record.snapshot},date,pid,nutrient),unit);
+ }catch{return null;}
+}
 function nutrientCalendar(id, pid = 'all') {
   const trigger = document.activeElement;
   const n = RacionAnalytics.data.nutrients.find(n => n.id === id); if (!n) return;
@@ -2509,7 +2535,7 @@ function nutrientCalendar(id, pid = 'all') {
   sheet('<div id="nutrient-calendar"></div>', body => {
     const root = $('#nutrient-calendar', body);
     const paint = () => {
-      const chosen = calendar.dates.find(d => d.date === selectedDate),shown=analyticsDayText612(menu,selectedDate,pid,id,unit);
+      const chosen = calendar.dates.find(d => d.date === selectedDate),shown=analyticsDayText612(menu,selectedDate,pid,id,unit),resetActual=historicalResetAmount658(S,menu,selectedDate,today,pid,id,unit);
       const title = new Date(month + '-01T12:00:00').toLocaleDateString('ru-RU', {month: 'long', year: 'numeric'});
       const cells = '<span class="calendar-spacer" aria-hidden="true"></span>'.repeat(calendar.offset) + calendar.dates.map(d => `<button class="calendar-day day-${d.state}${d.date === selectedDate ? ' selected' : ''}${d.date === today ? ' today' : ''}" data-calendar-date="${d.date}" aria-pressed="${d.date === selectedDate}" aria-label="${esc(dateLabel(d.date) + ': ' + d.label)}"${d.future ? ' disabled' : ''}><b>${+d.date.slice(-2)}</b><small aria-hidden="true">${symbol(d.state)}</small></button>`).join('');
       const personRow = p => { const shown=analyticsDayText612(menu,selectedDate,p.id,id,unit);
@@ -2528,7 +2554,7 @@ function nutrientCalendar(id, pid = 'all') {
         <div class="calendar-weekdays" aria-hidden="true">${['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'].map(d => `<span>${d}</span>`).join('')}</div>
         <div class="nutrient-calendar-grid" aria-label="Дни месяца">${cells}</div>
         <div class="calendar-legend"><span><i class="day-normal"></i>Норма</span><span><i class="day-low"></i>Недостаток</span><span><i class="day-high"></i>Избыток</span><span><i class="day-empty"></i>Нет данных / оценки</span></div>
-        <section class="calendar-detail" aria-live="polite"><h3>${dateLabel(selectedDate)}</h3>${selectedDate > today ? '<p class="hint">Запланированный рацион · будущий день</p>' : ''}${detail}</section>
+        <section class="calendar-detail" aria-live="polite"><h3>${dateLabel(selectedDate)}</h3>${selectedDate > today ? '<p class="hint">Запланированный рацион · будущий день</p>' : ''}${detail}${resetActual?'<p class="hint">До сброса: '+esc(resetActual.text)+(resetActual.text.startsWith('<')&&resetActual.note?' · '+esc(resetActual.note):'')+'</p>':''}</section>
         ${RacionAtelier.foodSources(n)}<details class="nutrient-notes"><summary>О показателе и границах нормы</summary><p>Ориентиры учитывают выбранного человека или каждого участника семьи. Нижняя и верхняя границы имеют разный смысл; отсутствие верхней границы не означает, что любое количество полезно.</p>${notes.map(note => `<p>${esc(note)}</p>`).join('')}<p>Ориентиры взяты из отчётов проекта. Пределы только для добавок не применяются к обычной пище; для старой истории сохраняются прежние ориентиры. Это справочная оценка меню, а не диагноз.</p></details>
         <p class="hint calendar-footnote">Это состав сохранённого меню, а не подтверждение съеденного. Серые дни — нет записей, полной информации или отдельной нормы. История хранится на этом устройстве.</p>`;
       const move = offset => {
@@ -3760,7 +3786,7 @@ function viewSettings() {
     v.innerHTML = `${appbar(pg==='family'?'Семья':'Настройки', 'Профиль и приложение', {back: true})}
     <div class="settings-people">${S.people.map((p,i)=>{const t=personTargets(p);return `<button class="profile" data-person="${esc(p.id)}"><span class="mono">${esc(p.name.slice(0,1).toUpperCase())}</span><span><b>${esc(p.name)}</b><small>${i===0?'Владелец':'Участник'} · ${r0(t.E)} ккал в день</small></span>${ic('chev')}</button>`}).join('')}</div>${S.people.length<10?'<button class="btn ghost wide" id="st-add-root">Добавить человека</button>':''}
     ${pg==='family'?'':`<nav class="rows">${SET_PAGES.map(([k, t, s]) => `<button class="row" data-set="${k}"><span class="medal">${ic(SET_IC[k])}</span><span><b>${t}</b><small>${s}</small></span>${ic('chev', 'sm')}</button>`).join('')}</nav>
-    <p class="hint center">Мой рацион · версия 0.43.57</p>`}`;
+    <p class="hint center">Мой рацион · версия 0.43.58</p>`}`;
     v.querySelectorAll('[data-set]').forEach(b => b.onclick = () => { openSettingsPage(b.dataset.set); });
     v.querySelectorAll('[data-person]').forEach(b=>b.onclick=()=>editPerson(S.people.find(p=>p.id===b.dataset.person)));const add=$('#st-add-root');if(add)add.onclick=()=>editPerson(null);
     return;
