@@ -84,7 +84,7 @@ const localQualified=d=>!d?.simulationOnly&&['weekly-v513-client-qualified','wee
 let weeklyImportPending=null;
 async function weeklyImports(){
  if(weeklyModules)return weeklyModules;
- if(!weeklyImportPending)weeklyImportPending=(async()=>{const [base,micro,hints,v513,mixed,early,policy,bounded]=await Promise.all([import('./weekly-client-v493.mjs?v=20261229-v650'),import('./confirmed-micro-v236.mjs'),import('./micro-hints-v236.mjs'),import('./candidate-v517/frontend-v517.mjs'),import('./candidate-v515/mixed-purchase-ui-v515.mjs'),import('./candidate-v517/early-package-v517.mjs'),import('./candidate-v513/app-client-bounds.mjs'),import('./candidate-v578/frontend-v578-bounded.mjs?v=20261228-v628')]);weeklyV513=v513;mixedV515=mixed;earlyV517=early;earlyPolicy=policy;boundedV578=bounded;weeklyModules={...base,...micro,...hints};return weeklyModules;})().finally(()=>{weeklyImportPending=null;});
+ if(!weeklyImportPending)weeklyImportPending=(async()=>{const [base,micro,hints,v513,mixed,early,policy,bounded]=await Promise.all([import('./weekly-client-v493.mjs?v=20261229-v662'),import('./confirmed-micro-v236.mjs'),import('./micro-hints-v236.mjs'),import('./candidate-v517/frontend-v517.mjs'),import('./candidate-v515/mixed-purchase-ui-v515.mjs'),import('./candidate-v517/early-package-v517.mjs'),import('./candidate-v513/app-client-bounds.mjs'),import('./candidate-v578/frontend-v578-bounded.mjs?v=20261228-v628')]);weeklyV513=v513;mixedV515=mixed;earlyV517=early;earlyPolicy=policy;boundedV578=bounded;weeklyModules={...base,...micro,...hints};return weeklyModules;})().finally(()=>{weeklyImportPending=null;});
  return weeklyImportPending;
 }
 
@@ -3827,7 +3827,7 @@ function viewSettings() {
     v.innerHTML = `${appbar(pg==='family'?'Семья':'Настройки', 'Профиль и приложение', {back: true})}
     <div class="settings-people">${S.people.map((p,i)=>{const t=personTargets(p);return `<button class="profile" data-person="${esc(p.id)}"><span class="mono">${esc(p.name.slice(0,1).toUpperCase())}</span><span><b>${esc(p.name)}</b><small>${i===0?'Владелец':'Участник'} · ${r0(t.E)} ккал в день</small></span>${ic('chev')}</button>`}).join('')}</div>${S.people.length<10?'<button class="btn ghost wide" id="st-add-root">Добавить человека</button>':''}
     ${pg==='family'?'':`<nav class="rows">${SET_PAGES.map(([k, t, s]) => `<button class="row" data-set="${k}"><span class="medal">${ic(SET_IC[k])}</span><span><b>${t}</b><small>${s}</small></span>${ic('chev', 'sm')}</button>`).join('')}</nav>
-    <p class="hint center">Мой рацион · версия 0.43.61</p>`}`;
+    <p class="hint center">Мой рацион · версия 0.43.62</p>`}`;
     v.querySelectorAll('[data-set]').forEach(b => b.onclick = () => { openSettingsPage(b.dataset.set); });
     v.querySelectorAll('[data-person]').forEach(b=>b.onclick=()=>editPerson(S.people.find(p=>p.id===b.dataset.person)));const add=$('#st-add-root');if(add)add.onclick=()=>editPerson(null);
     return;
