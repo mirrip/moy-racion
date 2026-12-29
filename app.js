@@ -3228,6 +3228,7 @@ function fridgeInputClamp609(raw,u,p,bound){
  if(base>bound.maximum+1e-5||base<bound.existing-1e-6||base>=original-1e-6||!Number.isFinite(value)||value<0||value>1000000)return null;
  return {value:String(value),unit,base,original,originalRaw:String(raw),originalUnit:u};
 }
+function fridgeInputLimitLabel654(clamp){const labels={g:'г',kg:'кг',ml:'мл',l:'л',pcs:'шт.'},label=Object.hasOwn(labels,clamp?.unit)?labels[clamp.unit]:null,raw=String(clamp?.value??'');return label&&/^\d+(?:\.\d+)?$/.test(raw)?raw.replace('.',',')+' '+label:null;}
 function fridgeInputProfile609(){
  try{
   const catalog=stockIdentityCatalog(),st=S.settings,meals=mealsCount(),raw=st.onDemand||{};
@@ -3366,7 +3367,7 @@ function viewFridge() {
   if(excess&&amountInput.value===excess.value&&unit.value===excess.unit&&!sameInput(excess)){amountInput.value=excess.originalRaw;unit.value=excess.originalUnit;resetNotice();note.textContent='Количество будет проверено заново.';return;}
   if(!sameInput(override)&&!sameInput(excess)&&(!editing||stockIdentity(editing)?.id===p.id)){
    const bound=await fridgeInputLimit609(p,raw,u);if(!current())return;const c=fridgeInputClamp609(raw,u,p,bound);
-   if(c){const q={...c,product:p,owner,revision,day,profile};amountInput.value=c.value;unit.value=c.unit;excess=q;actual.hidden=false;note.textContent=(bound.jointLimited609?'С учётом остальных остатков максимум для подбора — ':'Для рациона семьи максимум ')+stockAmount(c.base,p)+'. Если у вас больше, сохраните фактическое количество.';return;}
+   if(c){const q={...c,product:p,owner,revision,day,profile};amountInput.value=c.value;unit.value=c.unit;excess=q;actual.hidden=false;const maximumLabel=fridgeInputLimitLabel654(c);note.textContent=(maximumLabel?(bound.jointLimited609?'С учётом остальных остатков максимум для подбора — ':'Для рациона семьи максимум ')+maximumLabel+'.':'Количество скорректировано.')+' Если у вас больше, сохраните фактическое количество.';return;}
   }
   await weeklyImports();if(!current())return;
   const cat=stockIdentityCatalog(),today=weekDayNumber(menuToday()),canonical=RacionStockIndex.canonicalize(S.fridge).fridge,ledger=weeklyModules.readWeeklyPantry(canonical,cat,today),lots=ledger.lots.filter(l=>l.id===p.id),existing=lots.reduce((a,l)=>a+l.g,0);
@@ -3733,7 +3734,7 @@ function viewSettings() {
     v.innerHTML = `${appbar(pg==='family'?'Семья':'Настройки', 'Профиль и приложение', {back: true})}
     <div class="settings-people">${S.people.map((p,i)=>{const t=personTargets(p);return `<button class="profile" data-person="${esc(p.id)}"><span class="mono">${esc(p.name.slice(0,1).toUpperCase())}</span><span><b>${esc(p.name)}</b><small>${i===0?'Владелец':'Участник'} · ${r0(t.E)} ккал в день</small></span>${ic('chev')}</button>`}).join('')}</div>${S.people.length<10?'<button class="btn ghost wide" id="st-add-root">Добавить человека</button>':''}
     ${pg==='family'?'':`<nav class="rows">${SET_PAGES.map(([k, t, s]) => `<button class="row" data-set="${k}"><span class="medal">${ic(SET_IC[k])}</span><span><b>${t}</b><small>${s}</small></span>${ic('chev', 'sm')}</button>`).join('')}</nav>
-    <p class="hint center">Мой рацион · версия 0.43.53</p>`}`;
+    <p class="hint center">Мой рацион · версия 0.43.54</p>`}`;
     v.querySelectorAll('[data-set]').forEach(b => b.onclick = () => { openSettingsPage(b.dataset.set); });
     v.querySelectorAll('[data-person]').forEach(b=>b.onclick=()=>editPerson(S.people.find(p=>p.id===b.dataset.person)));const add=$('#st-add-root');if(add)add.onclick=()=>editPerson(null);
     return;
