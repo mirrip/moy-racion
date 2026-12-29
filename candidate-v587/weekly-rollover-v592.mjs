@@ -9,7 +9,7 @@ export function isExpiredWeekly(state,today){const p=state?.plan;return Boolean(
 // Raw ledger checks BEFORE helper functions that may normalize/rebuild a legacy
 // ledger. A genuine duplicate, negative or mismatched physical lot is not
 // permission to discard a week or fabricate an actual status.
-export function validateRolloverLedger(fridge,plan,{knownIds=null}={}){
+export function validateRolloverLedger(fridge,plan,{knownIds=null,knownUnits=null}={}){
  if(!fridge||fridge.v!==2||!Array.isArray(fridge.items)||!Number.isSafeInteger(fridge.revision)||fridge.revision<0)bad('rollover_invalid_fridge');
  // Legacy identity-only rows are valid physical cards but have no proven quantity.
  // Do not turn them into stock or invent mass. Native lot/positive consistency checks below still apply.
@@ -30,7 +30,13 @@ export function validateRolloverLedger(fridge,plan,{knownIds=null}={}){
  // Known canonical item quantities that have no corresponding positive lot
  // cannot be silently rebuilt when a finalized week was being tracked. Legacy
  // unverified unknown entries may remain without a recognized canonical ID.
- for(const [id,g] of physical)if(g>EPS&&typed(id)){if(!sum.has(id))bad('rollover_missing_typed_lot');if(Math.abs(g-sum.get(id))>EPS)bad('rollover_physical_mass_mismatch');}
+ for(const [id,g] of physical)if(g>EPS&&typed(id)){if(!sum.has(id)){
+  // V650 native inventory quarantines a known ID with an incompatible mass/volume unit.
+  // A sole identity with no raw lot is not available stock; retain this old physical card
+  // unchanged during closure, just as native inventory does. Never waive a true typed lot.
+  const rows=fridge.items.filter(x=>x.id===id),unit=knownUnits?.get(id),held=rows.length===1&&['g','ml','pcs'].includes(unit)&&['g','ml','pcs'].includes(rows[0].unit)&&(unit==='ml')!==(rows[0].unit==='ml');
+  if(held)continue;bad('rollover_missing_typed_lot');
+ }if(Math.abs(g-sum.get(id))>EPS)bad('rollover_physical_mass_mismatch');}
  return {events,lots:raw.lots};
 }
 function validateWeek(state,today){
@@ -39,7 +45,7 @@ function validateWeek(state,today){
  const recipes=new Set(),statuses=[];for(let di=0;di<7;di++){const a=plan.days[di],b=draft.days[di];if(!Array.isArray(a?.slots)||a.slots.length!==pattern.length||!Array.isArray(b?.slots)||b.slots.length!==pattern.length)bad('rollover_invalid_slots');for(let si=0;si<pattern.length;si++){
    const sl=a.slots[si],ref=b.slots[si];if(!sl?.dish||!ref?.dish||typeof sl.dish.id!=='string'||!sl.dish.id||recipes.has(sl.dish.id)||sl.dish.id!==ref.dish.id||sl.weekRequestId!==id||!Array.isArray(sl.plannedFactors)||sl.plannedFactors.length!==state.people?.length||sl.plannedFactors.some(f=>!positive(f))||!Array.isArray(ref.plannedFactors)||ref.plannedFactors.length!==sl.plannedFactors.length||ref.plannedFactors.some((f,j)=>Math.abs(f-sl.plannedFactors[j])>EPS)||![null,undefined,'eaten','skipped'].includes(sl.status))bad('rollover_invalid_meal');recipes.add(sl.dish.id);statuses.push({day:di,slot:si,status:sl.status??null});
  }}
- const knownIds=Array.isArray(state.productCatalog?.products)?new Set(state.productCatalog.products.map(p=>p.id)):null;const ledger=validateRolloverLedger(state.fridge,plan,{knownIds});for(const s of statuses){const actual=ledger.events.has('consume:'+id+':'+s.day+':'+s.slot);if(actual!==(s.status==='eaten'))bad('rollover_actual_event_mismatch');}
+ const products=Array.isArray(state.productCatalog?.products)?state.productCatalog.products:null,knownIds=products?new Set(products.map(p=>p.id)):null,knownUnits=products&&knownIds.size===products.length?new Map(products.map(p=>[p.id,p.unit])):null;const ledger=validateRolloverLedger(state.fridge,plan,{knownIds,knownUnits});for(const s of statuses){const actual=ledger.events.has('consume:'+id+':'+s.day+':'+s.slot);if(actual!==(s.status==='eaten'))bad('rollover_actual_event_mismatch');}
  return {plan,draft,id,pattern,ledger};
 }
 // snapshot receives cloned planned-only or confirmed-only slots. It must not
