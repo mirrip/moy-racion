@@ -12,12 +12,13 @@ function decode64(s){
  const read=()=>{let n=0,f=1;for(let i=0;i<8;i++){if(pos>=a.length)throw Error('truncated manifest');let k=a[pos++];n+=(k&127)*f;if(k<128){if(!Number.isSafeInteger(n))throw Error('invalid manifest value');return n}f*=128}throw Error('invalid manifest varint')};
  const rows=[];while(pos<a.length){let r=Array.from({length:9},read);r[5]--;let n=read();if(n>512)throw Error('bad ingredient count');r.push(Array.from({length:2*n},read));let m=read();if(m>512)throw Error('bad label product list');if(m)r.push(Array.from({length:m},read));rows.push(r)}return rows;
 }
-const rowCache=new WeakMap;
+const rowCache=new WeakMap,privateDecodedRows=new WeakSet;
 function manifestRows(m){
  if(rowCache.has(m))return rowCache.get(m);
- const rows=m.encoding==='uvarint-row-v1'?decode64(m.data):m.rows;
+ const compressed=m.encoding==='uvarint-row-v1',rows=compressed?decode64(m.data):m.rows;
  if(!Array.isArray(rows)||m.eligibleRows!==rows.length||m.invalid!==0||m.duplicate!==0)throw Error('incomplete manifest');
  for(const r of rows){if(!Array.isArray(r)||r.length<10||r.slice(0,9).some(x=>!finite(x))||!Number.isInteger(r[0])||!Number.isInteger(r[1])||!Number.isInteger(r[2])||r[7]<=0||r[8]<=0||!Number.isInteger(r[6])||r[6]<=0||r[6]>=16||!Array.isArray(r[9])||r[9].length%2!==0)throw Error('bad manifest row');const seen=new Set();for(let i=0;i<r[9].length;i+=2){const id=r[9][i],g=r[9][i+1];if(!Number.isInteger(id)||id<0||id>=m.products.length||seen.has(id)||!finite(g)||g<=0)throw Error('bad manifest ingredient');seen.add(id)}if(r[10]&&(!Array.isArray(r[10])||r[10].some(id=>!Number.isInteger(id)||id<0||id>=m.products.length)))throw Error('bad label list')}
+ if(compressed)privateDecodedRows.add(rows);
  rowCache.set(m,rows);return rows;
 }
 function weeklyGroupMember(p,k){if(k==='red')return !!(p.flags&32||p.id==='beef'||/говяд|свинин|баранин|телят|ягнят/i.test(p.name));if(k==='egg')return !!(p.flags&8||p.id==='eggs'||/яйц|яич/i.test(p.name));return false}
@@ -35,7 +36,9 @@ export function computeInventoryCapacity({manifest,catalog,payload}){
   const rows=manifestRows(manifest);
   // Price deliberately NOT filtered: store-price weighting is extra restriction;
   // ignoring all price ceilings keeps this upper optimistic, never lower.
-  for(const r of rows){const [equip,allergens,flags,diff,time,density,mask,massMilli,kcalMilli,g]=r;
+  // An empty wanted map cannot receive recipe bounds. Keep complete manifestRows validation above;
+ // only decoded, privately owned compressed rows may skip this output-free scan.
+ if(wanted.size||manifest.encoding!=='uvarint-row-v1'||!privateDecodedRows.has(rows))for(const r of rows){const [equip,allergens,flags,diff,time,density,mask,massMilli,kcalMilli,g]=r;
    if(equip&~(f.oven?3:1)||allergens&f.allergens||flags&DIET[f.diet]||f.density!=='any'&&density!==DENS.indexOf(f.density)||f.difficulty!==null&&diff>f.difficulty)continue;
    if(forbids.size){const labelIds=r[10]||g.filter((_,i)=>!(i%2));if(labelIds.some(i=>forbids.has(i)))continue}
    const mass=massMilli/1000,kcal=kcalMilli/1000;

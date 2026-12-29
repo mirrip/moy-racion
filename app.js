@@ -243,7 +243,7 @@ async function weeklyCollect({forceRefresh=false}={}){
   const map=(m,fn)=>Object.fromEntries(['b','l','d','s'].map(k=>[k,fn(k,pattern.find(x=>x[0]===k)?.[2]||0)]));
   ctx.wire.payload.legacySafety={person:main,mealNa:map('na',k=>naMeal(k)),mealSfa:map('sfa',(k,share)=>E*share/100*.1/9),mealSugar:SAFE.sugar_meal,daily,weekly:{fish:2,rare:(S.rareLog||[]).some(x=>Math.abs(Date.parse(plan.start)-Date.parse(x))<30*864e5)?0:1,egg:385,red:500}};
   
-  const [combinedCap591,capacityCompute591,capacityManifest591]=await Promise.all([import('./candidate-v587/joint-cap-stock.mjs'),import('./candidate-v587/compute-capacity.mjs'),import('./candidate-v587/capacity-manifest.mjs')]);
+  const [combinedCap591,capacityCompute591,capacityManifest591]=await Promise.all([import('./candidate-v587/joint-cap-stock.mjs'),import('./candidate-v587/compute-capacity.mjs?v=20261229-v661'),import('./candidate-v587/capacity-manifest.mjs')]);
   const computeProof591=({ctx:current,catalog})=>{const proof=capacityCompute591.computeInventoryCapacity({manifest:capacityManifest591.default,catalog,payload:current.wire.payload});/* Only independently checked full-client V2 proofs; unavailable manifest leaves original per-product quotas strict. Joint mass/energy proof remains separate. */return proof.ok===true&&proof.proofModel==='hydrator-mass-conservative-v2'?proof:{catalogVersion:catalog.version,products:{}};};
   ctx=combinedCap591.capCombinedStock(ctx,cat,computeProof591);
   combinedCap591.verifyCombinedStock(ctx,cat,computeProof591);
@@ -3345,7 +3345,7 @@ async function fridgeInputLimit609(p,contemplatedRaw,contemplatedUnit){
   if(!p||RacionStockIndex.archived.has(p.id))return null;
   const owner=S,revision=S.fridge.revision,initial=fridgeInputProfile609();
   if(!initial)return null;
-  const [m,capacity,manifest]=await Promise.all([weeklyImports(),import('./candidate-v587/compute-capacity.mjs'),import('./candidate-v587/capacity-manifest.mjs')]);
+  const [m,capacity,manifest]=await Promise.all([weeklyImports(),import('./candidate-v587/compute-capacity.mjs?v=20261229-v661'),import('./candidate-v587/capacity-manifest.mjs')]);
   const checked=fridgeInputProfile609();
   if(owner!==S||S.fridge.revision!==revision||!checked||checked.key!==initial.key||checked.catalog!==initial.catalog)return null;
   const {catalog,payload}=checked;
@@ -3827,7 +3827,7 @@ function viewSettings() {
     v.innerHTML = `${appbar(pg==='family'?'Семья':'Настройки', 'Профиль и приложение', {back: true})}
     <div class="settings-people">${S.people.map((p,i)=>{const t=personTargets(p);return `<button class="profile" data-person="${esc(p.id)}"><span class="mono">${esc(p.name.slice(0,1).toUpperCase())}</span><span><b>${esc(p.name)}</b><small>${i===0?'Владелец':'Участник'} · ${r0(t.E)} ккал в день</small></span>${ic('chev')}</button>`}).join('')}</div>${S.people.length<10?'<button class="btn ghost wide" id="st-add-root">Добавить человека</button>':''}
     ${pg==='family'?'':`<nav class="rows">${SET_PAGES.map(([k, t, s]) => `<button class="row" data-set="${k}"><span class="medal">${ic(SET_IC[k])}</span><span><b>${t}</b><small>${s}</small></span>${ic('chev', 'sm')}</button>`).join('')}</nav>
-    <p class="hint center">Мой рацион · версия 0.43.60</p>`}`;
+    <p class="hint center">Мой рацион · версия 0.43.61</p>`}`;
     v.querySelectorAll('[data-set]').forEach(b => b.onclick = () => { openSettingsPage(b.dataset.set); });
     v.querySelectorAll('[data-person]').forEach(b=>b.onclick=()=>editPerson(S.people.find(p=>p.id===b.dataset.person)));const add=$('#st-add-root');if(add)add.onclick=()=>editPerson(null);
     return;
