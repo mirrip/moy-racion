@@ -191,6 +191,17 @@ function consumeWeeklyReadyPulse(strip,todayIndex){
  if(ticket)try{paintWeeklyReadyPulse(ticket,S,strip,todayIndex,performance.now(),window.matchMedia('(prefers-reduced-motion: reduce)').matches);}catch{}
 }
 
+function rebaseBlankWeeklyDraft656(state,plan,date){
+ const iso=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x+'T00:00:00Z'))&&new Date(x+'T00:00:00Z').toISOString().slice(0,10)===x;
+ if(!iso(date)||!iso(plan?.start))return false;
+ if(plan.start>=date)return true; // do not touch current/same-day or intentional future start
+ if(state.plan!==plan||state.weeklyForecast||Object.keys(plan).sort().join(',')!=='days,len,meals,start'||plan.len!==7||![3,4,5].includes(plan.meals)||!Array.isArray(plan.days)||plan.days.length!==7||!Array.from(plan.days).every(day=>day&&Object.keys(day).length===1&&Object.hasOwn(day,'slots')&&Array.isArray(day.slots)&&day.slots.length===plan.meals&&Array.from(day.slots).every(slot=>slot===null)))return false;
+ const end=new Date(Date.parse(plan.start+'T00:00:00Z')+6*864e5).toISOString().slice(0,10),inWeek=d=>iso(d)&&d>=plan.start&&d<=end;
+ if(Object.keys(state.weeklyConfirmed||{}).some(inWeek)||Object.keys(state.shop?.bought||{}).some(k=>inWeek(k)&&state.shop.bought[k])||(Array.isArray(state.shop?.lastBought)&&state.shop.lastBought.some(inWeek)))return false;
+ for(const key of Object.keys(state.shop?.itemPurchases||{})){try{const id=JSON.parse(key);if(!Array.isArray(id)||!iso(id[0])||id[0]===plan.start)return false;}catch{return false;}}
+ if(state.shop?.receiptId&&!Array.isArray(state.shop.lastBought))return false;
+ plan.start=date;return true;
+}
 async function weeklyCollect({forceRefresh=false}={}){
  if(autoRun||autoCollect.pending||Object.values(S.settings.medical).some(Boolean))return;
  weeklyReadyPulseTicket=null;
@@ -215,7 +226,8 @@ async function weeklyCollect({forceRefresh=false}={}){
    if(weeklyCatalog().version!==RacionStockIndex.catalog.version)throw new ApiError('catalog_changed','Обновите приложение перед сбором.');
    if(RacionStockIndex.canonicalize(S.fridge).changed||(S.fridge.weeklyLots?.lots||[]).some(l=>m.migrateSameDayDry(l,weekDayNumber(menuToday()))!==l)){const savedStock=await verifiedMutation(()=>{normalizeStockIdentity();const raw=S.fridge.weeklyLots,now=weekDayNumber(menuToday());if(raw?.lots?.some(l=>m.migrateSameDayDry(l,now)!==l)){const updated={...raw,lots:raw.lots.map(l=>m.migrateSameDayDry(l,now))};S.fridge=m.attachWeeklyLedger(S.fridge,updated,weeklyCatalog());syncFridgeHome();}return true;});if(!savedStock)throw Error('Не удалось сохранить остатки. Рацион не изменён.');}
    if(job.cancelled||S!==owner||S.plan!==plan||apiIdentity()!==identity)throw staleRequest();
-   const cat=weeklyCatalog(),signature=weeklySignature(),price=weeklyPriceInputs(),today=weekDayNumber(menuToday()),allLots=S.collect.homeOn?m.readWeeklyPantry(S.fridge,cat,today).lots:[],archivedLots=stageArchiveEnabled()?allLots.filter(l=>STAGE_NO_RECIPE_IDS.has(l.id)):[],lots=allLots.filter(l=>!archivedLots.includes(l));
+   const collectionDate=menuToday();if(!rebaseBlankWeeklyDraft656(S,plan,collectionDate))throw Error('Дата рациона изменилась. Сохранённые данные не изменены; попробуйте собрать неделю ещё раз.');
+    const cat=weeklyCatalog(),signature=weeklySignature(),price=weeklyPriceInputs(),today=weekDayNumber(collectionDate),allLots=S.collect.homeOn?m.readWeeklyPantry(S.fridge,cat,today).lots:[],archivedLots=stageArchiveEnabled()?allLots.filter(l=>STAGE_NO_RECIPE_IDS.has(l.id)):[],lots=allLots.filter(l=>!archivedLots.includes(l));
   const budget=weeklyBudget();if(!Number.isFinite(budget)||budget<0||budget>500000)throw Error(weekWizardError({ok:false,reason:'invalid_budget'}));
   const request={start:plan.start,days:7,meals:plan.meals,filters:weeklyFilters(),targets:weeklyTargets(),weeklyBudget:budget>0?budget:500000,packageSizes:price.sizes,storePrices:price.prices};
   if(budget>0){const floor=provenWeeklyBudgetFloor640(cat,price.prices,request.targets);if(floor&&budget+1e-8<floor.threshold)throw Error(weekWizardError({ok:false,reason:'proven_budget_floor',minimum:floor.minimum}));}
@@ -236,7 +248,7 @@ async function weeklyCollect({forceRefresh=false}={}){
   ctx=combinedCap591.capCombinedStock(ctx,cat,computeProof591);
   combinedCap591.verifyCombinedStock(ctx,cat,computeProof591);
   const [v513,policy,chronology,diversity,recipes]=await Promise.all([import('./candidate-v517/frontend-v517.mjs'),import('./candidate-v513/app-client-bounds.mjs'),import('./candidate-v587/arrange-v589.mjs?v=20261229-v647'),import('./candidate-v513/weekly-diversity-v500.mjs'),import('./candidate-v513/recipe-hydrator.mjs')]);
-  const checkCurrent=()=>{if(job.cancelled||S!==owner||S.plan!==plan||apiIdentity()!==identity||weeklySignature()!==signature)throw staleRequest();};
+  const checkCurrent=()=>{if(job.cancelled||S!==owner||S.plan!==plan||apiIdentity()!==identity||weeklySignature()!==signature)throw staleRequest();if(menuToday()!==collectionDate)throw Error('Начался новый день. Рацион не сохранён; можно повторить сбор.');};
   checkCurrent();
   strict555.verifyStrictWire(ctx.strictStock,ctx.wire.payload);
   const recovery587=await import('./candidate-v587/weekly-recovery-v587.mjs?v=20261229-v639');
@@ -3748,7 +3760,7 @@ function viewSettings() {
     v.innerHTML = `${appbar(pg==='family'?'Семья':'Настройки', 'Профиль и приложение', {back: true})}
     <div class="settings-people">${S.people.map((p,i)=>{const t=personTargets(p);return `<button class="profile" data-person="${esc(p.id)}"><span class="mono">${esc(p.name.slice(0,1).toUpperCase())}</span><span><b>${esc(p.name)}</b><small>${i===0?'Владелец':'Участник'} · ${r0(t.E)} ккал в день</small></span>${ic('chev')}</button>`}).join('')}</div>${S.people.length<10?'<button class="btn ghost wide" id="st-add-root">Добавить человека</button>':''}
     ${pg==='family'?'':`<nav class="rows">${SET_PAGES.map(([k, t, s]) => `<button class="row" data-set="${k}"><span class="medal">${ic(SET_IC[k])}</span><span><b>${t}</b><small>${s}</small></span>${ic('chev', 'sm')}</button>`).join('')}</nav>
-    <p class="hint center">Мой рацион · версия 0.43.55</p>`}`;
+    <p class="hint center">Мой рацион · версия 0.43.56</p>`}`;
     v.querySelectorAll('[data-set]').forEach(b => b.onclick = () => { openSettingsPage(b.dataset.set); });
     v.querySelectorAll('[data-person]').forEach(b=>b.onclick=()=>editPerson(S.people.find(p=>p.id===b.dataset.person)));const add=$('#st-add-root');if(add)add.onclick=()=>editPerson(null);
     return;
