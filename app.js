@@ -149,9 +149,9 @@ function weeklyTargets(){
  });
 }
 function weeklyPriceInputs(catalog=weeklyCatalog()){
- const store=activeShopStore(),prices={},sizes={};if(S.priceSources.selected==='catalog'){for(const p of catalog.products){if(Number.isFinite(p.price)&&p.price>=0)prices[p.id]=p.price;const user=S.fridge.packs[RacionPantry.key(p)];if(user?.size>0)sizes[p.id]=user.size;}return {prices,sizes,store};}
+ const store=activeShopStore(),channel=['store','delivery'].includes(S.priceSources.channel)?S.priceSources.channel:null,prices={},sizes={};if(S.priceSources.selected==='catalog'){for(const p of catalog.products){if(Number.isFinite(p.price)&&p.price>=0)prices[p.id]=p.price;const user=S.fridge.packs[RacionPantry.key(p)];if(user?.size>0)sizes[p.id]=user.size;}return {prices,sizes,store,channel:null};}
  for(const p of catalog.products){const i=storeIngredient(p,store);if(Number.isFinite(i.price)&&i.price>=0)prices[p.id]=i.price;const user=S.fridge.packs[RacionPantry.key(p)];if(i.marketPack?.size>0)sizes[p.id]=i.marketPack.size;else if(user?.size>0)sizes[p.id]=user.size;}
- return {prices,sizes,store};
+ return {prices,sizes,store,channel};
 }
 function stockFailureMessage(detail,productName){
  if(!['mandatory_deadline_capacity_unavailable','mandatory_capacity_unavailable'].includes(detail?.reason)||!Array.isArray(detail.knownIssues))return null;
@@ -270,7 +270,7 @@ async function weeklyCollect({forceRefresh=false}={}){
   ctx=accepted.ctx;const {reply,draft}=accepted;
   const stockCards525=stockCapacity525.stockWarningCards(ctx,draft);if(stockCards525.length){for(const w of stockCards525){const i=draft.warnings.findIndex(x=>x.id===w.id);if(i>=0)draft.warnings[i]={...draft.warnings[i],message:w.message,code:w.code};else draft.warnings.push(w);}}
   for(const l of archivedLots){if(l.g>1e-5)draft.warnings.push({id:l.id,grams:l.g,lotId:l.lotId,code:'archived_product',message:'Продукт в архиве: в каталоге нет блюд. Не списан, проверьте срок и расход вне рациона.'});}
-  draft.compositionVersion=cat.version;draft.store=price.store;draft.profileSignature=m.weeklyProfileSignature(S);weeklyV513=v513;
+  draft.compositionVersion=cat.version;draft.store=price.store;draft.priceChannel=price.channel;draft.profileSignature=m.weeklyProfileSignature(S);weeklyV513=v513;
   setWeeklyLocalProgress('План проверен. Сохраняем неделю…');
   const committed=await verifiedMutation(()=>{checkCurrent();S=m.commitWeeklyForecast(S,draft,signature,ctx.wire.requestId);for(const d of S.plan.days)for(const sl of d.slots){rememberDish(sl.dish);}
    // Keep the existing site's safety checks, using authoritative family factors.
@@ -311,8 +311,18 @@ function weeklyPurchaseDateLabel(start,offset){
 }
 function weeklyPurchaseEstimate(original,p,store,d,grams){
  if(!(grams>1e-5))return {price:0,priceKnown:true};
- const exact=store===d.store&&original?.amount>0&&Number.isFinite(original.cost)&&original.cost>=0;const source=exact?null:storeIngredient(p,store);const base=exact?original.cost*grams/original.amount:source?.price!=null&&source.price!==''&&Number.isFinite(Number(source.price))?Number(source.price)*grams/1000:NaN;
- return Number.isFinite(base)&&base>=0?{price:base,priceKnown:true}:{price:0,priceKnown:false};
+ const exact=store===d.store&&original?.amount>0&&Number.isFinite(original.cost)&&original.cost>=0;
+ const knownChannel=['store','delivery'].includes(d.priceChannel),currentChannel=S.priceSources.channel,changed=knownChannel&&['store','delivery'].includes(currentChannel)&&d.priceChannel!==currentChannel;
+ // Do not infer the original channel of a legacy draft or change its accepted package plan.
+ // A prospective alternative channel quote is exact only for the same advertised whole package.
+ let currentExactPrice=null;
+ if(exact&&knownChannel&&['store','delivery'].includes(currentChannel)){
+  const q=d.ledger?.find(x=>x.id===p.id),size=original.packSize,n=Math.round(grams/size),offer=retailOffer(p.id,store);
+  if(q&&(!q.packMix||Array.isArray(q.packMix)&&(q.packMix.length===0||q.packMix.length===1&&q.packMix[0]?.grams===size&&q.packMix[0]?.count===q.packages))&&Number.isFinite(size)&&size>0&&q.packSize===size&&Number.isInteger(q.packages)&&q.packages>0&&Number.isFinite(original.amount)&&Math.abs(q.packages*size-original.amount)<=1e-5&&offer?.base===size&&Number.isSafeInteger(n)&&n>0&&n<=q.packages&&Math.abs(grams-n*size)<=1e-5&&Number.isSafeInteger(offer.price)&&offer.price>0&&Number.isSafeInteger(n*offer.price))currentExactPrice=n*offer.price/100;
+ }
+ if(changed&&currentExactPrice!==null)return {price:currentExactPrice,priceKnown:true};
+ const source=exact?null:storeIngredient(p,store);const base=exact?original.cost*grams/original.amount:source?.price!=null&&source.price!==''&&Number.isFinite(Number(source.price))?Number(source.price)*grams/1000:NaN;
+ return Number.isFinite(base)&&base>=0?{price:base,priceKnown:true,...(exact&&(!knownChannel||d.priceChannel!==currentChannel||currentExactPrice!==null&&Math.abs(currentExactPrice-base)>1e-8)?{planPrice:true}:{})}:{price:0,priceKnown:false};
 }
 function weeklyRemainingPurchaseTotals(store=activeShopStore(),purchaseRows=null){
  const d=currentWeekly();if(!d||!weeklyModules||d.safetyReview?.length||d.profileSignature!==weeklyModules.weeklyProfileSignature(S))return null;
@@ -323,7 +333,7 @@ function weeklyRemainingPurchaseTotals(store=activeShopStore(),purchaseRows=null
   const g=Math.max(0,original.amount-(bought[id]||0));if(g<=1e-5||physicallyCovered.has(id))continue;const p=weeklyProduct(id);
   rows.push(p?weeklyPurchaseEstimate(original,p,store,d,g):{price:0,priceKnown:false});
  }
- return {total:rows.reduce((n,x)=>n+x.price,0),unknown:rows.filter(x=>!x.priceKnown).length,count:rows.length};
+ return {total:rows.reduce((n,x)=>n+x.price,0),unknown:rows.filter(x=>!x.priceKnown).length,count:rows.length,planPrice:rows.some(x=>x.planPrice===true)};
 }
 function weeklyRemainingPurchaseNotice(store=activeShopStore(),purchaseRows=null){
  const totals=weeklyRemainingPurchaseTotals(store,purchaseRows);return totals?'На неделю осталось: '+(totals.count?shopSummary(totals,true):'0 ₽'):'';
@@ -375,7 +385,7 @@ function weeklyPurchaseRows(days,store,shared=null){
     const buy=r.ok&&t&&!confirmed&&!suppress?t.buy:0;
     const state=confirmed?'confirmed':suppress?'covered':!r.ok||at<offset?'overdue':buy>1e-5?'today':'future';
     const estimate=weeklyPurchaseEstimate(original,p,store,d,buy),displayGrams=confirmed||suppress?0:buy>1e-5?buy:v.grams,display=weeklyPurchaseEstimate(original,p,store,d,displayGrams);
-    rows.push({...common,key:RacionPantry.key(p)+'|'+v.lotId,packageId:v.lotId,missing:buy,buy,count:buy>0?1:0,pack:{size:v.packageGrams??v.grams,price:estimate.price},...estimate,displayPrice:display.price,displayPriceKnown:display.priceKnown,has:confirmed||suppress,purchaseState:state,physicalCover:suppress,
+    rows.push({...common,key:RacionPantry.key(p)+'|'+v.lotId,packageId:v.lotId,missing:buy,buy,count:buy>0?1:0,pack:{size:v.packageGrams??v.grams,price:estimate.price},...estimate,displayPrice:display.price,displayPriceKnown:display.priceKnown,displayPlanPrice:display.planPrice===true,has:confirmed||suppress,purchaseState:state,physicalCover:suppress,
       purchaseLabel:confirmed?'Куплено':suppress?'Есть дома':state==='overdue'?'Проверьте остаток · '+stockAmount(displayGrams,p):state==='future'?'Позже · '+stockAmount(displayGrams,p):null,
       amt:'1 уп. × '+stockAmount(v.packageGrams??v.grams,p)});
    }
@@ -392,7 +402,7 @@ function weeklyPurchaseRows(days,store,shared=null){
   let state=suppress?'covered':amount>1e-5?'today':remaining>1e-5?(dateState.state==='future'?'future':'overdue'):covered?'covered':(remainingUse[q.id]||0)<=1e-5?'confirmed':'verify';
   const estimate=weeklyPurchaseEstimate(original,p,store,d,amount),pack=q.packSize?{size:q.packSize,price:q.purchase>0?q.cost/q.packages:null}:null;
   const next=dateState.days.find(x=>x.day>offset),displayGrams=state==='today'?amount:state==='future'&&next?next.grams:state==='overdue'?Math.max(0,dateState.days[0]?.grams||remaining):0,display=state==='verify'?{price:0,priceKnown:false}:weeklyPurchaseEstimate(original,p,store,d,displayGrams);
-  rows.push({...common,key:RacionPantry.key(p),missing:amount,buy:amount,count:pack?Math.round(amount/pack.size):0,pack,...estimate,displayPrice:display.price,displayPriceKnown:display.priceKnown,
+  rows.push({...common,key:RacionPantry.key(p),missing:amount,buy:amount,count:pack?Math.round(amount/pack.size):0,pack,...estimate,displayPrice:display.price,displayPriceKnown:display.priceKnown,displayPlanPrice:display.planPrice===true,
    has:state==='covered'||state==='confirmed',purchaseState:state,physicalCover:suppress,
    purchaseLabel:state==='covered'?'Есть дома':state==='confirmed'?'Учтено':state==='future'&&next?'Позже · '+stockAmount(displayGrams,p):state==='overdue'?'Проверьте остаток · '+stockAmount(displayGrams,p):state==='verify'?'Проверьте остаток':null,
    amt:pack?Math.round(amount/pack.size)+' уп. × '+stockAmount(pack.size,p):stockAmount(amount,p)});
@@ -3120,8 +3130,16 @@ function stockAmount(amount,i) {
   return new Intl.NumberFormat('ru-RU',{maximumFractionDigits:3}).format(n)+' '+(pcs!==null?'шт.':volume?(amount>=1000?'л':'мл'):(amount>=1000?'кг':'г'));
 }
 function itemPurchaseId(days,row){return JSON.stringify(currentWeekly()?[S.plan.start,menuToday(),row.key,row.need.toFixed(5)]:[S.plan.start,days.map(dayDate),row.key,row.need.toFixed(5)]);}
-function confirmSinglePurchase(days,key){
- const row=shopList(days).find(x=>x.key===key);if(!row||row.has||!(row.buy>1e-5)||!S.shop.checked[key])return null;
+function weeklyQuoteChanged660(){const e=Error('Цена обновилась, подтвердите ещё раз.');e.code='weekly_quote_changed';return e;}
+function weeklyQuotePin660(row){
+ if(!row||row.has||!(row.buy>1e-5))return null;
+ return JSON.stringify([row.key,row.i?.id,row.i?.unit,row.packageId??null,row.buy,row.count??null,row.pack?.size??null,row.price,row.priceKnown===true,row.planPrice===true,row.displayPrice??row.price,row.displayPriceKnown??row.priceKnown,row.displayPlanPrice===true]);
+}
+function weeklyQuoteSet660(rows){return JSON.stringify(rows.map(weeklyQuotePin660).filter(x=>x!==null).sort());}
+function confirmSinglePurchase(days,key,expectedQuote){
+ const row=shopList(days).find(x=>x.key===key);
+ if(expectedQuote!==undefined&&weeklyQuotePin660(row)!==expectedQuote)throw weeklyQuoteChanged660();
+ if(!row||row.has||!(row.buy>1e-5)||!S.shop.checked[key])return null;
  const id=itemPurchaseId(days,row);if(S.shop.itemPurchases[id])return null;
  for(const [k,v] of Object.entries(S.shop.itemPurchases))if(!v||Date.now()-v.at>31*864e5)delete S.shop.itemPurchases[k];
  const outcome=currentWeekly()?weeklyReceiveRows([row]):RacionPantry.receiveItem(S.fridge,row,'item:'+id);if(!outcome)return null;const {receipt}=outcome;
@@ -3151,9 +3169,9 @@ function cancelSinglePurchase(id,expectedReceipt){
  if(kind==='weekly')weeklyUndoPurchase(x.receipt);else RacionPantry.undoItem(S.fridge,x.receipt);delete S.shop.itemPurchases[id];syncFridgeHome();save();
 }
 function purchaseSignature(rows,dates) { return S.plan.start+'|'+dates.join(',')+'|'+rows.map(r=>r.key+':'+r.need.toFixed(6)).join(';'); }
-function confirmShopping(days) {
+function confirmShopping(days,expectedQuote) {
   const dates=days.map(dayDate); if(!dates.length || dates.every(d=>S.shop.bought[d])) return null;
-  const rows=shopList(days); if(!rows.some(x=>x.buy>1e-5))return null; const result=currentWeekly()?weeklyReceiveRows(rows,days):RacionPantry.purchase(S.fridge,rows,purchaseSignature(rows,dates),dates);if(!result)return null;
+  const rows=shopList(days); if(expectedQuote!==undefined&&weeklyQuoteSet660(rows)!==expectedQuote)throw weeklyQuoteChanged660();if(!rows.some(x=>x.buy>1e-5))return null; const result=currentWeekly()?weeklyReceiveRows(rows,days):RacionPantry.purchase(S.fridge,rows,purchaseSignature(rows,dates),dates);if(!result)return null;
   const confirmedDates=localQualified(currentWeekly())?dates.filter(d=>d===menuToday()):dates;confirmedDates.forEach(d=>S.shop.bought[d]=true); S.shop.lastBought=confirmedDates; S.shop.receiptId=result.receipt.id; S.shop.checked={}; S.shop.range='all'; syncFridgeHome(); return result;
 }
 function undoShopping(expectedReceipt) {
@@ -3511,13 +3529,13 @@ function storeIngredient(i,store=activeShopStore(),offer=retailOffer(i.id,store)
 const shopMoney=n=>new Intl.NumberFormat('ru-RU',{maximumFractionDigits:0}).format(n)+' ₽';
 function shopTotals(rows){
  const uncovered=rows.filter(x=>!x.has&&(!x.purchaseState||x.buy>1e-5));
- return {total:uncovered.reduce((n,x)=>n+(x.price||0),0),unknown:uncovered.filter(x=>!x.priceKnown).length,count:uncovered.length};
+ return {total:uncovered.reduce((n,x)=>n+(x.price||0),0),unknown:uncovered.filter(x=>!x.priceKnown).length,count:uncovered.length,planPrice:uncovered.some(x=>x.planPrice===true)};
 }
-function shopSummary({total,unknown,count},hasDays){
+function shopSummary({total,unknown,count,planPrice},hasDays){
  if(!hasDays)return 'Составьте рацион для расчёта';
  if(!count)return 'Покупать ничего не нужно';
  if(unknown===count)return 'Не хватает цен для расчёта';
- return '≈ '+shopMoney(total)+(unknown?' · без цены: '+unknown+' поз.':'');
+ return '≈ '+shopMoney(total)+(planPrice?' · по плану':'')+(unknown?' · без цены: '+unknown+' поз.':'');
 }
 function storeHtml() {
  const id=activeShopStore();
@@ -3611,6 +3629,9 @@ function viewShoppingList() {
     v.innerHTML = `${appbar('Список покупок','Закупка',{back:true})}<section class="buycard"><h2 class="gt">${bd.length?'Всё собранное закуплено':'Нет продуктов к покупке'}</h2><p class="buysub">${bd.length ? `Закуплено: ${fmtDates(bd)}. ` : ''}Соберите следующие дни — список появится здесь</p><button class="btn primary" id="s-go">Собрать рацион</button></section>${undo}`;
     $('#s-go').onclick = goCollect; bindUndo(); bindFridge(); return; }
   const list=shopList(sel), total=list.reduce((sum,row)=>sum+row.price,0), unknownPrices=list.filter(row=>!row.has&&!(row.displayPriceKnown??row.priceKnown)).length, budget=+S.collect.budget||0,weekTotals=currentWeekly()?weeklyRemainingPurchaseTotals(activeShopStore(),list):null,purchaseNotice=weekTotals?'На неделю осталось: '+(weekTotals.count?shopSummary(weekTotals,true):'0 ₽'):'';
+  const quotedStore=activeShopStore(),quotedChannel=S.priceSources.channel,quotedWeekly=!!currentWeekly(),quotedRows=quotedWeekly?new Map(list.map(row=>[row.key,weeklyQuotePin660(row)])):null,quotedBatch=quotedWeekly?weeklyQuoteSet660(list):undefined;
+  const checkQuotedSource=()=>{if(quotedWeekly!==!!currentWeekly()||quotedWeekly&&(activeShopStore()!==quotedStore||S.priceSources.channel!==quotedChannel))throw weeklyQuoteChanged660();};
+  const quoteError=error=>{if(error?.cause?.code==='weekly_quote_changed'||error?.code==='weekly_quote_changed')render();toast(error.message);};
   const budgetPart = budget * sel.length / S.plan.len;
   const over = budgetPart && total > budgetPart;
   const ranges = split ? [['all', 'Всё сразу'], ['a', fmtDates(pend.slice(0, 3), true)], ['b', fmtDates(pend.slice(3), true)]] : [];
@@ -3621,7 +3642,7 @@ function viewShoppingList() {
    }
    if(done&&!currentWeekly())return '';
    const link=canBuy&&x.offer&&S.priceSources.channel==='delivery'?marketLink(x.offer.store,x.offer.url):'';
-   return `<li class="${checked?'done':''}${x.has?' has':''}"><button data-check="${esc(x.key)}"${canBuy?'':' disabled'} aria-pressed="${checked}" aria-label="${esc(x.name+': '+(canBuy?(checked?'убрать отметку':'отметить покупку'):(x.purchaseLabel||'покупка недоступна')))}"><span class="nm">${esc(x.name)}</span><span class="am">${esc(x.purchaseLabel||(x.has?'Есть дома':x.amt))}</span><span class="pr">${x.has?'0 ₽':displayKnown&&Number.isFinite(displayPrice)?(x.offer?new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB'}).format(displayPrice):'≈ '+r0(displayPrice)+' ₽'):'—'}</span></button>
+   return `<li class="${checked?'done':''}${x.has?' has':''}"><button data-check="${esc(x.key)}"${canBuy?'':' disabled'} aria-pressed="${checked}" aria-label="${esc(x.name+': '+(canBuy?(checked?'убрать отметку':'отметить покупку'):(x.purchaseLabel||'покупка недоступна')))}"><span class="nm">${esc(x.name)}</span><span class="am">${esc(x.purchaseLabel||(x.has?'Есть дома':x.amt))}</span><span class="pr">${x.has?'0 ₽':displayKnown&&Number.isFinite(displayPrice)?(x.offer?new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB'}).format(displayPrice):'≈ '+r0(displayPrice)+' ₽'+(x.displayPlanPrice?' · по плану':'')):'—'}</span></button>
    ${checked&&canBuy&&!x.has?`<button type="button" class="iconbtn" data-item-buy="${esc(x.key)}" aria-label="${esc('Подтвердить покупку: '+x.name)}">${ic('check')}</button>`:''}
    ${link?`<a class="linkbtn" href="${esc(link)}" target="_blank" rel="noopener noreferrer">Открыть товар</a>`:''}</li>`;
   };
@@ -3647,7 +3668,7 @@ function viewShoppingList() {
   v.querySelectorAll('[data-range]').forEach(b => b.onclick = () => { S.shop.range = b.dataset.range; save(); render(); });
   v.querySelectorAll('[data-shop-channel]').forEach(b=>b.onclick=()=>{S.priceSources.channel=b.dataset.shopChannel;save();render();});
   v.querySelectorAll('[data-check]').forEach(b=>b.onclick=()=>{const k=b.dataset.check,x=list.find(q=>q.key===k);if(!x||x.purchaseState&&!(x.buy>1e-5))return;S.shop.checked[k]=!S.shop.checked[k];save();render();});
-  v.querySelectorAll('[data-item-buy]').forEach(b=>b.onclick=async()=>{try{if(await verifiedMutation(()=>confirmSinglePurchase(sel,b.dataset.itemBuy))){render();setTimeout(()=>{if(S.ui.tab==='shopping-list')render();},5000);}}catch(error){toast(error.message);}});
+  v.querySelectorAll('[data-item-buy]').forEach(b=>b.onclick=async()=>{try{if(await verifiedMutation(()=>{checkQuotedSource();return confirmSinglePurchase(sel,b.dataset.itemBuy,quotedRows?.get(b.dataset.itemBuy));})){render();setTimeout(()=>{if(S.ui.tab==='shopping-list')render();},5000);}}catch(error){quoteError(error);}});
   v.querySelectorAll('[data-item-undo]').forEach(b=>b.onclick=async()=>{try{await verifiedMutation(()=>{cancelSinglePurchase(b.dataset.itemUndo,b.dataset.itemUndoReceipt);return true;});render();}catch(error){toast(error.message);}});
   const packaging=$('#shop-package-settings');if(packaging)packaging.onclick=()=>sheet('<h2>Фасовка продуктов</h2><div class="rows">'+list.map((x,index)=>`<button class="row" data-pack-product="${index}"><span>${esc(x.name)}</span>${ic('chev')}</button>`).join('')+'</div>',body=>body.querySelectorAll('[data-pack-product]').forEach(b=>b.onclick=()=>packageSheet(list[+b.dataset.packProduct].i)));
   $('#s-group').onclick = () => { S.shop.group = !S.shop.group; save(); render(); };
@@ -3656,7 +3677,7 @@ function viewShoppingList() {
   $('#s-copy').onclick = copy;
   $('#s-share').onclick = async () => { if (navigator.share) { try { await navigator.share({title: 'Список покупок', text: text()}); return; } catch (e) { if (e.name === 'AbortError') return; } } copy(); };
   if($('#s-prices'))$('#s-prices').onclick=()=>{S.ui.tab='prices';save();render();};
-  $('#s-bought').onclick=async()=>{try{if(!await verifiedMutation(()=>confirmShopping(sel)))return toast('Сегодня нет покупок к подтверждению. Проверьте даты в календаре.');render();$('#scroller').scrollTop=0;toast('Покупка учтена. Остатки упаковок — в холодильнике.');}catch(error){toast(error.message);}};
+  $('#s-bought').onclick=async()=>{try{if(!await verifiedMutation(()=>{checkQuotedSource();return confirmShopping(sel,quotedBatch);}))return toast('Сегодня нет покупок к подтверждению. Проверьте даты в календаре.');render();$('#scroller').scrollTop=0;toast('Покупка учтена. Остатки упаковок — в холодильнике.');}catch(error){quoteError(error);}};
   bindUndo();
 }
 function cheapen() {
@@ -3806,7 +3827,7 @@ function viewSettings() {
     v.innerHTML = `${appbar(pg==='family'?'Семья':'Настройки', 'Профиль и приложение', {back: true})}
     <div class="settings-people">${S.people.map((p,i)=>{const t=personTargets(p);return `<button class="profile" data-person="${esc(p.id)}"><span class="mono">${esc(p.name.slice(0,1).toUpperCase())}</span><span><b>${esc(p.name)}</b><small>${i===0?'Владелец':'Участник'} · ${r0(t.E)} ккал в день</small></span>${ic('chev')}</button>`}).join('')}</div>${S.people.length<10?'<button class="btn ghost wide" id="st-add-root">Добавить человека</button>':''}
     ${pg==='family'?'':`<nav class="rows">${SET_PAGES.map(([k, t, s]) => `<button class="row" data-set="${k}"><span class="medal">${ic(SET_IC[k])}</span><span><b>${t}</b><small>${s}</small></span>${ic('chev', 'sm')}</button>`).join('')}</nav>
-    <p class="hint center">Мой рацион · версия 0.43.59</p>`}`;
+    <p class="hint center">Мой рацион · версия 0.43.60</p>`}`;
     v.querySelectorAll('[data-set]').forEach(b => b.onclick = () => { openSettingsPage(b.dataset.set); });
     v.querySelectorAll('[data-person]').forEach(b=>b.onclick=()=>editPerson(S.people.find(p=>p.id===b.dataset.person)));const add=$('#st-add-root');if(add)add.onclick=()=>editPerson(null);
     return;
