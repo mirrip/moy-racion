@@ -2151,9 +2151,9 @@ function viewOnboard() {
   if (n === 1) {
     const st = S.settings, low = st.forbidden.map(w => String(w).toLowerCase()), custom = st.forbidden.filter(w => !ONB_DISLIKE.some(d => d.toLowerCase() === String(w).toLowerCase()));
     return `<section class="onb">${top(1)}<h1 class="gt">Что исключить?</h1>
-  <div class="onb-sec"><h4>Тип питания</h4><div class="chips">${DIET_LABELS.map(([k, t]) => `<button class="chip${st.diet === k ? ' on' : ''}" data-diet="${k}">${t}</button>`).join('')}</div></div>
-  <div class="onb-sec"><h4>Аллергии</h4><div class="chips">${ALLERGENS.map(([k, t]) => `<button class="chip${st.allergens.includes(k) ? ' on' : ''}" data-all="${k}">${esc(t)}</button>`).join('')}</div></div>
-  <div class="onb-sec"><h4>Не люблю</h4><div class="chips">${ONB_DISLIKE.map(w => `<button class="chip${low.includes(w.toLowerCase()) ? ' on' : ''}" data-dis="${esc(w)}">${w}</button>`).join('')}</div>
+  <div class="onb-sec"><h4>Тип питания</h4><div class="chips">${DIET_LABELS.map(([k, t]) => `<button class="chip${st.diet === k ? ' on' : ''}" data-diet="${k}" aria-pressed="${st.diet === k}">${t}</button>`).join('')}</div></div>
+  <div class="onb-sec"><h4>Аллергии</h4><div class="chips">${ALLERGENS.map(([k, t]) => `<button class="chip${st.allergens.includes(k) ? ' on' : ''}" data-all="${k}" aria-pressed="${st.allergens.includes(k)}">${esc(t)}</button>`).join('')}</div></div>
+  <div class="onb-sec"><h4>Не люблю</h4><div class="chips">${ONB_DISLIKE.map(w => `<button class="chip${low.includes(w.toLowerCase()) ? ' on' : ''}" data-dis="${esc(w)}" aria-pressed="${low.includes(w.toLowerCase())}">${w}</button>`).join('')}</div>
   <div class="onb-add"><input id="onb-forb" placeholder="Свой продукт, например, кабачки" enterkeyhint="done"><button class="btn ghost sm" id="onb-forb-add">Добавить</button></div>
   ${custom.length ? `<div class="chips">${custom.map(w => `<button class="chip x" data-rmforb="${esc(w)}">${esc(w)}</button>`).join('')}</div>` : ''}</div>
   ${next('onb-next')}</section>`;
@@ -4022,7 +4022,7 @@ function viewSettings() {
     v.innerHTML = `${appbar(pg==='family'?'Семья':'Настройки', 'Профиль и приложение', {back: true})}
     <div class="settings-people">${S.people.map((p,i)=>{const t=personTargets(p);return `<button class="profile" data-person="${esc(p.id)}"><span class="mono">${esc(p.name.slice(0,1).toUpperCase())}</span><span><b>${esc(p.name)}</b><small>${i===0?'Владелец':'Участник'} · ${r0(t.E)} ккал в день</small></span>${ic('chev')}</button>`}).join('')}</div>${S.people.length<10?'<button class="btn ghost wide" id="st-add-root">Добавить человека</button>':''}
     ${pg==='family'?'':`<nav class="rows">${SET_PAGES.map(([k, t, s]) => `<button class="row" data-set="${k}"><span class="medal">${ic(SET_IC[k])}</span><span><b>${t}</b><small>${s}</small></span>${ic('chev', 'sm')}</button>`).join('')}</nav>
-    <p class="hint center">Мой рацион · версия 0.43.75</p>`}`;
+    <p class="hint center">Мой рацион · версия 0.43.76</p>`}`;
     v.querySelectorAll('[data-set]').forEach(b => b.onclick = () => { openSettingsPage(b.dataset.set); });
     v.querySelectorAll('[data-person]').forEach(b=>b.onclick=()=>editPerson(S.people.find(p=>p.id===b.dataset.person)));const add=$('#st-add-root');if(add)add.onclick=()=>editPerson(null);
     return;
