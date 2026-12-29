@@ -2749,6 +2749,20 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 :root #view[data-page="analytics"] .analytics-dynamics664 h3::after{left:100%;background:radial-gradient(circle at 100% 100%,transparent 7.5px,var(--analytics-notch670) 8px);}
 :root #view[data-page="analytics"] .analytics-dynamics664 .insight-trend{height:136px;min-height:136px;margin-top:3px;padding-top:4px;padding-bottom:0;}
 
+/* V671: progress plot retains 136px bars and V670 notch. Date footer is separate. */
+:root #view[data-page="analytics"] .analytics-dynamics664 .analytics-chart-frame671{--analytics-plot671:136px;--analytics-date-foot671:62px;--analytics-axis671:23px;position:relative;box-sizing:border-box;min-width:0;width:100%;margin-top:-1.9px;padding-inline:var(--analytics-axis671);}
+:root #view[data-page="analytics"] .analytics-chart-frame671[data-unit-days="1"]{--analytics-date-foot671:30px;}
+:root #view[data-page="analytics"] .analytics-chart-grid671{position:absolute;inset:0 var(--analytics-axis671) auto;height:var(--analytics-plot671);box-sizing:content-box;border-bottom:1px solid #abc19150;pointer-events:none;z-index:0;}
+:root #view[data-page="analytics"] .analytics-grid-line671{position:absolute;left:0;right:0;top:var(--analytics-grid-top671);height:0;border-top:1px solid #abc19124;}
+:root #view[data-page="analytics"] .analytics-grid-line671>span{position:absolute;top:0;transform:translateY(-50%);font:500 8px/1 var(--body);font-variant-numeric:tabular-nums;color:#b5c7b1;opacity:.72;white-space:nowrap;}
+:root #view[data-page="analytics"] .analytics-grid-line671>span:first-child{right:calc(100% + 3px);}
+:root #view[data-page="analytics"] .analytics-grid-line671>span:last-child{left:calc(100% + 3px);}
+:root #view[data-page="analytics"] .analytics-dynamics664 .analytics-chart-frame671>.insight-trend{position:relative;width:100%;height:auto;min-height:calc(var(--analytics-plot671) + var(--analytics-date-foot671) + 5px);margin:0;padding:0;align-items:flex-start;border:0;overflow-x:auto;overflow-y:hidden;box-sizing:border-box;scrollbar-width:thin;z-index:1;}
+:root #view[data-page="analytics"] .analytics-dynamics664 .analytics-chart-frame671 .analytics-week-point664{height:calc(var(--analytics-plot671) + var(--analytics-date-foot671) + 5px);justify-content:flex-start;align-items:center;}
+:root #view[data-page="analytics"] .analytics-dynamics664 .analytics-chart-frame671 .analytics-week-point664>.trend-track{flex:0 0 var(--analytics-plot671);height:var(--analytics-plot671);min-height:var(--analytics-plot671);max-height:var(--analytics-plot671);}
+:root #view[data-page="analytics"] .analytics-dynamics664 .analytics-trend-date671{display:block;flex:0 0 auto;writing-mode:vertical-rl;transform:rotate(180deg);margin:5px 0 0;width:11px;max-width:11px;font:400 8px/11px var(--body);font-variant-numeric:tabular-nums;white-space:nowrap;color:#c1d0b9;opacity:.8;pointer-events:none;}
+:root #view[data-page="analytics"] .analytics-dynamics664 .analytics-chart-frame671>.insight-trend>.hint{margin-top:28px;position:relative;z-index:1;}
+
 </style>
 </head><body>
 <a class="skip-link" href="#view">К содержимому</a>
@@ -2762,10 +2776,10 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 <script src="packaging-data.js?v=1797949990"></script>
 <script src="pantry.js?v=1797949990"></script>
 <script src="stock-index-v585.js?v=20261229-v651"></script>
-<script src="atelier.js?v=20261229-v670"></script>
+<script src="atelier.js?v=20261230-v671"></script>
 <script src="monthly-packs.js?v=1797949990"></script>
 <script src="dish-photos.js?v=1797949990"></script>
 <script src="pack-photos.js?v=1797949990"></script>
-<script type="module" src="main-idb-bootstrap-v579.mjs" data-racion-main-bootstrap data-state-key="moy-racion-v1" data-app-src="app.js?v=20261229-v670"></script>
+<script type="module" src="main-idb-bootstrap-v579.mjs" data-racion-main-bootstrap data-state-key="moy-racion-v1" data-app-src="app.js?v=20261230-v671"></script>
 </body>
 </html>
