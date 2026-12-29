@@ -3760,7 +3760,7 @@ function viewSettings() {
     v.innerHTML = `${appbar(pg==='family'?'Семья':'Настройки', 'Профиль и приложение', {back: true})}
     <div class="settings-people">${S.people.map((p,i)=>{const t=personTargets(p);return `<button class="profile" data-person="${esc(p.id)}"><span class="mono">${esc(p.name.slice(0,1).toUpperCase())}</span><span><b>${esc(p.name)}</b><small>${i===0?'Владелец':'Участник'} · ${r0(t.E)} ккал в день</small></span>${ic('chev')}</button>`}).join('')}</div>${S.people.length<10?'<button class="btn ghost wide" id="st-add-root">Добавить человека</button>':''}
     ${pg==='family'?'':`<nav class="rows">${SET_PAGES.map(([k, t, s]) => `<button class="row" data-set="${k}"><span class="medal">${ic(SET_IC[k])}</span><span><b>${t}</b><small>${s}</small></span>${ic('chev', 'sm')}</button>`).join('')}</nav>
-    <p class="hint center">Мой рацион · версия 0.43.56</p>`}`;
+    <p class="hint center">Мой рацион · версия 0.43.57</p>`}`;
     v.querySelectorAll('[data-set]').forEach(b => b.onclick = () => { openSettingsPage(b.dataset.set); });
     v.querySelectorAll('[data-person]').forEach(b=>b.onclick=()=>editPerson(S.people.find(p=>p.id===b.dataset.person)));const add=$('#st-add-root');if(add)add.onclick=()=>editPerson(null);
     return;
@@ -3853,6 +3853,101 @@ function viewSettings() {
 // This does not grant or change server authorization; the next collection
 // still uses the unchanged key validation and weekly endpoint.
 async function ownerResetAllowed(){return !MINI_APP&&S.onboarded===true&&Array.isArray(S.people)&&S.people.length>0;}
+function ownerResetActualDay657(expected,di,today){
+ const d=expected.days[di],date=addDays(expected.start,di),eaten=d.slots.map((sl,i)=>sl?.status==='eaten'?i:-1).filter(i=>i>=0);
+ if(!eaten.length)return null;
+ const requestId=typeof expected.weekRequestId==='string'&&expected.weekRequestId?expected.weekRequestId:null;
+ const record={requestId,date,eatenSlots:eaten,status:'unknown',reason:'unbound_request'};
+ if(!requestId||date>today)return record;
+ try{
+  const draft=currentWeekly(),events=S.fridge?.weeklyLots?.eventIds,ids=S.people.map(p=>p.id),profile=weeklyModules?.weeklyProfileSignature(S);
+  const sourceIds=typeof profile==='string'&&profile?JSON.parse(profile)?.people?.map(p=>p.id):null,version=weeklyCatalog()?.version;
+  if(!Array.isArray(sourceIds)||JSON.stringify(sourceIds)!==JSON.stringify(ids)||typeof version!=='string'||!version||!localQualified(draft)||draft.safetyReview?.length||draft.profileSignature!==profile||draft.requestId!==requestId||draft.start!==expected.start||draft.meals!==expected.meals||draft.len!==expected.len||draft.compositionVersion!==weeklyCatalog()?.version||!Array.isArray(draft.components)||!ids.length||ids.some(id=>typeof id!=='string'||!id)||new Set(ids).size!==ids.length)return {...record,reason:'unbound_native_history'};
+  if(!Array.isArray(events)||events.some(id=>typeof id!=='string'||!id)||new Set(events).size!==events.length||d.slots.some((sl,si)=>events.includes('consume:'+requestId+':'+di+':'+si)!==(sl?.status==='eaten')))return {...record,reason:'unverified_consumption'};
+  for(const si of eaten){
+   const sl=d.slots[si],ref=draft.days?.[di]?.slots?.[si],meta=sl.dish?.weeklyFactors,fs=sl.plannedFactors;
+   if(!ref||sl.weekRequestId!==requestId||ref.weekRequestId!==requestId||!sl.dish?.id||ref.dish?.id!==sl.dish.id||meta?.id!==requestId||meta.slot!==si||meta.profile!==profile||!Array.isArray(fs)||fs.length!==ids.length||fs.some(v=>!Number.isFinite(v)||v<=0)||JSON.stringify(fs)!==JSON.stringify(meta.values)||JSON.stringify(fs)!==JSON.stringify(ref.plannedFactors)||JSON.stringify(sl.dish.ing)!==JSON.stringify(ref.dish.ing))return {...record,reason:'unverified_meal'};
+  }
+  if(draft.components.some(x=>!x||!Number.isInteger(x.day)||x.day<0||x.day>=expected.len||!Number.isInteger(x.slot)||x.slot<0||x.slot>=expected.meals||!Number.isInteger(x.person)||x.person<0||x.person>=ids.length||typeof x.id!=='string'||!x.id||!Number.isFinite(x.grams)||x.grams<=0))return {...record,reason:'unverified_components'};
+  const ate={...structuredClone(d),slots:d.slots.map(sl=>{if(sl?.status!=='eaten')return null;const copy=structuredClone(sl);delete copy.unsafe;return copy;})};
+  const addons=draft.components.filter(x=>x.day===di&&eaten.includes(x.slot)).map(x=>{const p=weeklyProduct(x.id);if(!p)throw Error('missing_component');return {pid:ids[x.person],ing:{...p,g:x.grams},g:x.grams};});
+  const snapshot=analyticsSnapshot(expected,ate,di,false,null,addons);
+  if(snapshot?.date!==date||Object.keys(snapshot.people||{}).length!==ids.length||ids.some(id=>snapshot.people[id]?.filled!==eaten.length))return {...record,reason:'unverified_snapshot'};
+  return {requestId,date,eatenSlots:eaten,status:'confirmed_consumed',snapshot,compositionVersion:draft.compositionVersion,referenceAtReset:true};
+ }catch{return {...record,reason:'unverified_snapshot'};}
+}
+// JSON persistence is the native history boundary. Intern the immutable
+// reference rows once, while retaining every observed date and request.
+function ownerResetPack657(snapshot){try{
+ const clean=JSON.parse(JSON.stringify(snapshot)),people=Object.entries(clean.people||{});
+ const shared={meals:clean.meals,people:Object.fromEntries(people.map(([id,p])=>[id,{name:p.name,targets:p.targets,limits:p.limits}]))};
+ const day={people:Object.fromEntries(people.map(([id,p])=>[id,{values:p.values,missing:p.missing,filled:p.filled}]))};
+ if(Object.hasOwn(clean,'macroIntervals525'))day.macroIntervals525=clean.macroIntervals525;
+ const roundtrip=ownerResetUnpack657(shared,clean.date,day);
+ if(JSON.stringify(roundtrip)!==JSON.stringify(clean))return null;
+ return {shared,day};
+ }catch{return null;}
+}
+function ownerResetUnpack657(shared,date,day,expectedFilled=null){
+ const object=x=>!!x&&typeof x==='object'&&!Array.isArray(x),number=x=>typeof x==='number'&&Number.isFinite(x)&&x>=0,amount=x=>x===null||number(x),macros=['kcal','p','f','c'];
+ if(!object(shared)||![3,4,5].includes(shared.meals)||!object(shared.people)||!object(day)||!object(day.people))return null;
+ const ids=Object.keys(shared.people);if(!ids.length||ids.some(id=>!id)||ids.length!==Object.keys(day.people).length||ids.some(id=>!Object.hasOwn(day.people,id)))return null;
+ const count=expectedFilled===null?day.people[ids[0]]?.filled:expectedFilled;
+ if(!Number.isInteger(count)||count<=0||count>shared.meals)return null;
+ for(const id of ids){
+  const p=shared.people[id],r=day.people[id];
+  if(!object(p)||typeof p.name!=='string'||!object(p.targets)||!Object.hasOwn(p,'limits')||p.limits!==null&&!object(p.limits)||!object(r)||!object(r.values)||!object(r.missing)||r.filled!==count)return null;
+  const keys=Object.keys(r.values),targetKeys=Object.keys(p.targets);
+  if(!keys.length||keys.some(k=>!k||!amount(r.values[k]))||targetKeys.some(k=>!k||!Object.hasOwn(r.values,k)||!amount(p.targets[k]))||macros.some(k=>!Object.hasOwn(r.values,k)||!Object.hasOwn(p.targets,k))||Object.entries(r.missing).some(([k,v])=>!Object.hasOwn(r.values,k)||typeof v!=='boolean'))return null;
+  if(p.limits!==null){
+   const limitKeys=Object.keys(p.limits);
+   if(limitKeys.length!==keys.length||keys.some(k=>!Object.hasOwn(p.limits,k)))return null;
+   for(const v of Object.values(p.limits))if(!object(v)||!Object.hasOwn(v,'min')||!Object.hasOwn(v,'max')||!amount(v.min)||!amount(v.max)||typeof v.note!=='string'||typeof v.source!=='string')return null;
+  }
+ }
+ if(Object.hasOwn(day,'macroIntervals525')){
+  const ranges=day.macroIntervals525;
+  if(!object(ranges)||Object.keys(ranges).length!==ids.length||ids.some(id=>!Object.hasOwn(ranges,id)||!macros.every(k=>number(ranges[id]?.min?.[k])&&number(ranges[id]?.max?.[k])&&ranges[id].max[k]>=ranges[id].min[k])))return null;
+ }
+ const snapshot={date,meals:shared.meals,people:Object.fromEntries(ids.map(id=>{const p=shared.people[id],r=day.people[id];return [id,{name:p.name,values:r.values,missing:r.missing,targets:p.targets,limits:p.limits,filled:r.filled}];}))};
+ if(Object.hasOwn(day,'macroIntervals525'))snapshot.macroIntervals525=day.macroIntervals525;
+ return snapshot;
+}
+function ownerResetActualRecord657(archive,requestId,date){
+ const req=archive?.requests?.[JSON.stringify(requestId)],row=req?.days?.[date];if(!row)return null;
+ const {eatenSlots,status,reason}=row;
+ const slots=Array.isArray(eatenSlots)&&eatenSlots.length>0&&eatenSlots.every((i,j)=>Number.isInteger(i)&&i>=0&&(j===0||i>eatenSlots[j-1]))?[...eatenSlots]:[];
+ if(status!=='confirmed_consumed')return {requestId,date,eatenSlots:slots,status:'unknown',reason:typeof reason==='string'&&reason?reason:'unverified_archive'};
+ try{const shared=Number.isInteger(row.table)&&row.table>=0?archive.tables?.[row.table]:null;const snapshot=shared&&slots.length&&slots.every(i=>i<shared.meals)&&typeof row.compositionVersion==='string'&&row.compositionVersion&&ownerResetUnpack657(shared,date,row,slots.length);if(snapshot)return {requestId,date,eatenSlots:slots,status,snapshot:structuredClone(snapshot),compositionVersion:row.compositionVersion,referenceAtReset:true};}catch{}
+ return {requestId,date,eatenSlots:slots,status:'unknown',reason:'unverified_archive'};
+}
+function ownerResetArchive657(expected,completed,today){
+ const old=S.ownerTestResetHistory||[],actual=S.ownerTestResetActualDays||{v:1,tables:[],requests:{}};
+ if(!Array.isArray(old)||actual?.v!==1||!Array.isArray(actual.tables)||!actual.requests||typeof actual.requests!=='object'||Array.isArray(actual.requests))throw Error('Не удалось сохранить историю сброса. Рацион не изменён.');
+ const next=[...old],tableIndex=new Map(actual.tables.map((x,i)=>[JSON.stringify(x),i])),archive={v:1,tables:[...actual.tables],requests:{...actual.requests}};
+ const comparable=r=>JSON.stringify([r.date,r.slot,r.meal,r.status,r.recipe,r.factors,r.requestId]);
+ const key=r=>r.requestId?JSON.stringify([r.requestId,r.date,r.slot]):null;
+ const existing=new Map();
+ for(const r of old){const k=r&&key(r);if(k){const prior=existing.get(k);if(existing.has(k)&&prior!==comparable(r))existing.set(k,null);else if(!existing.has(k))existing.set(k,comparable(r));}}
+ for(const r of completed){const k=key(r),v=comparable(r);if(k&&existing.has(k)){if(existing.get(k)!==v)throw Error('История сброса противоречива. Рацион не изменён.');continue;}next.push(r);if(k)existing.set(k,v);}
+ for(const di of expected.days.keys()){
+  let record=ownerResetActualDay657(expected,di,today);if(!record)continue;
+  if(!record.requestId){const row=completed.find(r=>!r.requestId&&r.date===record.date&&r.slot===record.eatenSlots[0]&&r.status==='eaten');if(row&&next.includes(row))row.actualDay657=record;continue;}
+  const k=JSON.stringify(record.requestId),priorReq=archive.requests[k],req=priorReq?{...priorReq,days:{...priorReq.days}}:{days:{}};
+  if(Object.hasOwn(req.days,record.date)){
+   const prior=ownerResetActualRecord657(archive,record.requestId,record.date);
+   if(JSON.stringify(prior?.eatenSlots)!==JSON.stringify(record.eatenSlots))throw Error('История сброса противоречива. Рацион не изменён.');
+   if(prior?.status==='confirmed_consumed'&&record.status==='confirmed_consumed'){const a=ownerResetPack657(prior.snapshot),b=ownerResetPack657(record.snapshot);if(!a||!b||prior.compositionVersion!==record.compositionVersion||a.shared.meals!==b.shared.meals||JSON.stringify(a.day)!==JSON.stringify(b.day))throw Error('История сброса противоречива. Рацион не изменён.');}continue;
+  }
+  let packed=record.status==='confirmed_consumed'?ownerResetPack657(record.snapshot):null;
+  if(record.status==='confirmed_consumed'&&!packed)record={...record,status:'unknown',reason:'unverified_snapshot_shape'};
+  let table=null;
+  if(packed){const sig=JSON.stringify(packed.shared);if(!tableIndex.has(sig)){tableIndex.set(sig,archive.tables.length);archive.tables.push(packed.shared);}table=tableIndex.get(sig);}
+  req.days[record.date]=packed?{eatenSlots:record.eatenSlots,status:record.status,compositionVersion:record.compositionVersion,table,...packed.day}:{eatenSlots:record.eatenSlots,status:'unknown',reason:record.reason};
+  archive.requests[k]=req;
+ }
+ S.ownerTestResetHistory=next;S.ownerTestResetActualDays=archive;
+}
 function ownerClearCurrentRation(expected){
  requireVerifiedMutation();if(S.plan!==expected||!expected?.days?.some(d=>d.slots.some(Boolean)))return false;
  const today=menuToday(),completed=[];let dates=[];
@@ -3866,7 +3961,7 @@ function ownerClearCurrentRation(expected){
  }
  // Completed actions remain in durable local history; the latest discarded full
  // plan is separately recoverable for QA, never reintroduced as active meals.
- S.ownerTestResetHistory=[...(S.ownerTestResetHistory||[]),...completed];
+ ownerResetArchive657(expected,completed,today);
  S.ownerTestResetBackup={at:Date.now(),plan:structuredClone(expected),forecast:structuredClone(S.weeklyForecast||null),shop:structuredClone(S.shop),confirmed:structuredClone(Object.fromEntries(dates.filter(d=>S.weeklyConfirmed?.[d]).map(d=>[d,S.weeklyConfirmed[d]]))),prior:structuredClone(S.weeklyPrior||null),priorApproved:!!S.weeklyPriorApproved};
  S.plan=null;S.feed=null;delete S.weeklyForecast;delete S.weeklyLastConnection;delete S.weeklyPrior;delete S.weeklyPriorApproved;delete S.weeklyPurchaseUndo;
  // Reset only shopping-view flags and pending undo. Actual purchases, their
