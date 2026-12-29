@@ -2730,6 +2730,25 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 :root #view[data-page="analytics"] .analytics-dynamics664 .analytics-week-point664[data-trend-state="unknown"]>.trend-track::after{content:"";position:absolute;bottom:2px;left:1px;width:6px;height:4px;border:1px dashed #9eb9a3;border-radius:1px;box-sizing:border-box}
 :root #view[data-page="analytics"] .analytics-dynamics664 .analytics-week-point664:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
 
+
+/* V670 main analytics layout only; true SVG and event hooks unchanged. */
+:root #view[data-page="analytics"] .analytics-overview664.analytics-rings664{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:0;margin:0 0 10px;width:100%;min-width:0;}
+:root #view[data-page="analytics"] .analytics-ring-card670{display:grid;grid-template-rows:auto minmax(0,1fr);justify-items:center;align-content:stretch;align-items:center;gap:4px;box-sizing:border-box;width:100%;min-width:0;min-height:0;aspect-ratio:1/1;margin:0;padding:10px 8px;}
+:root #view[data-page="analytics"] .analytics-ring-card670 h3{margin:0;font:600 13px/1.2 var(--body);text-align:center;}
+:root #view[data-page="analytics"] .analytics-ring-card670 .analytics-svg-ring668{width:auto;height:100%;max-width:100%;max-height:100%;aspect-ratio:1/1;justify-self:center;align-self:center;}
+@supports(width:1cqw){
+ :root #view[data-page="analytics"] .analytics-ring-card670 .analytics-svg-ring668{width:min(calc(100cqw - 24px),126px);height:min(calc(100cqw - 24px),126px);max-width:100%;max-height:100%;}
+}
+/* Compact centered notch, dark green; plot height 104 → 136px (~+30.8%).
+   Concave upper flares connect the rounded tab to the card top. */
+:root #view[data-page="analytics"] .analytics-dynamics664{--analytics-notch670:#0d2b24;position:relative;padding:22px 8px 8px;overflow:visible;}
+:root #view[data-page="analytics"] .analytics-dynamics664 h3{position:absolute;top:-1px;left:50%;transform:translateX(-50%);z-index:1;min-width:76px;padding:4px 10px 5px;background:var(--analytics-notch670);border-radius:0 0 9px 9px;font:600 11px/1.1 var(--body);white-space:nowrap;margin:0;text-align:center;}
+:root #view[data-page="analytics"] .analytics-dynamics664 h3::before,
+:root #view[data-page="analytics"] .analytics-dynamics664 h3::after{content:"";position:absolute;top:0;width:8px;height:8px;pointer-events:none;}
+:root #view[data-page="analytics"] .analytics-dynamics664 h3::before{right:100%;background:radial-gradient(circle at 0 100%,transparent 7.5px,var(--analytics-notch670) 8px);}
+:root #view[data-page="analytics"] .analytics-dynamics664 h3::after{left:100%;background:radial-gradient(circle at 100% 100%,transparent 7.5px,var(--analytics-notch670) 8px);}
+:root #view[data-page="analytics"] .analytics-dynamics664 .insight-trend{height:136px;min-height:136px;margin-top:3px;padding-top:4px;padding-bottom:0;}
+
 </style>
 </head><body>
 <a class="skip-link" href="#view">К содержимому</a>
@@ -2743,10 +2762,10 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 <script src="packaging-data.js?v=1797949990"></script>
 <script src="pantry.js?v=1797949990"></script>
 <script src="stock-index-v585.js?v=20261229-v651"></script>
-<script src="atelier.js?v=20261229-v669"></script>
+<script src="atelier.js?v=20261229-v670"></script>
 <script src="monthly-packs.js?v=1797949990"></script>
 <script src="dish-photos.js?v=1797949990"></script>
 <script src="pack-photos.js?v=1797949990"></script>
-<script type="module" src="main-idb-bootstrap-v579.mjs" data-racion-main-bootstrap data-state-key="moy-racion-v1" data-app-src="app.js?v=20261229-v669"></script>
+<script type="module" src="main-idb-bootstrap-v579.mjs" data-racion-main-bootstrap data-state-key="moy-racion-v1" data-app-src="app.js?v=20261229-v670"></script>
 </body>
 </html>
