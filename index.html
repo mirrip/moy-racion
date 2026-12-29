@@ -2599,6 +2599,48 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
  :root #view[data-page="plan"] .plan-date-strip .daychip{transition:none!important;}
 }
 
+/* V664 analytics presentation only. Original themes and shared widgets remain unchanged. */
+:root #view[data-page="analytics"]>.analytics-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 12px;}
+:root #view[data-page="analytics"] .analytics-overview664,
+:root #view[data-page="analytics"] .analytics-dynamics664{width:100%;min-width:0;box-sizing:border-box;padding:14px 12px;margin:0 0 10px;}
+.analytics-rings664{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;text-align:center;}
+.analytics-ring-block664{min-width:0;display:grid;justify-items:center;align-content:start;gap:8px;}
+.analytics-ring-block664 h3,.analytics-dynamics664 h3{margin:0;font:600 15px/1.35 var(--body);color:inherit;}
+:root .analytics-ring-block664 .insight-ring{width:min(100%,126px);padding:7px;box-sizing:border-box;}
+:root .analytics-ring-block664 .insight-ring b{font-size:clamp(23px,7vw,35px);}
+:root .analytics-ring-block664 .insight-ring b small{font-size:14px;}
+:root .analytics-ring-block664 .insight-ring span{font-size:clamp(9px,2.7vw,11px);margin-top:5px;}
+.analytics-ring-count664{display:grid;gap:3px;font-size:10px;line-height:1.35;color:#beceb3;overflow-wrap:anywhere;}
+.analytics-ring-key664{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 12px;margin:12px 0 2px;font-size:10px;color:#beceb3;}
+.analytics-ring-key664>span{display:inline-flex;align-items:center;gap:4px;}
+.analytics-ring-key664 .dot{display:inline-block;width:7px;height:7px;border-radius:50%;}
+.analytics-ring-key664 .dot.normal{background:#a6c59a;}
+.analytics-ring-key664 .dot.low{background:#dfc384;}
+.analytics-ring-key664 .dot.high{background:#cc9587;}
+.analytics-overview664 .insight-caption{margin:7px 0 0;text-align:center;}
+.analytics-dynamics664 .insight-trend{width:100%;height:128px;min-height:128px;margin-top:8px;box-sizing:border-box;}
+.analytics-dynamics664 .trend-nav{margin-top:8px;}
+.analytics-dynamics664 .trend-nav button{min-height:44px;}
+.analytics-detail664{margin-block:4px 10px;min-height:48px;display:flex;justify-content:space-between;align-items:center;}
+.analytics-detail664 .art-icon{width:18px;height:18px;flex:0 0 18px;}
+.nutrient-trend664,.nutrient-trend-axis664{min-width:0;max-width:100%;}
+.nutrient-trend-bars664{display:flex;align-items:stretch;gap:5px;min-width:0;max-width:100%;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scroll-snap-type:x proximity;padding:4px 2px 6px;}
+.nutrient-trend-point664{display:flex;flex:1 0 38px;min-width:0;max-width:62px;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px;background:transparent;border:1px solid transparent;border-radius:9px;padding:4px 1px;color:inherit;scroll-snap-align:center;}
+.nutrient-trend-point664[aria-pressed="true"],.nutrient-trend-point664.selected{border-color:var(--good);background:color-mix(in srgb,var(--good) 12%,transparent);}
+.nutrient-trend-point664:focus-visible{outline:2px solid currentColor;outline-offset:-2px;}
+.nutrient-trend-track664{position:relative;display:flex;align-items:flex-end;justify-content:center;width:15px;height:100px;border-radius:8px 8px 3px 3px;background:color-mix(in srgb,var(--muted) 12%,transparent);}
+.nutrient-trend-fill664{display:block;width:100%;max-height:100%;min-height:0;border-radius:6px 6px 2px 2px;background:var(--good);}
+.nutrient-trend-point664:is(.day-low,.day-high,.day-unknown,.day-unrated,.day-empty){color:inherit;}
+.nutrient-trend-point664.day-low .nutrient-trend-fill664{background:#d9bd80;}
+.nutrient-trend-point664.day-high .nutrient-trend-fill664{background:#c78d80;}
+.nutrient-trend-point664:is(.day-unknown,.day-unrated,.day-empty) .nutrient-trend-fill664{background:#a6ada2;}
+.nutrient-trend-point664:is(.partial,[data-partial="true"]) .nutrient-trend-fill664,.nutrient-trend-fill664.partial{background:repeating-linear-gradient(45deg,transparent 0 3px,currentColor 3px 4px);border:1px dashed currentColor;}
+.nutrient-trend-value664,.nutrient-trend-date664{font:400 10px/1.2 var(--body);font-variant-numeric:tabular-nums;white-space:nowrap;}
+@media(prefers-reduced-motion:reduce){.analytics-overview664,.analytics-dynamics664,.nutrient-trend-fill664{animation:none!important;transition:none!important;}}
+
+.analytics-dynamics664 .analytics-week-point664{flex:1 0 64px;min-width:64px;max-width:96px;padding:3px 1px;border:0;border-radius:10px;box-shadow:none;background:transparent;color:inherit;cursor:pointer;font:inherit;}
+.analytics-dynamics664 .analytics-week-point664:focus-visible{outline:2px solid currentColor;outline-offset:-2px;}
+.analytics-dynamics664 .analytics-week-point664 small{font-size:9px;white-space:nowrap;}
 </style>
 </head><body>
 <a class="skip-link" href="#view">К содержимому</a>
@@ -2612,10 +2654,10 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 <script src="packaging-data.js?v=1797949990"></script>
 <script src="pantry.js?v=1797949990"></script>
 <script src="stock-index-v585.js?v=20261229-v651"></script>
-<script src="atelier.js?v=20261229-v649"></script>
+<script src="atelier.js?v=20261229-v664"></script>
 <script src="monthly-packs.js?v=1797949990"></script>
 <script src="dish-photos.js?v=1797949990"></script>
 <script src="pack-photos.js?v=1797949990"></script>
-<script type="module" src="main-idb-bootstrap-v579.mjs" data-racion-main-bootstrap data-state-key="moy-racion-v1" data-app-src="app.js?v=20261229-v663"></script>
+<script type="module" src="main-idb-bootstrap-v579.mjs" data-racion-main-bootstrap data-state-key="moy-racion-v1" data-app-src="app.js?v=20261229-v664"></script>
 </body>
 </html>
