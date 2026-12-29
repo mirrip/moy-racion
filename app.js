@@ -413,7 +413,7 @@ function weeklyReceiveRows(rows,days){requireVerifiedMutation();
  if(days)days.filter(i=>!localQualified(d)||dayDate(i)===menuToday()).forEach(i=>S.shop.bought[dayDate(i)]=true);if(save()===false){S.fridge=old;S.weeklyPurchased=before;S.weeklyPurchasedPacks=beforePacks;S.shop.bought=beforeDays;S.weeklyPurchaseUndo=previousUndo;syncFridgeHome();throw Error('Не удалось сохранить покупку');}return {receipt:{id:receiptId,at},duplicate:false};
 }
 function weeklyEarlyChoices(){const d=currentWeekly();if(!d?.earlyPurchaseVersion||d.safetyReview?.length||!earlyV517||!earlyPolicy||d.profileSignature!==weeklyModules.weeklyProfileSignature(S)||menuToday()!==d.start||S.plan.days.some(x=>x.slots.some(s=>s?.status)))return [];const received=S.weeklyPurchasedPacks?.[d.requestId]||{};return d.purchaseCalendar.flatMap(c=>{if(c.packMix?.length<2||!earlyPolicy.storagePolicy16[c.id]||!earlyV517.mixedPlanContext(d,c.id))return [];return c.days.filter(o=>o.day>0&&!received[o.lotId]).map(o=>({id:c.id,...o}));});}
-function weeklyEarlyButton(){const u=S.weeklyPurchaseUndo,undo=u?.early===true&&Date.now()-u.at<5000&&S.fridge.revision===u.newRevision?'<p class="buyundo">Закрытая упаковка добавлена. <button id="weekly-early-undo" class="linkbtn" type="button">Отменить</button></p>':'';return (weeklyEarlyChoices().length?'<button id="weekly-early-buy" class="btn ghost wide" type="button">Подтвердить купленную заранее упаковку</button>':'')+undo;}
+function weeklyEarlyButton(){const u=S.weeklyPurchaseUndo,undo=earlyUndoReceipt659(u?.receiptId)?`<p class="buyundo">Закрытая упаковка добавлена. <button id="weekly-early-undo" data-receipt-id="${esc(u.receiptId)}" class="linkbtn" type="button">Отменить</button></p>`:'';return (weeklyEarlyChoices().length?'<button id="weekly-early-buy" class="btn ghost wide" type="button">Подтвердить купленную заранее упаковку</button>':'')+undo;}
 function weeklyEarlySheet(){const choices=weeklyEarlyChoices();if(!choices.length)return toast('Нет упаковок, которые можно подтвердить заранее.');sheet('<h2>Покупка заранее</h2><p class="hint">Если вы уже купили закрытую упаковку на неделю, подтвердите её фактическую этикетку и хранение. Без этого сохраняются даты календаря.</p><div class="rows">'+choices.map((o,i)=>'<button class="row" data-early-pack="'+i+'"><span>'+esc(weeklyProduct(o.id)?.name||o.id)+' · '+esc(stockAmount(o.grams,weeklyProduct(o.id)))+' · открыть '+esc(addDays(currentWeekly().start,o.day))+'</span>'+ic('chev')+'</button>').join('')+'</div>',root=>root.querySelectorAll('[data-early-pack]').forEach(x=>x.onclick=()=>weeklyEarlyLabelSheet(choices[+x.dataset.earlyPack])));}
 function weeklyEarlyLabelSheet(o){const p=weeklyProduct(o.id),policy=earlyPolicy.storagePolicy16[o.id],form=policy.form,raw=form.startsWith('raw_'),canned=form==='commercial_sterilized_canned_seafood',herb=form==='whole_herb_bunch',forms={raw_unprocessed_poultry:'Сырое необработанное мясо птицы',raw_fresh_fish:'Сырая свежая рыба',whole_herb_bunch:'Целая свежая зелень, не нарезанная',commercial_sterilized_canned_seafood:'Промышленная стерилизованная консерва',commercial_plant_drink:'Промышленный растительный напиток',whole_unwashed_blueberries:'Целая немытая голубика',commercial_pasteurized_soft_cheese:'Промышленный мягкий сыр из пастеризованного молока',whole_cabbage:'Целая капуста',commercial_cream_cheese:'Промышленный сливочный сыр',whole_mango:'Целое манго',whole_sweet_pepper:'Целый сладкий перец',commercial_yogurt:'Промышленный йогурт',raw_offal:'Сырые субпродукты',raw_ground_meat:'Сырой фарш',raw_cleaned_seafood:'Сырые очищенные морепродукты'},check=(name,label)=>'<label class="field"><input type="checkbox" name="'+name+'" required> '+esc(label)+'</label>';
  sheet('<h2>'+esc(p.name)+' · '+esc(stockAmount(o.grams,p))+'</h2><p class="hint">Открыть по плану: '+esc(addDays(currentWeekly().start,o.day))+'. Указывайте только данные фактически купленной упаковки. Если нет этикетки или срок неясен, не подтверждайте покупку заранее.</p><form id="early-label-form" class="panel gap"><label>Годен до по этикетке<input type="date" name="labelThrough" required></label><label>Срок после вскрытия по этикетке, полных дней<input type="number" name="afterOpenDays" min="1" max="3650" required></label><label>Температура холодильника, °C<input type="number" name="temperatureC" min="0" max="4" step="0.1" required></label><label>Форма продукта<select name="form" required><option value="">Выберите по упаковке</option><option value="'+esc(form)+'">'+esc(forms[form]||form)+'</option></select></label>'+check('unopened','Упаковка заводская, целая и ещё не вскрыта')+check('labelChecked','Я проверил дату и срок после вскрытия на этикетке')+check('storageConfirmed','Условия хранения производителя соблюдены и будут соблюдаться')+check('continuouslyRefrigerated','Холодовая цепь соблюдена; температура не выше 4 °C')+check('notHomemade','Продукт не домашнего приготовления')+check('notChopped','Продукт остался в исходной заводской форме, без дополнительной нарезки или измельчения')+(herb?check('herbStorageConfirmed','Целую зелень храню в условиях, указанных производителем'):'')+(raw?check('freshAtPurchaseConfirmed','Продукт проверен свежим при покупке')+check('originalRawFormConfirmed','В упаковке именно сырой продукт, не готовое блюдо')+check('notPreviouslyThawed','Продукт ранее не размораживался'):'')+(canned?check('intactCanBeforeOpening','Консерва целая, без повреждений')+check('cleanCoveredStorage','После вскрытия буду хранить в чистой закрытой ёмкости'):'')+((raw||canned)?check('promptlyRefrigerated','Продукт сразу был помещён в холодильник; после вскрытия также обеспечу правильное охлаждение'):'')+'<button class="btn primary" type="submit">Подтвердить фактическую покупку</button></form>',root=>{const f=root.querySelector('#early-label-form');f.onsubmit=async e=>{e.preventDefault();try{const fd=new FormData(f),input={labelThrough:fd.get('labelThrough'),afterOpenDays:fd.get('afterOpenDays'),temperatureC:fd.get('temperatureC'),form:fd.get('form')};for(const k of ['unopened','labelChecked','storageConfirmed','continuouslyRefrigerated','notHomemade','notChopped','herbStorageConfirmed','freshAtPurchaseConfirmed','originalRawFormConfirmed','notPreviouslyThawed','intactCanBeforeOpening','cleanCoveredStorage','promptlyRefrigerated'])input[k]=fd.get(k)==='on';await verifiedMutation(()=>{weeklyConfirmEarlyPackage(o,input);return true;});closeSheet();render();toast('Закрытая упаковка в холодильнике. Откройте в запланированный день.');setTimeout(()=>{if(S.ui.tab==='shopping-list')render();},5000);}catch(error){toast(error.message);}};});}
@@ -3127,9 +3127,28 @@ function confirmSinglePurchase(days,key){
  const outcome=currentWeekly()?weeklyReceiveRows([row]):RacionPantry.receiveItem(S.fridge,row,'item:'+id);if(!outcome)return null;const {receipt}=outcome;
  S.shop.itemPurchases[id]={at:receipt.at,receipt:receipt.id};delete S.shop.checked[key];syncFridgeHome();save();return id;
 }
-function cancelSinglePurchase(id){
- const x=S.shop.itemPurchases[id];if(!x||Date.now()-x.at>=5000)return;
- if(S.weeklyPurchaseUndo?.receiptId===x.receipt)weeklyUndoPurchase(x.receipt);else RacionPantry.undoItem(S.fridge,x.receipt);delete S.shop.itemPurchases[id];syncFridgeHome();save();
+function purchaseUndoKind659(id,batch=false){
+ if(typeof id!=='string'||!id)return null;
+ const receipts=S.fridge?.receipts;if(!Array.isArray(receipts))return null;
+ const matches=receipts.filter(r=>r?.id===id);if(matches.length!==1)return null;
+ const r=matches[0],sig=r.signature,u=S.weeklyPurchaseUndo;
+ if(r.undone!==false||typeof sig!=='string'||!r.id.startsWith(sig+'@')||!/^\d+$/.test(r.id.slice(sig.length+1)))return null;
+ const events=S.fridge.weeklyLots?.eventIds;if(events!=null&&!Array.isArray(events))return null;
+ const weekly=sig.startsWith('weekly:')||r.id.startsWith('weekly:')||u?.receiptId===r.id||(events||[]).includes('purchase:'+r.id)||Object.values(S.weeklyPurchasedPacks||{}).some(p=>p&&typeof p==='object'&&Object.values(p).some(q=>q?.receiptId===r.id||q?.receipt===r.id));
+ if(weekly){const d=currentWeekly();return r.type==='item'&&typeof d?.requestId==='string'&&d.requestId&&sig.startsWith('weekly:'+d.requestId+':')&&Array.isArray(events)&&events.filter(e=>e==='purchase:'+r.id).length===1&&u?.receiptId===r.id&&u.newRevision===S.fridge.revision&&u.fridge?.v===2&&Array.isArray(u.fridge.items)&&Array.isArray(u.fridge.receipts)&&!u.fridge.receipts.some(q=>q?.id===r.id)&&u.purchased&&typeof u.purchased==='object'?'weekly':null;}
+ return batch?(r.type!=='item'&&!sig.startsWith('item:')&&RacionPantry.canUndo(S.fridge,id)?'ordinary':null):(r.type==='item'&&sig.startsWith('item:')?'ordinary':null);
+}
+function singlePurchaseUndoKind659(x){
+ if(!x||!Number.isFinite(x.at)||Date.now()-x.at<0||Date.now()-x.at>=5000)return null;
+ return purchaseUndoKind659(x.receipt);
+}
+function earlyUndoReceipt659(id){
+ const u=S.weeklyPurchaseUndo;return u?.early===true&&u.receiptId===id&&singlePurchaseUndoKind659({at:u.at,receipt:id})==='weekly';
+}
+function cancelSinglePurchase(id,expectedReceipt){
+ const x=S.shop.itemPurchases[id];if(!x||Date.now()-x.at>=5000)return;if(x.receipt!==expectedReceipt)throw Error('Покупка изменилась.');
+ const kind=singlePurchaseUndoKind659(x);if(!kind)throw Error('Эту покупку уже нельзя отменить. Проверьте остатки в холодильнике.');
+ if(kind==='weekly')weeklyUndoPurchase(x.receipt);else RacionPantry.undoItem(S.fridge,x.receipt);delete S.shop.itemPurchases[id];syncFridgeHome();save();
 }
 function purchaseSignature(rows,dates) { return S.plan.start+'|'+dates.join(',')+'|'+rows.map(r=>r.key+':'+r.need.toFixed(6)).join(';'); }
 function confirmShopping(days) {
@@ -3137,9 +3156,10 @@ function confirmShopping(days) {
   const rows=shopList(days); if(!rows.some(x=>x.buy>1e-5))return null; const result=currentWeekly()?weeklyReceiveRows(rows,days):RacionPantry.purchase(S.fridge,rows,purchaseSignature(rows,dates),dates);if(!result)return null;
   const confirmedDates=localQualified(currentWeekly())?dates.filter(d=>d===menuToday()):dates;confirmedDates.forEach(d=>S.shop.bought[d]=true); S.shop.lastBought=confirmedDates; S.shop.receiptId=result.receipt.id; S.shop.checked={}; S.shop.range='all'; syncFridgeHome(); return result;
 }
-function undoShopping() {
-  if(S.weeklyPurchaseUndo?.receiptId===S.shop.receiptId)weeklyUndoPurchase(S.shop.receiptId);else if(S.shop.receiptId) RacionPantry.undo(S.fridge,S.shop.receiptId);
-  (S.shop.lastBought||[]).forEach(d=>delete S.shop.bought[d]); S.shop.lastBought=null; S.shop.receiptId=null; syncFridgeHome();
+function undoShopping(expectedReceipt) {
+  if(S.shop.receiptId!==expectedReceipt)throw Error('Покупка изменилась.');
+  let weekly=false;if(S.shop.receiptId){const kind=purchaseUndoKind659(S.shop.receiptId,true);if(!kind)throw Error('Эту покупку уже нельзя отменить. Проверьте остатки в холодильнике.');if(kind==='weekly'){weeklyUndoPurchase(S.shop.receiptId);weekly=true;}else RacionPantry.undo(S.fridge,S.shop.receiptId);}
+  if(!weekly)(S.shop.lastBought||[]).forEach(d=>delete S.shop.bought[d]); S.shop.lastBought=null; S.shop.receiptId=null; syncFridgeHome();
 }
 function buyHead(sel) {
   const run = sel.every((d, k) => !k || d === sel[k - 1] + 1), n = sel.length;
@@ -3582,9 +3602,9 @@ function viewShop(){
 function viewShoppingList() {
   const v = $('#view');
   const goCollect = () => { S.ui.tab = 'collect'; save(); render(); };
-  const undoable=S.shop.lastBought && S.shop.lastBought.some(k=>S.shop.bought[k]) && (!S.shop.receiptId || RacionPantry.canUndo(S.fridge,S.shop.receiptId));
+  const undoable=S.shop.lastBought && S.shop.lastBought.some(k=>S.shop.bought[k]) && (!S.shop.receiptId || purchaseUndoKind659(S.shop.receiptId,true)!==null);
   const undo=undoable?'<p class="buyundo">Закупка подтверждена. <button class="linkbtn" id="s-undo">Отменить закупку</button></p>':'';
-  const bindUndo=()=>{const u=$('#s-undo');if(u)u.onclick=async()=>{try{await verifiedMutation(()=>{undoShopping();return true;});render();}catch(error){toast(error.message);}};};
+  const bindUndo=()=>{const u=$('#s-undo');const receiptId=S.shop.receiptId;if(u)u.onclick=async()=>{try{await verifiedMutation(()=>{undoShopping(receiptId);return true;});render();}catch(error){toast(error.message);}};};
   if (!S.plan || !S.plan.days.some(d => d.slots.some(Boolean))) { v.innerHTML = `${appbar('Список покупок','Закупка',{back:true})}<section class="buycard"><h2 class="gt">Закупка пока не собрана</h2><p class="buysub">Соберите рацион — здесь появится список продуктов на собранные дни</p><button class="btn primary" id="s-go">Собрать рацион</button></section>`; $('#s-go').onclick = goCollect; bindFridge(); return; }
   const {pend, split, sel} = shopDays();
   if (!pend.length) { const bd = S.plan.days.map((d, i) => i).filter(i => S.shop.bought[dayDate(i)]);
@@ -3597,7 +3617,7 @@ function viewShoppingList() {
   const row=x=>{
    const id=itemPurchaseId(sel,x),done=S.shop.itemPurchases[id],canBuy=!x.purchaseState||x.buy>1e-5,checked=canBuy&&!!S.shop.checked[x.key],displayKnown=x.displayPriceKnown??x.priceKnown,displayPrice=x.displayPrice??x.price;
    if(done&&Date.now()-done.at<5000){
-    return `<li class="shop-item-confirmed"><b>${esc(x.name)} · в холодильнике</b><button class="linkbtn" data-item-undo="${esc(id)}">Отменить</button><span aria-hidden="true" class="shop-item-timer" style="animation-delay:-${Date.now()-done.at}ms"></span></li>`;
+    return `<li class="shop-item-confirmed"><b>${esc(x.name)} · в холодильнике</b>${singlePurchaseUndoKind659(done)?`<button class="linkbtn" data-item-undo="${esc(id)}" data-item-undo-receipt="${esc(done.receipt)}">Отменить</button>`:''}<span aria-hidden="true" class="shop-item-timer" style="animation-delay:-${Date.now()-done.at}ms"></span></li>`;
    }
    if(done&&!currentWeekly())return '';
    const link=canBuy&&x.offer&&S.priceSources.channel==='delivery'?marketLink(x.offer.store,x.offer.url):'';
@@ -3623,12 +3643,12 @@ function viewShoppingList() {
   <p class="hint">Первая отметка выбирает позицию, вторая отправляет покупку в холодильник. Отменить можно в течение пяти секунд.</p>`;
   bindFridge();
 
-  const earlyButton=$('#weekly-early-buy');if(earlyButton)earlyButton.onclick=weeklyEarlySheet;const earlyUndo=$('#weekly-early-undo');if(earlyUndo)earlyUndo.onclick=async()=>{try{const u=S.weeklyPurchaseUndo;if(!u?.early||Date.now()-u.at>=5000)throw Error('Время отмены покупки истекло');await verifiedMutation(()=>{weeklyUndoPurchase(u.receiptId);return true;});render();}catch(e){toast(e.message);}};
+  const earlyButton=$('#weekly-early-buy');if(earlyButton)earlyButton.onclick=weeklyEarlySheet;const earlyUndo=$('#weekly-early-undo');if(earlyUndo){const receiptId=earlyUndo.dataset.receiptId;earlyUndo.onclick=async()=>{try{await verifiedMutation(()=>{if(!earlyUndoReceipt659(receiptId))throw Error('Эту покупку уже нельзя отменить. Проверьте остатки в холодильнике.');weeklyUndoPurchase(receiptId);return true;});render();}catch(e){toast(e.message);}};}
   v.querySelectorAll('[data-range]').forEach(b => b.onclick = () => { S.shop.range = b.dataset.range; save(); render(); });
   v.querySelectorAll('[data-shop-channel]').forEach(b=>b.onclick=()=>{S.priceSources.channel=b.dataset.shopChannel;save();render();});
   v.querySelectorAll('[data-check]').forEach(b=>b.onclick=()=>{const k=b.dataset.check,x=list.find(q=>q.key===k);if(!x||x.purchaseState&&!(x.buy>1e-5))return;S.shop.checked[k]=!S.shop.checked[k];save();render();});
   v.querySelectorAll('[data-item-buy]').forEach(b=>b.onclick=async()=>{try{if(await verifiedMutation(()=>confirmSinglePurchase(sel,b.dataset.itemBuy))){render();setTimeout(()=>{if(S.ui.tab==='shopping-list')render();},5000);}}catch(error){toast(error.message);}});
-  v.querySelectorAll('[data-item-undo]').forEach(b=>b.onclick=async()=>{try{await verifiedMutation(()=>{cancelSinglePurchase(b.dataset.itemUndo);return true;});render();}catch(error){toast(error.message);}});
+  v.querySelectorAll('[data-item-undo]').forEach(b=>b.onclick=async()=>{try{await verifiedMutation(()=>{cancelSinglePurchase(b.dataset.itemUndo,b.dataset.itemUndoReceipt);return true;});render();}catch(error){toast(error.message);}});
   const packaging=$('#shop-package-settings');if(packaging)packaging.onclick=()=>sheet('<h2>Фасовка продуктов</h2><div class="rows">'+list.map((x,index)=>`<button class="row" data-pack-product="${index}"><span>${esc(x.name)}</span>${ic('chev')}</button>`).join('')+'</div>',body=>body.querySelectorAll('[data-pack-product]').forEach(b=>b.onclick=()=>packageSheet(list[+b.dataset.packProduct].i)));
   $('#s-group').onclick = () => { S.shop.group = !S.shop.group; save(); render(); };
   const text = () => 'Список покупок — Мой рацион\n' + list.filter(x => !x.has).map(x => `${x.buy>1e-5&&S.shop.checked[x.key] ? '✓' : '•'} ${x.name} — ${x.purchaseLabel||x.amt}`).join('\n') + (currentWeekly()?'\nСегодня к покупке: '+shopSummary(shopTotals(list),true)+(purchaseNotice?'\n'+purchaseNotice:''):`\nИтого ≈ ${r0(total / 10) * 10} ₽`);
@@ -3786,7 +3806,7 @@ function viewSettings() {
     v.innerHTML = `${appbar(pg==='family'?'Семья':'Настройки', 'Профиль и приложение', {back: true})}
     <div class="settings-people">${S.people.map((p,i)=>{const t=personTargets(p);return `<button class="profile" data-person="${esc(p.id)}"><span class="mono">${esc(p.name.slice(0,1).toUpperCase())}</span><span><b>${esc(p.name)}</b><small>${i===0?'Владелец':'Участник'} · ${r0(t.E)} ккал в день</small></span>${ic('chev')}</button>`}).join('')}</div>${S.people.length<10?'<button class="btn ghost wide" id="st-add-root">Добавить человека</button>':''}
     ${pg==='family'?'':`<nav class="rows">${SET_PAGES.map(([k, t, s]) => `<button class="row" data-set="${k}"><span class="medal">${ic(SET_IC[k])}</span><span><b>${t}</b><small>${s}</small></span>${ic('chev', 'sm')}</button>`).join('')}</nav>
-    <p class="hint center">Мой рацион · версия 0.43.58</p>`}`;
+    <p class="hint center">Мой рацион · версия 0.43.59</p>`}`;
     v.querySelectorAll('[data-set]').forEach(b => b.onclick = () => { openSettingsPage(b.dataset.set); });
     v.querySelectorAll('[data-person]').forEach(b=>b.onclick=()=>editPerson(S.people.find(p=>p.id===b.dataset.person)));const add=$('#st-add-root');if(add)add.onclick=()=>editPerson(null);
     return;
