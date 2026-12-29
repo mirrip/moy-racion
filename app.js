@@ -161,6 +161,38 @@ function stockFailureMessage(detail,productName){
 }
 
 /* Local presentation for a newly DURABLY accepted week; no saved partial progress. */
+/* V665 freezer advice, read-only after accepted week. Apply exact source patch to
+   current app.js after analytics integration; no native, catalog or DB edits. */
+const FREEZER_ADVICE_IDS665=new Set(["beef","beef_chuck","beef_heart","beef_kidney","beef_liver","beef_mince","beef_tenderloin","beef_tripe","bread","bread_rye","bread_white","butter","cheese","chicken","chicken_drumstick","chicken_gizzards","chicken_hearts","chicken_mince","chicken_thigh","chicken_thigh_fillet","duck_breast","lavash_thin","liver","mince_mixed","pollock","pork_heart","pork_kidney","pork_loin","pork_mince","pork_shoulder","pork_tongue","shrimp","tilapia","turkey","turkey_mince","turkey_thigh"]);
+function freezerAdviceLot665(raw,l,w,today,start,len){
+ const validDateSource=x=>['planning_estimate','label_capped_by_plan','manual_purchase_confirmed','closed_planning_estimate','confirmed_label','confirmed_closed_label','opened_label_capped','user_label_opened','user_label_closed'].includes(x);
+ if(!raw||!l||!w||!FREEZER_ADVICE_IDS665.has(raw.id)||raw.id!==l.id||raw.id!==w.id||typeof raw.lotId!=='string'||!raw.lotId||raw.lotId!==l.lotId||raw.lotId!==w.lotId)return null;
+ if(raw.verified!==true||l.verified!==true||!validDateSource(raw.dateSource)||raw.storage!=null||l.storage!=null||raw.thawedDay!=null||l.thawedDay!=null||!Number.isInteger(raw.acquiredDay)||raw.acquiredDay>today||typeof raw.opened!=='boolean')return null;
+ if(raw.opened&&(!Number.isInteger(raw.openedDay)||raw.openedDay>today))return null;
+ if(!Number.isInteger(today)||!Number.isInteger(start)||!Number.isInteger(len)||len!==7||today<start||today>=start+len||!Number.isInteger(raw.usableThroughDay)||raw.usableThroughDay<today||(raw.labelThroughDay!=null&&(!Number.isInteger(raw.labelThroughDay)||raw.labelThroughDay<today)))return null;
+ if(!Number.isInteger(w.day)||w.day<0||w.day>=len||start+w.day<today||l.usableThroughDay!==start+w.day)return null;
+ if(!(w.reason==='old_stock_expires_unused'||w.code==='old_stock_expires_unused')||![raw.g,l.g,w.grams].every(x=>Number.isFinite(x)&&x>0)||l.g>raw.g+1e-5)return null;
+ // Do not encourage opening a fresh pack ahead of planned use; its remaining shelf may shorten.
+ if(raw.opened===false&&Math.abs(raw.g-l.g)>1e-5)return null;
+ const g=Math.floor(Math.min(raw.g,l.g,w.grams));return g>0?{id:raw.id,g,lotId:raw.lotId}:null;
+}
+
+let weeklyFreezerAdviceTicket665=null;
+function freezerAdviceMarkup665(past=false){
+ try{
+  const t=weeklyFreezerAdviceTicket665,d=currentWeekly();
+  if(!t||!d||t.plan!==S.plan||t.id!==d.requestId||t.rev!==S.fridge.revision||t.today!==menuToday()||!isReadyWeekForPulse(S,t.id)){weeklyFreezerAdviceTicket665=null;return ''}
+  const candidates=[];fridgeAllocation(S.fridge.items,candidates);
+  const raw=S.fridge.weeklyLots?.lots||[],cat=stockIdentityCatalog(),seen=new Set();
+  const safe=candidates.filter(r=>raw.filter(l=>l.id===r.id&&Number.isFinite(l.g)&&l.g>1e-5).length===1&&!seen.has(r.lotId)&&(seen.add(r.lotId),true));
+  if(!safe.length){weeklyFreezerAdviceTicket665=null;return ''}
+  const labels=safe.map(r=>{const p=cat.products.find(x=>x.id===r.id);return p?.unit==='g'&&typeof p.name==='string'?esc(p.name)+' · '+esc(stockAmount(r.g,p)):null;}).filter(Boolean);
+  if(!labels.length)return '';
+  const items=labels.map(x=>'<li>'+x+'</li>').join('');
+  const list=labels.length<=3?'<ul>'+items+'</ul>':'<details><summary>Посмотреть продукты ('+labels.length+')</summary><ul>'+items+'</ul></details>';
+  return '<section class="panel note"><h3>Можно заморозить'+(past?' · текущая неделя':'')+'</h3>'+list+'<p class="hint">Если продукты ещё годны, правильно хранились, не размораживались и упаковка допускает заморозку. Морозилка −18 °C или ниже. Заморозьте отдельно от части для рациона.</p><button class="btn ghost wide" id="freezer-advice-close665">Понятно</button></section>';
+ }catch{return ''}
+}
 let weeklyReadyPulseTicket=null;
 function setWeeklyLocalProgress(text){
  S.ui.autoProgress=text;
@@ -319,7 +351,8 @@ async function weeklyCollect({forceRefresh=false}={}){
   // Diagnostic summary contains no credential and no actual full stock.
   S.weeklyLastConnection={count:draft.days.flatMap(d=>d.slots).length,cost:draft.estimatedCost,serverCost:draft.localStockReconciliation?.serverCost??null,requestId:draft.requestId,unsafe:S.weeklyForecast.safetyReview?.length||0,stockWarnings:draft.warnings.length,stockFallback:reply.week?.stockFallback===true,stockFallbackReason:reply.week?.stockFallbackReason??null,flexCalendarRepair527:draft.flexCalendarRepair527??null,recoveryAttempts:budgetAttempts.length+accepted.attempts.length};save();
   if(committed===true)try{const budgetNotice=weeklyBudgetOverText663(actualRationCost(),budget);if(budgetNotice)toast(budgetNotice);}catch{}
-  if(committed===true)try{weeklyReadyPulseTicket=makeWeeklyPulseTicket(S,ctx.wire.requestId,job,performance.now());}catch{weeklyReadyPulseTicket=null;}
+  if(committed===true)try{weeklyFreezerAdviceTicket665=isReadyWeekForPulse(S,ctx.wire.requestId)?{plan:S.plan,id:ctx.wire.requestId,rev:S.fridge.revision,today:menuToday()}:null;}catch{weeklyFreezerAdviceTicket665=null;}
+if(committed===true)try{weeklyReadyPulseTicket=makeWeeklyPulseTicket(S,ctx.wire.requestId,job,performance.now());}catch{weeklyReadyPulseTicket=null;}
  }catch(e){
  weeklyReadyPulseTicket=null;
  const x=e.data?.detail||e.detail,reason=typeof x==='string'?x:x?.reason||null;
@@ -1994,7 +2027,7 @@ function preservePreparedCard(oldDeck,newDeck) {
 let lastView = '';
 function render() {
   if(verifiedBusy)return;
-  if(S.ui.tab!=='plan'&&!autoRun)weeklyReadyPulseTicket=null;
+  if(S.ui.tab!=='plan'&&!autoRun)weeklyReadyPulseTicket=null;if(S.ui.tab!=='plan'&&!autoRun)weeklyFreezerAdviceTicket665=null;
   if(!['shop','shopping-list','prices'].includes(S.ui.tab))marketVisit=false;
   if(!navSync())return;
   if(weekSettingsDraft&&!(S.ui.tab==='settings'&&S.ui.set==='weekly-selection'))weekSettingsDraft=null;
@@ -2286,6 +2319,7 @@ function bindPlanDateRibbon(root,strip,off,choose,previousPosition=null,previous
 }
 function viewPlan() {
   const v = $('#view'), ti = todayIdx(), off = planDateOffset(S.ui.off||0), today=menuToday();
+  const freezerAdvice665=freezerAdviceMarkup665(off<0);
   const oldStrip=v.querySelector('.plan-date-strip'),sameDate=oldStrip?.dataset.planToday===today;
   const previousPosition=sameDate&&oldStrip.clientWidth>0?oldStrip.scrollLeft/oldStrip.clientWidth:null;
   const activeChip=document.activeElement?.closest?.('.daychip[data-off]');
@@ -2311,7 +2345,7 @@ function viewPlan() {
     if(focus)updated?.querySelector('.daychip[data-off="'+j+'"]')?.focus({preventScroll:true});
     planRibbonAnimateSelection(v,updated,j);
   };
-  const bindStrip=()=>{const st=v.querySelector('.plan-date-strip');bindPlanDateRibbon(v,st,off,choose,previousPosition,previousFocus);v.querySelectorAll('[data-completed]').forEach(b=>b.onclick=()=>completedMealsPage(+b.dataset.completed));consumeWeeklyReadyPulse(st,ti);};
+  const bindStrip=()=>{const st=v.querySelector('.plan-date-strip');bindPlanDateRibbon(v,st,off,choose,previousPosition,previousFocus);v.querySelectorAll('[data-completed]').forEach(b=>b.onclick=()=>completedMealsPage(+b.dataset.completed));const freezerClose=v.querySelector('#freezer-advice-close665');if(freezerClose)freezerClose.onclick=()=>{weeklyFreezerAdviceTicket665=null;render();};consumeWeeklyReadyPulse(st,ti);};
   const sdt=new Date(addDays(menuToday(),off)+'T12:00:00'),dlabel=`${DOW[sdt.getDay()]}, ${sdt.getDate()} ${MON[sdt.getMonth()]}`;
   const goCollect=()=>{S.ui.tab='collect';save();render();};
   if(off<0){ // actual past day from current plan or history, read-only
@@ -2319,14 +2353,14 @@ function viewPlan() {
     const meals=d&&d.slots.some(Boolean)?p.pat.map((m,i)=>{const sl=d.slots[i];if(!sl)return `<article class="meal empty-meal past"><p class="mtype">${m[1]}</p><p>Не выбрано</p></article>`;
       const n=nut(sl.dish);return `<article class="meal past"><div class="mhead"><span class="mtype">${m[1]}${sl.status==='eaten'?' · съедено':sl.status==='skipped'?' · пропущено':sl.closureStatus==='unconfirmed'?' · не отмечено':''}</span><span class="mname">${esc(sl.dish.name)}</span><span class="macro">${kbju(n)}</span></div>${!p.current&&!sl.unsafe&&!sl.weekRequestId?`<div class="meal-status-actions"><button data-past-status="${addDays(menuToday(),off)}:${i}:skipped" aria-pressed="${sl.status==='skipped'}">${ic('skip')}Пропущено</button><button data-past-status="${addDays(menuToday(),off)}:${i}:eaten" aria-pressed="${sl.status==='eaten'}">${ic('take')}Съедено</button></div>`:''}</article>`;}).join('')
       :`<div class="empty"><h3>В этот день блюд не было</h3><p>Прошедшие дни показываются только для просмотра.</p></div>`;
-    v.innerHTML=`${ribbon}<section class="meals plan-day-content" aria-label="${esc(dlabel)}">${meals}</section>`;
+    v.innerHTML=`${ribbon}${freezerAdvice665}<section class="meals plan-day-content" aria-label="${esc(dlabel)}">${meals}</section>`;
     bindStrip();v.querySelectorAll('[data-past-status]').forEach(b=>b.onclick=()=>markPastMeal(...b.dataset.pastStatus.split(':')));return;
   }
   if(!S.plan){v.innerHTML=`${ribbon}${weightCard()}${b12Card()}<section class="empty plan-day-content" aria-label="${esc(dlabel)}"><p class="eyebrow">Рацион не собран</p><h3>Рацион на 7 дней с сегодняшнего</h3><p>Соберите рацион — блюда появятся здесь по дням, а список покупок — в «Продуктах».</p><button class="btn primary wide" id="go-collect">Собрать рацион</button></section>`;bindStrip();bindNotes(v);$('#go-collect').onclick=goCollect;return;}
   const day=ti+off,has=inPlan(day),pat=pattern(),filled=has&&S.plan.days[day].slots.some(Boolean),completed=has&&S.plan.days[day].slots.some(sl=>sl&&['eaten','skipped'].includes(sl.status));
   const history=completed?`<div class="plan-day-history"><button type="button" class="plan-history-action" data-completed="${day}" aria-label="Завершённые блюда за ${esc(dlabel)}">История дня</button></div>`:'';
   const meals=filled?(pat.map((m,i)=>({m,i})).filter(({i})=>{const sl=S.plan.days[day].slots[i];return sl&&!['eaten','skipped'].includes(sl.status);}).map(({m,i})=>mealCard(day,i,m)).join('')||'<section class="empty"><h3>Всё отмечено</h3><p>Завершённые блюда доступны в истории дня.</p></section>'):`<div class="empty"><h3>На этот день блюд нет</h3><p>${has?'Соберите рацион, чтобы заполнить день.':'Этот день не входит в текущий рацион — он появится в следующем сборе.'}</p><button class="btn primary wide" id="go-collect">Собрать рацион</button></div>`;
-  v.innerHTML=`${ribbon}${weightCard()}${b12Card()}${weeklyNutritionAlert()}${weeklyStockNotice()}${history}<section class="meals plan-day-content" aria-label="${esc(dlabel)}">${meals}${filled?addonCard(day):''}</section>`;
+  v.innerHTML=`${ribbon}${weightCard()}${b12Card()}${weeklyNutritionAlert()}${weeklyStockNotice()}${freezerAdvice665}${history}<section class="meals plan-day-content" aria-label="${esc(dlabel)}">${meals}${filled?addonCard(day):''}</section>`;
   bindStrip();bindNotes(v);bindMealStatus(v);
   const gc=$('#go-collect');if(gc)gc.onclick=goCollect;
   v.querySelectorAll('[data-meal]').forEach(b=>b.onclick=()=>{const [d,i]=b.dataset.meal.split(':').map(Number);mealPage(d,i);});
@@ -3260,7 +3294,7 @@ function packageSheet(i) {
     $('#pack-form').onsubmit=async e=>{e.preventDefault();try{const price=$('#pack-price').value;if($('#pack-mode').value==='pack'&&$('#pack-unit').value==='pcs'&&!Number.isInteger(+$('#pack-size').value))throw new Error('Укажите целое число штук или выберите граммы.');const packValue=$('#pack-mode').value==='pack'?{size:RacionPantry.toBase($('#pack-size').value,$('#pack-unit').value,i),price:price===''?null:+price}:null;await verifiedMutation(()=>{RacionPantry.setPack(S.fridge,i,packValue);return true;});closeSheet();render();}catch(error){$('#pack-error').textContent=error.message;}};
   });
 }
-function fridgeAllocation(items=S.fridge.items){
+function fridgeAllocation(items=S.fridge.items,freezerCandidates665=null){
  const forecast=currentWeekly();
  if(forecast&&!forecast.safetyReview?.length){
   const today=weekDayNumber(menuToday()),start=weekDayNumber(S.plan.start),usedById={},expiryRisk649=new Set();
@@ -3293,8 +3327,10 @@ function fridgeAllocation(items=S.fridge.items){
     if(w?.reason!=='old_stock_expires_unused'&&w?.code!=='old_stock_expires_unused'||typeof w.lotId!=='string'||typeof w.id!=='string'||!Number.isFinite(w.grams)||w.grams<=1e-5||!Number.isInteger(w.day)||w.day<0||w.day>=S.plan.len||start+w.day<today)continue;
     const l=lots.find(q=>q.lotId===w.lotId&&q.id===w.id),raw=rawLots.find(q=>q.lotId===w.lotId&&q.id===w.id);
     if(raw?.verified===true&&Number.isFinite(raw.g)&&raw.g>1e-5&&l&&l.g>1e-5&&l.usableThroughDay===start+w.day)expiryRisk649.add(l.id);
+if(Array.isArray(freezerCandidates665)&&forecast.warnings.filter(x=>x?.lotId===w.lotId&&(x.reason==='old_stock_expires_unused'||x.code==='old_stock_expires_unused')).length===1){const candidate=freezerAdviceLot665(raw,l,w,today,start,S.plan.len);if(candidate&&!RacionStockIndex.archived.has(candidate.id))freezerCandidates665.push(candidate);}
+
    }
-  }catch{ /* no forecast of usage if the inventory cannot be checked */ expiryRisk649.clear(); }}
+  }catch{ /* no forecast of usage if the inventory cannot be checked */ expiryRisk649.clear();if(Array.isArray(freezerCandidates665))freezerCandidates665.length=0; }}
   return items.map((item,index)=>{const p=stockIdentity(item),need=p?usedById[p.id]||0:0,used=item.amount==null?0:Math.min(item.amount,need);if(p)usedById[p.id]=Math.max(0,need-used);return {item,index,used,free:item.amount==null?null:Math.max(0,item.amount-used),expiryRisk649:!!p&&Number.isFinite(item.amount)&&item.amount>1e-5&&expiryRisk649.delete(p.id)};});
  }
  const days=S.plan?S.plan.days.map((_,i)=>i).filter(i=>!S.shop.bought[dayDate(i)]):[],rows=days.length?shopList(days):[];
@@ -3880,7 +3916,7 @@ function viewSettings() {
     v.innerHTML = `${appbar(pg==='family'?'Семья':'Настройки', 'Профиль и приложение', {back: true})}
     <div class="settings-people">${S.people.map((p,i)=>{const t=personTargets(p);return `<button class="profile" data-person="${esc(p.id)}"><span class="mono">${esc(p.name.slice(0,1).toUpperCase())}</span><span><b>${esc(p.name)}</b><small>${i===0?'Владелец':'Участник'} · ${r0(t.E)} ккал в день</small></span>${ic('chev')}</button>`}).join('')}</div>${S.people.length<10?'<button class="btn ghost wide" id="st-add-root">Добавить человека</button>':''}
     ${pg==='family'?'':`<nav class="rows">${SET_PAGES.map(([k, t, s]) => `<button class="row" data-set="${k}"><span class="medal">${ic(SET_IC[k])}</span><span><b>${t}</b><small>${s}</small></span>${ic('chev', 'sm')}</button>`).join('')}</nav>
-    <p class="hint center">Мой рацион · версия 0.43.65</p>`}`;
+    <p class="hint center">Мой рацион · версия 0.43.66</p>`}`;
     v.querySelectorAll('[data-set]').forEach(b => b.onclick = () => { openSettingsPage(b.dataset.set); });
     v.querySelectorAll('[data-person]').forEach(b=>b.onclick=()=>editPerson(S.people.find(p=>p.id===b.dataset.person)));const add=$('#st-add-root');if(add)add.onclick=()=>editPerson(null);
     return;
