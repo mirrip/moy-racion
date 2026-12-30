@@ -118,6 +118,20 @@ globalThis.RacionAtelier=(()=>{
   const label=scope==='macro'?'Макро':'Микро';
   return `<section class="insight-card analytics-ring-detail665"><div class="insight-ring analytics-svg-ring668" role="img" aria-label="${label}: ${c.percent==null?'нет оценки':c.percent+'% показателей в диапазоне'}">${analyticsRingSvg668(c)}<div><b>${c.percent==null?'—':c.percent+'<small>%</small>'}</b><span>${c.rated?'в диапазоне':'Нет оценки'}</span></div></div><div class="insight-legend">${[['normal','В диапазоне'],['low','Ниже ориентира'],['high','Выше границы']].map(([key,title])=>`<button type="button" class="insight-state" data-analytics-ring-state665="${key}"${c.rated?'':' disabled'}><i class="dot ${key}"></i><span>${title}</span><b>${c[key]}</b></button>`).join('')}</div><p class="insight-caption">${c.rated?c.rated+' с оценкой':'Нет оценки'}${c.unknown?' · Неполные данные: '+c.unknown:''}</p></section>`;
  }
+ // V687: show actual reference amounts already computed for the same selected summary as the rings.
+ function analyticsMicroAmounts687(a){
+  const api=RacionAnalytics;
+  if(!a?.days||typeof api.displayAmount612!=='function'||typeof api.formatDisplay612!=='function')return '';
+  const ns=api.data.nutrients.filter(n=>inScope(n,'micro')),units={g:'г',mg:'мг',mcg:'мкг',kcal:'ккал'};
+  const amounts=new Map(ns.map(n=>[n.id,api.displayAmount612(a,n.id)]));
+  const known=[...amounts.values()].filter(x=>Number.isFinite(x?.value)&&x.value>=0).length;
+  const cells=['vc','vd','ca','fe'].map(id=>{
+   const n=ns.find(x=>x.id===id);if(!n)return '';
+   const u=units[n.unit]||n.unit,result=api.formatDisplay612(amounts.get(id),u);
+   return '<span data-micro-amount687="'+esc(id)+'"><small>'+esc(n.name)+'</small><b title="'+esc(result.note||n.name)+'">'+esc(result.text==='—'?'—':result.text.slice(0,-(u.length+1)))+'<em>'+esc(result.text==='—'?'':u)+'</em></b></span>';
+  }).join('');
+  return '<div class="insight-daily" aria-label="Количество микроэлементов по меню за сводку · '+known+' из '+ns.length+' с данными"><p>Микроэлементы · сумма по меню</p><div>'+cells+'</div></div>';
+ }
  function analyticsOverview664(a,{dates=[],menu={},selected='all',trendOffset=0,weekAnchors={},units=null,unitDays=7}={}){
   const empty={normal:0,low:0,high:0,unknown:0,unrated:0,rated:0,percent:null};
   const scopes=[['macro','Макро'],['micro','Микро']];
@@ -150,7 +164,7 @@ globalThis.RacionAtelier=(()=>{
    const bars=visible.map(({start:date,end:last,a:day,days,dates:unitDates,anchored})=>{const progress=visualProgress671(day,scope),p=progress.value,description=`${date} — ${last} · ${(unitDates||days||[]).length} из ${span} дней меню${day.coverage670?.unresolved?' · неполный исторический ориентир':day.coverage670?.reference==='current-matching'?' · полная норма периода, состав записанного меню':''}${span===7&&!anchored?' · без подтверждённой привязки к неделе':''}: ${progressText671(progress)}`;return `<button class="trend-column analytics-week-point664" type="button" data-trend-date="${esc(date)}" data-week-analysis664="${esc(date)}" data-trend-state="${p==null?'unknown':p===0?'zero':'rated'}" aria-label="${esc(description)}" title="${esc(description)}"><span class="trend-track" aria-hidden="true"><i style="height:${p==null?0:Math.max(0,p)}%"></i></span><span class="analytics-trend-date671" aria-hidden="true">${esc(dateLabel671(date,last))}</span></button>`;}).join('');
    return `<section class="insight-card analytics-dynamics664"><h3>${label}</h3><div class="analytics-chart-frame671" data-unit-days="${span}">${grid671}<div class="insight-trend" aria-label="${label}: доля нижних ориентиров по составу меню за ${span} дн.">${bars||'<p class="hint">Пока нет данных рациона.</p>'}</div></div></section>`;
   };
-  return `<div class="analytics-overview664 analytics-rings664">${scopes.map(([s,l])=>ring(s,l)).join('')}</div>${scopes.map(([s,l])=>trend(s,l)).join('')}<button class="btn ghost wide analytics-detail664" id="a-details">Подробный разбор ${art('chev')}</button>`;
+  return `<div class="analytics-overview664 analytics-rings664">${scopes.map(([s,l])=>ring(s,l)).join('')}</div>${scopes.map(([s,l])=>trend(s,l)).join('')}${analyticsMicroAmounts687(a)}<button class="btn ghost wide analytics-detail664" id="a-details">Подробный разбор ${art('chev')}</button>`;
  }
  function analyticsGroups664(a,dayReference=false){
   return `<div class="insight-groups">${categories.map(({id:group,label,groups})=>{

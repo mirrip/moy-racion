@@ -1,9 +1,9 @@
 {
-  "atelier.js": "8b92150e55910773220a66ae90b3c9c6cd02fe4b121d709b1eded19d3d8c6c4f",
-  "sw.js": "408e31d0e7d1b199176ff231c5ebc2e652639138875b5e190d9b40743cd685ee",
+  "atelier.js": "4c8607b0f4d68713d16ddfe5def311ffc4cd854dca727b8b37905fda84f4fda2",
+  "sw.js": "f868be49ec3f3500cbb1549480b75f5189ba26c9cbb1f2f7c44fc66761d7490b",
   "select.mjs": "cee317abf19fc3ba434422f701581f2aacd37dba663a1aba8afb288ff6d205f0",
   "analytics.js": "b4e2c688711572bdaaf5ae9cac2e933becca104ee7b333d14b38069d360e2fcf",
-  "index.html": "4f1a35b26304ccbe3fea75f664bffb85b25c49584333ab2f35580b17a4a3107d",
+  "index.html": "59575c7524b19e93a6165e0c8606d3e7836e24c6cd612df658fc67f806784dfb",
   "main-idb-v579.mjs": "85aeaf44cae7eb54760ed0362a25f1b24cce093e7572d6cff06df387ad17fe93",
   "micro-hints-v236.mjs": "ab0b7deffcccb954a0b83afedb27505eceaee59f0c9115b7d9d0533cc51d4fd8",
   "weekly-client-v493.mjs": "e14555de70690cf6462e1779a5249858a4c03bdd459c77fb3fa217273b126b10",
@@ -84,5 +84,5 @@
   "candidate-v587/compute-capacity.mjs": "7ac43d2770b06c835ce6db42ce9ca003ca73d04400dc9c70ef056df8c8b92673",
   "candidate-v587/capacity-manifest.mjs": "4a23b8e5a7fbd5a4abb004a7a076e335891ce050d03ee58961219fe98d751d1c",
   "candidate-v587/diagnostics-v587.mjs": "88156a87afec6b8fdca0052105f880be3a0fd3ad1acec69d3851fca725a2e041",
-  "originalMainCommit": "a31bd206ab198989ee84c6c4085d94ce19e49a42"
+  "originalMainCommit": "6f38fcd2aed0f79f868367a3efb15540c6b2f096"
 }
