@@ -302,7 +302,7 @@ async function weeklyCollect({forceRefresh=false}={}){
  if(weeklyRolloverDue()){if(!await requestWeeklyRollover(true))return;if(autoRun||autoCollect.pending)return;}
  if(S.plan?.days.some(d=>d.slots.some(Boolean))){S.ui.tab='plan';render();return toast('Текущий рацион сохранён. Новую неделю можно составить после завершения текущей.');}
  const plannerDomain=plannerTargetDomain655(S.people.map(p=>{const t=personTargets(p),m=microNorm(p,S.settings.norms);return {kcal:t.E,protein:t.P,calcium:m.ca};}));if(!plannerDomain.ok)return toast(settingsMessage587(plannerDomain));
- const job=autoRun={cancelled:false},owner=S,identity=apiIdentity();let plan=S.plan;S.ui.autoResult=null;delete S.weeklyLastConnection;S.ui.autoProgress='Проверяем настройки и холодильник…';render();
+ const job=autoRun={cancelled:false},owner=S,identity=apiIdentity();let plan=S.plan,supportSnapshot686=null;S.ui.autoResult=null;delete S.weeklyLastConnection;S.ui.autoProgress='Проверяем настройки и холодильник…';render();
  try{
   const access=await checkKey(true);if(!access.packs_enabled)throw new ApiError('packs_disabled');
   if(!weeklyCapabilityActive())throw new ApiError('weekly_feature_unavailable');
@@ -368,10 +368,16 @@ async function weeklyCollect({forceRefresh=false}={}){
     }finally{S=original;}
     return draft;
   };
-  const collectAt=(ctx,totalTimeoutMs)=>recovery587.collectQualifiedWeek({ctx,totalTimeoutMs,call:(wire,timeout)=>Server.call('/v1/weekly/plan',wire,{timeout,quiet:true}),receive:qualifyWeekly684,checkCurrent,verify:c=>combinedCap591.verifyCombinedStock(c,cat,computeProof591),onRetry:()=>{S.ui.autoProgress='Подбираем другой подходящий набор…';render();}});
+  const callWeeklyWithSupport686=(wire,timeout)=>{
+    // Capture only counts and numeric budget at the point of an attempted call. No request/body or identifiers retained.
+    try{const p=wire.payload,stock=p.stock;if(!stock||typeof stock!=='object'||Array.isArray(stock))throw Error('stock_shape');const values=Object.values(stock);if(values.some(g=>!Number.isFinite(g)||g<0))throw Error('stock_shape');supportSnapshot686={meals:p.meals,familyCount:baseRequest.targets.length,stockCount:values.filter(g=>g>0).length,requestedBudget:budgetPolicy.requested,initialBudget:budgetPolicy.initial,attemptedBudget:p.weeklyBudget,fallbackAvailable:Number.isFinite(budgetPolicy.fallback)&&budgetPolicy.fallback>budgetPolicy.initial,budgetRecoveryAttempted:p.weeklyBudget!==budgetPolicy.initial,...(typeof supportSnapshot686?.lowBudgetProbeEligible==='boolean'?{lowBudgetProbeEligible:supportSnapshot686.lowBudgetProbeEligible}:{})};}catch{supportSnapshot686=null;}
+    return Server.call('/v1/weekly/plan',wire,{timeout,quiet:true});
+  };
+  const collectAt=(ctx,totalTimeoutMs)=>recovery587.collectQualifiedWeek({ctx,totalTimeoutMs,call:callWeeklyWithSupport686,receive:qualifyWeekly684,checkCurrent,verify:c=>combinedCap591.verifyCombinedStock(c,cat,computeProof591),onRetry:()=>{S.ui.autoProgress='Подбираем другой подходящий набор…';render();}});
   const budgetStarted=Date.now();let accepted,budgetAttempts=[],probeBudgetUsed684=false;
   try{accepted=await collectAt(ctx,180000);}catch(first){
     const probeBudget=mayRetryLowBudgetProbe684(budgetPolicy,first);
+    if(supportSnapshot686)supportSnapshot686.lowBudgetProbeEligible=probeBudget;
     if(!probeBudget&&!mayRetryBudget663(budgetPolicy,first))throw first;
     budgetAttempts=first.weeklyAttempts.slice();
     try{
@@ -385,12 +391,12 @@ async function weeklyCollect({forceRefresh=false}={}){
        combinedCap591.verifyCombinedStock(ctx,cat,computeProof591);strict555.verifyStrictWire(ctx.strictStock,ctx.wire.payload);checkCurrent();
        const timeout=180000-(Date.now()-budgetStarted);if(timeout<=0)throw first;
        let stage='server';try{
-        const reply=await Server.call('/v1/weekly/plan',ctx.wire,{timeout,quiet:true});checkCurrent();
+        const reply=await callWeeklyWithSupport686(ctx.wire,timeout);checkCurrent();
         if(Date.now()-budgetStarted>=180000)throw new ApiError('net');
         stage='client';const draft=qualifyWeekly684(reply,ctx);checkCurrent();
         if(Date.now()-budgetStarted>=180000)throw new ApiError('net');
         accepted={ctx,reply,draft,attempts:[{attempt:0,stage:'qualified'}]};probeBudgetUsed684=true;
-       }catch(second){try{const diagnostics=await import('./candidate-v587/diagnostics-v587.mjs?v=20261229-v663');second.weeklyAttempts=[{attempt:0,stage,code:second.code||'unknown',...diagnostics.diagnosticErrorDetail(second)}];}catch{}throw second;}
+       }catch(second){try{const diagnostics=await import('./candidate-v587/diagnostics-v587.mjs?v=20261230-v686');second.weeklyAttempts=[{attempt:0,stage,code:second.code||'unknown',...diagnostics.diagnosticErrorDetail(second)}];}catch{}throw second;}
       }else accepted=await collectAt(ctx,nextRemaining);
     }catch(second){if(second!==first)second.weeklyAttempts=[...budgetAttempts,...(Array.isArray(second.weeklyAttempts)?second.weeklyAttempts:[])];throw second;}
   }
@@ -418,7 +424,7 @@ if(committed===true)try{weeklyReadyPulseTicket=makeWeeklyPulseTicket(S,ctx.wire.
  const x=e.data?.detail||e.detail,reason=typeof x==='string'?x:x?.reason||null;
  if(job.cancelled){S.ui.autoResult='Сбор остановлен. Холодильник не изменён.';delete S.weeklyLastConnection;}
  else{
-  let diagnostic=null;try{const d=await import('./candidate-v587/diagnostics-v587.mjs?v=20261229-v663');diagnostic=d.diagnoseWeeklyFailure({appRelease:WEEKLY_DIAGNOSTIC_RELEASE,catalogVersion:S.productCatalog?.version,code:e.code||'unknown',detail:d.diagnosticErrorDetail(e),attempts:e.weeklyAttempts,httpStatus:e.httpStatus,transport:e.transport});}catch{}
+  let diagnostic=null;try{const d=await import('./candidate-v587/diagnostics-v587.mjs?v=20261230-v686');diagnostic=d.diagnoseWeeklyFailure({appRelease:WEEKLY_DIAGNOSTIC_RELEASE,catalogVersion:S.productCatalog?.version,code:e.code||'unknown',detail:d.diagnosticErrorDetail(e),attempts:e.weeklyAttempts,httpStatus:e.httpStatus,transport:e.transport,support:S===owner&&apiIdentity()===identity?supportSnapshot686:null,rawErrorDetail:S===owner&&apiIdentity()===identity?e.data?.detail:null});}catch{}
   S.weeklyLastConnection={failed:true,code:e.code||'app',reason,diagnostic:diagnostic?.receipt||null};
   const specific=stockFailureMessage(x,id=>weeklyProduct(id)?.name);
   // Preserve actual local input/food-safety checks. Do not prescribe random settings after server or calendar failure.
@@ -2940,7 +2946,7 @@ function viewCollect(){
  $('#c-pack-settings').disabled=busy;$('#c-pack-settings').onclick=weekWizardStart;$('#c-auto').onclick=autoCollect;
  if(!rolloverFailed&&!busy&&S.weeklyLastConnection?.failed&&S.weeklyLastConnection.diagnostic&&S.ui.autoResult){
   const btn=document.createElement('button');btn.className='linkbtn';btn.textContent='Скопировать сведения для поддержки';btn.id='c-diagnostic';
-  $('.auto-result').after(btn);btn.onclick=async()=>{const {serializeDiagnostic}=await import('./candidate-v587/diagnostics-v587.mjs?v=20261229-v663'),t=serializeDiagnostic(S.weeklyLastConnection?.diagnostic);try{await navigator.clipboard.writeText(t);toast('Код скопирован');}catch{sheet('<h3>Код диагностики</h3><textarea class="copybox" id="c-diag-text" readonly>'+esc(t)+'</textarea>',b=>{$('#c-diag-text',b).focus();$('#c-diag-text',b).select();});}};
+  $('.auto-result').after(btn);btn.onclick=async()=>{const {serializeDiagnostic}=await import('./candidate-v587/diagnostics-v587.mjs?v=20261230-v686'),t=serializeDiagnostic(S.weeklyLastConnection?.diagnostic);try{await navigator.clipboard.writeText(t);toast('Код скопирован');}catch{sheet('<h3>Код диагностики</h3><textarea class="copybox" id="c-diag-text" readonly>'+esc(t)+'</textarea>',b=>{$('#c-diag-text',b).focus();$('#c-diag-text',b).select();});}};
  }
  if(busy)$('#c-auto-stop').onclick=()=>{autoRun.cancelled=true;$('#c-auto-stop').disabled=true;};
 }

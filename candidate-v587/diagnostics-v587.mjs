@@ -40,9 +40,49 @@ const texts={
  stock:'Обязательный остаток не удалось безопасно использовать. Ничего не списано.',
  other:'Не удалось завершить сбор. Настройки и холодильник сохранены.'
 };
+// Optional support-only aggregates; all inputs are untrusted and no identifiers are emitted.
+const supportReasons=new Set(['weekly_probe_8','weekly_probe_13','weekly_probe_16','mandatory_capacity_unavailable','mandatory_deadline_capacity_unavailable']);
+const searchReasons=new Set(['weekly_probe_8','weekly_probe_13','weekly_probe_16','mandatory_capacity_unavailable','mandatory_deadline_capacity_unavailable','known_slot_capacity_infeasible','repeated_candidate_cut','qa_rpc_exception']);
+const plain=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+const within=(n,max)=>typeof n==='number'&&Number.isFinite(n)&&n>=0&&n<=max;
+const intWithin=(n,lo,hi)=>Number.isSafeInteger(n)&&n>=lo&&n<=hi;
+const keysOnly=(x,allowed)=>plain(x)&&Object.keys(x).every(k=>allowed.includes(k));
+function reasonCounts(rows){
+ if(!Array.isArray(rows)||rows.length<1||rows.length>12||rows.some(r=>!searchReasons.has(r)))return null;
+ return [...searchReasons].map(reason=>({reason,count:rows.filter(r=>r===reason).length})).filter(x=>x.count>0);
+}
+function rawSupport(detail,reason){
+ if(!plain(detail)||detail.reason!==reason)return {};
+ const out={};
+ const trials=detail.searchTrials;
+ if(Array.isArray(trials)&&trials.length>=1&&trials.length<=5&&trials.every(t=>plain(t)&&Object.keys(t).sort().join(',')==='ms,reason,searchSeed,smallPool,status,wide'&&typeof t.wide==='boolean'&&typeof t.smallPool==='boolean'&&intWithin(t.searchSeed,0,1000000)&&within(t.ms,180000)&&t.status===200&&searchReasons.has(t.reason))){
+  const counts=reasonCounts(trials.map(t=>t.reason));if(counts)out.searchReasonCounts=counts;
+ }
+ const issues=detail.knownIssues;
+ if(['mandatory_capacity_unavailable','mandatory_deadline_capacity_unavailable'].includes(reason)&&Array.isArray(issues)&&issues.length>=1&&issues.length<=20&&issues.every(i=>plain(i)&&Object.keys(i).sort().join(',')==='g,id,upper'&&typeof i.id==='string'&&/^[a-z0-9_]{1,120}$/.test(i.id)&&within(i.g,1000000)&&within(i.upper,1000000)&&i.g-i.upper>1e-5)&&new Set(issues.map(i=>i.id)).size===issues.length){
+  const round=n=>Math.round(n*1000)/1000;
+  out.capacity={reportedIssueCount:issues.length,reportedRequiredG:round(issues.reduce((n,i)=>n+i.g,0)),reportedUpperG:round(issues.reduce((n,i)=>n+i.upper,0)),reportedExcessG:round(issues.reduce((n,i)=>n+i.g-i.upper,0))};
+ }
+ return out;
+}
+function sanitizeSupport(input){
+ if(!plain(input))return null;
+ const out={};
+ for(const [k,lo,hi] of [['meals',3,5],['familyCount',1,12],['stockCount',0,500]])if(intWithin(input[k],lo,hi))out[k]=input[k];
+ for(const k of ['requestedBudget','initialBudget','attemptedBudget'])if(within(input[k],500000))out[k]=Math.round(input[k]*100)/100;
+ for(const k of ['fallbackAvailable','budgetRecoveryAttempted','lowBudgetProbeEligible'])if(typeof input[k]==='boolean')out[k]=input[k];
+ const counts=input.searchReasonCounts;
+ if(Array.isArray(counts)&&counts.length>=1&&counts.length<=5&&counts.every(x=>keysOnly(x,['reason','count'])&&searchReasons.has(x.reason)&&intWithin(x.count,1,5))&&counts.reduce((n,r)=>n+r.count,0)<=5&&new Set(counts.map(x=>x.reason)).size===counts.length)out.searchReasonCounts=counts.map(x=>Object.freeze({reason:x.reason,count:x.count}));
+ const c=input.capacity;
+ if(keysOnly(c,['reportedIssueCount','reportedRequiredG','reportedUpperG','reportedExcessG'])&&intWithin(c.reportedIssueCount,1,20)&&['reportedRequiredG','reportedUpperG','reportedExcessG'].every(k=>within(c[k],20000000))&&c.reportedRequiredG>=c.reportedUpperG&&c.reportedExcessG>0&&Math.abs(c.reportedRequiredG-c.reportedUpperG-c.reportedExcessG)<=0.002)out.capacity=Object.freeze({reportedIssueCount:c.reportedIssueCount,reportedRequiredG:Math.round(c.reportedRequiredG*1000)/1000,reportedUpperG:Math.round(c.reportedUpperG*1000)/1000,reportedExcessG:Math.round(c.reportedExcessG*1000)/1000});
+ return Object.keys(out).length?Object.freeze(out):null;
+}
 export function diagnoseWeeklyFailure(input={}){
  const code=safe(input.code,codes),detail=diagnosticErrorDetail({detail:input.detail}),reason=detail.reason,kind=category(code,reason),attempts=Array.isArray(input.attempts)?input.attempts.slice(0,4).map(a=>Object.freeze({stage:['server','client','qualified'].includes(a?.stage)?a.stage:'unknown',code:safe(a?.code,codes),...diagnosticErrorDetail(a)})):[];
- const receipt=Object.freeze({schema:'racion-diagnostic-v1',app:release(input.appRelease),catalog:catalog(input.catalogVersion),category:kind,code,...detail,attempts:Object.freeze(attempts),http:status(input.httpStatus),...(transport(input.transport)?{transport:transport(input.transport)}:{})});
+ const combinedSupport={...sanitizeSupport(input.support),...rawSupport(input.rawErrorDetail,reason)};
+ if(!['mandatory_capacity_unavailable','mandatory_deadline_capacity_unavailable'].includes(reason))delete combinedSupport.capacity;
+ const support=supportReasons.has(reason)?sanitizeSupport(combinedSupport):null;
+ const receipt=Object.freeze({schema:'racion-diagnostic-v1',app:release(input.appRelease),catalog:catalog(input.catalogVersion),category:kind,code,...detail,attempts:Object.freeze(attempts),http:status(input.httpStatus),...(transport(input.transport)?{transport:transport(input.transport)}:{}),...(support?{support}:{})});
  let statusText=texts[kind];
  if(code==='catalog_changed')statusText='Каталог обновился. Обновите страницу перед повторным сбором. Настройки сохранены.';
  else if(code==='rate_limited')statusText='Слишком много запросов. Попробуйте позже. Настройки и холодильник сохранены.';
@@ -53,4 +93,4 @@ export function diagnoseWeeklyFailure(input={}){
  else if((kind==='client_qualification'&&['strict_final_stock_shortfall','strict_medium_stock_shortfall'].includes(reason))||(kind==='server_no_plan'&&['mandatory_capacity_unavailable','mandatory_deadline_capacity_unavailable','strict_stock_candidate_shortfall'].includes(reason)))statusText='Не удалось собрать неделю с учётом нужных остатков. Настройки и холодильник сохранены.';
  return Object.freeze({category:kind,statusText,receipt});
 }
-export function serializeDiagnostic(receipt){return JSON.stringify(diagnoseWeeklyFailure({appRelease:receipt?.app,catalogVersion:receipt?.catalog,code:receipt?.code,detail:{reason:receipt?.reason,field:receipt?.field},attempts:receipt?.attempts,httpStatus:receipt?.http,transport:receipt?.transport}).receipt,null,2);}
+export function serializeDiagnostic(receipt){return JSON.stringify(diagnoseWeeklyFailure({appRelease:receipt?.app,catalogVersion:receipt?.catalog,code:receipt?.code,detail:{reason:receipt?.reason,field:receipt?.field},attempts:receipt?.attempts,httpStatus:receipt?.http,transport:receipt?.transport,support:receipt?.support}).receipt,null,2);}

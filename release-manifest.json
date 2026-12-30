@@ -1,14 +1,14 @@
 {
   "atelier.js": "8b92150e55910773220a66ae90b3c9c6cd02fe4b121d709b1eded19d3d8c6c4f",
-  "sw.js": "cb7a122d4dd941e28bd16b0f4c0acf0e1b664250bca52d19de1b5db2dfd60841",
+  "sw.js": "408e31d0e7d1b199176ff231c5ebc2e652639138875b5e190d9b40743cd685ee",
   "select.mjs": "cee317abf19fc3ba434422f701581f2aacd37dba663a1aba8afb288ff6d205f0",
   "analytics.js": "b4e2c688711572bdaaf5ae9cac2e933becca104ee7b333d14b38069d360e2fcf",
-  "index.html": "c006171710b4ad859664ee09e84b8ff9c34ad319cb11dbbbf1d9dcb3af4ae3cb",
+  "index.html": "4f1a35b26304ccbe3fea75f664bffb85b25c49584333ab2f35580b17a4a3107d",
   "main-idb-v579.mjs": "85aeaf44cae7eb54760ed0362a25f1b24cce093e7572d6cff06df387ad17fe93",
   "micro-hints-v236.mjs": "ab0b7deffcccb954a0b83afedb27505eceaee59f0c9115b7d9d0533cc51d4fd8",
   "weekly-client-v493.mjs": "e14555de70690cf6462e1779a5249858a4c03bdd459c77fb3fa217273b126b10",
   "confirmed-micro-v236.mjs": "6cac9276cd84a4aded67e73bdaf52cb6592bbd5fbd84d6ed90dfb760f2355e07",
-  "app.js": "c17cbe64a7eb2fbfca302747ad24df55a6fb96f438084a7efab1ef967af13984",
+  "app.js": "6bd136fc677f249f022b7ab107c12ebbc3915c2d6ea0744c7083fcc2af74811a",
   "main-idb-bootstrap-v579.mjs": "ad5bbec6d0f92318fdcbcfa7f44eaf368f604f063b2cb562fd0b3e1948aca588",
   "candidate-v533/placement-dp-v533.mjs": "8f08962f069996765f48a999ae8e6275a39b8b6064fd532d16a602f5ee448ba2",
   "candidate-v533/risk-placement-v533.mjs": "d4a7c259f265a5f5d1514873ee91751c607f6a8360368f263bf00098e6cbca42",
@@ -83,6 +83,6 @@
   "candidate-v587/undated-dry-stock.mjs": "43949ff03bb1c6fc641f85354803e7686804b8e418c6b10507021402c36ae2f5",
   "candidate-v587/compute-capacity.mjs": "7ac43d2770b06c835ce6db42ce9ca003ca73d04400dc9c70ef056df8c8b92673",
   "candidate-v587/capacity-manifest.mjs": "4a23b8e5a7fbd5a4abb004a7a076e335891ce050d03ee58961219fe98d751d1c",
-  "candidate-v587/diagnostics-v587.mjs": "18eae3247fbba098ae19afc948f206df26aa017f364887643997b28e8be6da92",
+  "candidate-v587/diagnostics-v587.mjs": "88156a87afec6b8fdca0052105f880be3a0fd3ad1acec69d3851fca725a2e041",
   "originalMainCommit": "a31bd206ab198989ee84c6c4085d94ce19e49a42"
 }
