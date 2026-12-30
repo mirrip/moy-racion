@@ -10,8 +10,11 @@ const RacionStockIndex = (() => {
  const identityNorm=s=>(String(s??'').toLocaleLowerCase('ru').replace(/ё/g,'е').match(/[\p{L}]+|[\p{N}]+(?:[.,][\p{N}]+)?/gu)||[]).map(t=>/^[\p{N}]/u.test(t)?'#'+t.replace(',','.')+'#':t).join('');
  const numberTokens=s=>(String(s??'').match(/[\p{N}]+(?:[.,][\p{N}]+)?/gu)||[]).map(t=>t.replace(',','.'));
  const aliases=p=>String(p.synonyms||'').split(',').map(t=>t.trim()).filter(Boolean);
- const tags=p=>[...new Set([...words(p.name),...words(p.cat),...words(p.id),...aliases(p).map(norm)])];
- const data=active.map(p=>({p,n:norm(p.name),alias:aliases(p).map(norm),ts:tags(p),whole:norm([p.name,p.cat,p.id,...aliases(p)].join(' '))}));
+ // Search-only decimal spellings for the existing active butter alias "маслосливочное825".
+ // Identity resolution keeps the original exact aliases and never auto-selects this variant.
+ const searchAliases=p=>p.id==='butter'&&aliases(p).includes('маслосливочное825')?[...aliases(p),'масло сливочное 82,5%','сливочное масло 82,5%']:aliases(p);
+ const tags=p=>[...new Set([...words(p.name),...words(p.cat),...words(p.id),...searchAliases(p).map(norm)])];
+ const data=active.map(p=>({p,n:norm(p.name),alias:searchAliases(p).map(norm),ts:tags(p),whole:norm([p.name,p.cat,p.id,...searchAliases(p)].join(' '))}));
  function exact(value,{includeArchived=false}={}){
   const n=identityNorm(value);if(!n)return null;
   if(byId.has(value))return includeArchived||!archived.has(value)?byId.get(value):null;
@@ -47,7 +50,7 @@ const RacionStockIndex = (() => {
   if(byId.has(q))return !archived.has(q)&&limit>0?[byId.get(q)]:[];
   const archivedExact=exact(q,{includeArchived:true});if(archivedExact&&archived.has(archivedExact.id))return [];
   const n=norm(q),ws=words(q),ns=numberTokens(q);if(!n)return active.slice().sort((a,b)=>a.name.localeCompare(b.name,'ru')).slice(0,limit);
-  return data.filter(x=>!ns.length||[x.p.name,...aliases(x.p)].some(t=>{const z=numberTokens(t);return ns.every(n=>z.includes(n));})).map(x=>{const hit=x.n===n?0:x.alias.includes(n)?1:x.n.startsWith(n)?2:x.alias.some(a=>a.startsWith(n))?3:ws.every(w=>x.ts.some(t=>t.startsWith(w))||x.whole.includes(w))?4:Infinity;return {p:x.p,hit};}).filter(x=>Number.isFinite(x.hit)).sort((a,b)=>a.hit-b.hit||a.p.name.localeCompare(b.p.name,'ru')).slice(0,limit).map(x=>x.p);
+  return data.filter(x=>!ns.length||[x.p.name,...searchAliases(x.p)].some(t=>{const z=numberTokens(t);return ns.every(n=>z.includes(n));})).map(x=>{const hit=x.n===n?0:x.alias.includes(n)?1:x.n.startsWith(n)?2:x.alias.some(a=>a.startsWith(n))?3:ws.every(w=>x.ts.some(t=>t.startsWith(w))||x.whole.includes(w))?4:Infinity;return {p:x.p,hit};}).filter(x=>Number.isFinite(x.hit)).sort((a,b)=>a.hit-b.hit||a.p.name.localeCompare(b.p.name,'ru')).slice(0,limit).map(x=>x.p);
  }
  const catalog=Object.freeze({version:snapshot.version,products:snapshot.products});
  // Migrate only unambiguous aliases with compatible dimensions, preserving all old
