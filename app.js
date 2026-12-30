@@ -328,7 +328,7 @@ async function weeklyCollect({forceRefresh=false}={}){
     budgetAttempts=first.weeklyAttempts.slice();
     try{
       checkCurrent();const remaining=180000-(Date.now()-budgetStarted);if(remaining<=0)throw first;
-      setWeeklyLocalProgress('Проверяем ближайший доступный бюджет…');
+      setWeeklyLocalProgress('Проверяем рацион с увеличенным бюджетом…');
       ctx=buildBudgetContext(budgetPolicy.fallback);
       checkCurrent();const nextRemaining=180000-(Date.now()-budgetStarted);if(nextRemaining<=0)throw first;
       accepted=await collectAt(ctx,nextRemaining);
