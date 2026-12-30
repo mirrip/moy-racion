@@ -128,6 +128,10 @@ globalThis.RacionAtelier=(()=>{
   };
   const visible=Array.isArray(units)?units:analyticsWeeks664(dates,menu,selected,weekAnchors);
   const span=[1,7,30].includes(unitDays)?unitDays:7;
+  const monthStarts679=new Map();
+  if(span===30)for(const {start} of visible)if(typeof start==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(start)){
+   const month=start.slice(0,7);monthStarts679.set(month,(monthStarts679.get(month)||0)+1);
+  }
   const dateLabel671=(start,end)=>{
    const valid=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x);
    if(!valid(start)||!valid(end))return '';
@@ -135,6 +139,10 @@ globalThis.RacionAtelier=(()=>{
    if(span===1)return dm(start);
    if(span===7)return y(start)===y(end)&&m(start)===m(end)?d(start)+'–'+d(end):dm(start)+'–'+dm(end);
    const names=['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'];
+   if((monthStarts679.get(start.slice(0,7))||0)>1){
+    const short=['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'];
+    return Number(d(start))+' '+(short[Number(m(start))-1]||m(start))+' '+y(start).slice(-2);
+   }
    return (names[Number(m(start))-1]||m(start))+' '+y(start).slice(-2);
   };
   const grid671='<div class="analytics-chart-grid671" aria-hidden="true">'+[90,75,50,25,15].map(p=>'<div class="analytics-grid-line671" style="--analytics-grid-top671:'+(100-p)+'%"><span>'+p+'%</span><span>'+p+'%</span></div>').join('')+'</div>';
