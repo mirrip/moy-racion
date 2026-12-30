@@ -86,7 +86,8 @@ const RacionAnalytics = (() => {
       const p=people[j],row=result.people[p.id],ref={};
       day.slots.forEach((sl,i)=>{
         if(!sl||sl.unsafe||sl.status==='skipped')return;
-        let cached=cache.get(sl.dish);if(!cached){cached=referenceDish612(sl.dish,dish(sl.dish));cache.set(sl.dish,cached);}
+        const reference=hooks.referenceDish689?.(sl.dish,i)||sl.dish;
+        let cached=cache.get(reference);if(!cached){cached=referenceDish612(reference,dish(sl.dish));cache.set(reference,cached);}
         const raw=captured.get(i)?.[j],f=finite(raw)&&raw>0?raw:NaN;
         for(const [k,v] of Object.entries(cached))mergeDisplay612(ref,k,v,f);
       });

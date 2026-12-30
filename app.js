@@ -2600,6 +2600,26 @@ const MACRO_KEYS_525=['kcal','p','f','c'],validInterval525=x=>!!x&&MACRO_KEYS_52
 function menuDayIntervals525(day,personIds){if(!Array.isArray(day?.slots)||!Array.isArray(personIds)||!personIds.length)return null;const slots=day.slots.filter(s=>s&&!s.unsafe&&s.status!=='skipped');if(!slots.length)return null;const result=Object.fromEntries(personIds.map(id=>[id,{min:Object.fromEntries(MACRO_KEYS_525.map(k=>[k,0])),max:Object.fromEntries(MACRO_KEYS_525.map(k=>[k,0]))}]));for(const s of slots){let ids;try{ids=JSON.parse(s.dish.weeklyFactors.profile).people.map(p=>p.id);}catch{return null;}if(!Array.isArray(s.macroIntervals525)||ids.length!==s.macroIntervals525.length||new Set(ids).size!==ids.length)return null;for(const id of personIds){const x=s.macroIntervals525[ids.indexOf(id)];if(!validInterval525(x))return null;for(const k of MACRO_KEYS_525){result[id].min[k]+=x.min[k];result[id].max[k]+=x.max[k];}}}return result;}
 function periodMacroIntervals525(menu,dates,selected){let covered=0,min=Object.fromEntries(MACRO_KEYS_525.map(k=>[k,0])),max={...min};for(const date of dates){const d=menu[date],ids=selected==='all'?Object.keys(d?.people||{}).filter(id=>d.people[id].filled!==0):[selected];if(!ids.length||ids.some(id=>!validInterval525(d?.macroIntervals525?.[id])))continue;covered++;for(const id of ids)for(const k of MACRO_KEYS_525){min[k]+=d.macroIntervals525[id].min[k];max[k]+=d.macroIntervals525[id].max[k];}}return {covered,total:dates.length,min,max};}
 
+function analyticsReferenceDish689(state,plan,day,index,slot){
+ const d=day?.slots?.[slot]?.dish,sl=day?.slots?.[slot],f=state.weeklyForecast;
+ if(!d||!Array.isArray(d.ing)||!d.ing.length||!d.ing.some(g=>g.nutrients==null)||plan!==state.plan||typeof plan.weekRequestId!=='string'||!plan.weekRequestId||f?.requestId!==plan.weekRequestId||f.start!==plan.start||f.physicalQualified!==true||f.meals!==plan.meals||f.len!==plan.len||!Number.isInteger(index)||!Number.isInteger(slot)||plan.days?.[index]!==day)return d;
+ const ref=f.days?.[index]?.slots?.[slot],rd=ref?.dish,req=plan.weekRequestId;
+ if(!ref||sl.weekRequestId!==req||ref.weekRequestId!==req||d.weeklyFactors?.id!==req||d.weeklyFactors?.slot!==slot||typeof f.profileSignature!=='string'||!f.profileSignature||d.weeklyFactors?.profile!==f.profileSignature||!Array.isArray(d.weeklyFactors?.values)||d.weeklyFactors.values.length!==sl.plannedFactors?.length||d.weeklyFactors.values.some((v,j)=>v!==sl.plannedFactors[j])||typeof d.id!=='string'||!d.id||rd?.id!==d.id||!Array.isArray(sl.plannedFactors)||!Array.isArray(ref.plannedFactors)||sl.plannedFactors.length!==ref.plannedFactors.length||!sl.plannedFactors.length||sl.plannedFactors.some((v,j)=>!Number.isFinite(v)||v<=0||v!==ref.plannedFactors[j])||!Array.isArray(rd.ing)||rd.ing.length!==d.ing.length)return d;
+ const dict=v=>!!v&&typeof v==='object'&&!Array.isArray(v),ids=new Set();
+ if(d.ing.some((g,j)=>{const r=rd.ing[j];if(typeof g?.id!=='string'||!g.id||ids.has(g.id)||r?.id!==g.id||!Number.isFinite(g.g)||g.g<=0||g.g!==r.g||g.nutrients!=null&&!dict(g.nutrients))return true;ids.add(g.id);return false;}))return d;
+ const cat=state.productCatalog,byId=new Map(),duplicate=new Set();
+ if(cat?.version===V71Settings.version&&Array.isArray(cat.products))for(const p of cat.products){if(byId.has(p?.id))duplicate.add(p.id);else byId.set(p?.id,p);}
+ const keys=RacionAnalytics.data.nutrients.map(n=>n.id).filter(k=>k!=='met_cys'&&k!=='phe_tyr');
+ const complete=v=>dict(v)&&keys.every(k=>Object.hasOwn(v,k)&&(v[k]===null||Number.isFinite(v[k])&&v[k]>=0));
+ const ing=d.ing.map((g,j)=>{
+  if(g.nutrients!=null)return g; // an explicit null nutrient entry never gets replaced
+  const r=rd.ing[j],p=byId.get(g.id);
+  if(f.compositionVersion===V71Settings.version&&complete(r.nutrients))return {...g,nutrients:r.nutrients,unverifiedNutrients:r.unverifiedNutrients};
+  if(!duplicate.has(g.id)&&p?.status==='ok'&&complete(p.nutrients))return {...g,nutrients:p.nutrients,unverifiedNutrients:p.unverifiedNutrients};
+  return {...g,nutrients:{}}; // proven identity but composition missing: unknown, never a flattened zero
+ });
+ return {...d,ing,nutrientsFromProducts:true};
+}
 function analyticsSnapshot(plan, day, i, current, previous=null,historyAddons=null,displayOnly=false) {
   const pat = PATTERNS[plan.meals];
   const persons=previous?Object.entries(previous.people).map(([id,row])=>({...S.people.find(p=>p.id===id),id,name:row.name})):S.people;
@@ -2607,7 +2627,8 @@ function analyticsSnapshot(plan, day, i, current, previous=null,historyAddons=nu
     targets: p => previous?.people[p.id]?.targets || RacionAnalytics.targets(p, personTargets(p), microNorm(p, S.settings.norms), S.settings.norms),
     limits: p => previous?.people[p.id]?.limits || RacionAnalytics.limits(p, personTargets(p), microNorm(p, S.settings.norms), S.settings.norms),
     factors: (dish, slot) => {const sl=day.slots[slot];if(sl?.weekRequestId||dish.weeklyFactors){try{const f=sl.plannedFactors,meta=dish.weeklyFactors,ids=JSON.parse(meta.profile).people.map(p=>p.id);if(meta.id!==sl.weekRequestId||f.length!==ids.length||new Set(ids).size!==ids.length)return null;const out=persons.map(p=>f[ids.indexOf(p.id)]);return out.every(x=>Number.isFinite(x)&&x>0)?out:null;}catch{return null;}}return persons.map(p => {const target=(previous?.people[p.id]?.targets?.kcal||personTargets(p).E)*pat[slot][2]/100,base=nut(dish);return current?portionScale(base,pat[slot][0],target):Math.min(2.5,Math.max(.5,target/(base.kcal||1)));});},
-    addons: current ? planAddons()[i] || [] : historyAddons||[]
+    addons: current ? planAddons()[i] || [] : historyAddons||[],
+    ...(displayOnly&&current?{referenceDish689:(_,slot)=>analyticsReferenceDish689(S,plan,day,i,slot)}:{})
   }, plan.meals);
   const ranges=menuDayIntervals525(day,persons.map(p=>p.id));if(ranges&&!historyAddons?.length)snapshot.macroIntervals525=ranges;return snapshot;
 }
