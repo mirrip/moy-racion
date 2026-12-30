@@ -270,6 +270,29 @@ function mayRetryBudget663(p,e){
  }
  return true;
 }
+// A bounded low-budget alternative, not a diagnosis of weekly_probe_8.
+function mayRetryLowBudgetProbe684(p,e){
+ if(!p||p.provenInsufficient!==false||!(p.requested>0)||p.initial!==p.requested||!(p.requested<p.neutral)||!Number.isSafeInteger(p.neutral)||p.fallback!==p.neutral||p.fallback<=p.initial||e?.httpStatus!==422||e.transport!=='direct'||e.code!=='exact_week_not_found')return false;
+ const attempts=e.weeklyAttempts,a=attempts?.[0];if(!Array.isArray(attempts)||attempts.length!==1||a?.attempt!==0||a.stage!=='server'||a.code!=='exact_week_not_found'||a.reason!=='weekly_probe_8'||a.field!=null&&a.field!=='weeklyBudget')return false;
+ const data=e.data;if(!data||data.ok!==false||data.error!=='exact_week_not_found'||Object.keys(data).some(k=>!['ok','error','detail','message','reason','field'].includes(k)))return false;
+ const d=data.detail;if(d==null){if(data.reason!=='weekly_probe_8')return false;}else if(d==='weekly_probe_8'){}else{
+  if(typeof d!=='object'||Array.isArray(d)||d.reason!=='weekly_probe_8'||Object.keys(d).some(k=>!['reason','field','attempts','stockFallback','searchTrials'].includes(k))||d.field!=null&&d.field!=='weeklyBudget'||Object.hasOwn(d,'attempts')&&(!Array.isArray(d.attempts)||d.attempts.length!==0)||Object.hasOwn(d,'stockFallback')&&d.stockFallback!==false)return false;
+  if(Object.hasOwn(d,'searchTrials')){
+   if(d.stockFallback!==false||!Array.isArray(d.searchTrials)||d.searchTrials.length<1||d.searchTrials.length>5)return false;
+   // Historical authored V578/V608 dispatch orders only. No opaque trace,
+   // stock/risk fallback, receipt or unrecognized phase is admitted.
+   const sequences=[[[false,0,false],[false,0,true],[false,41,false],[false,41,true],[true,17,false]],[[false,0,false],[false,41,false],[true,17,false]]],t=d.searchTrials;
+   if(t.some(x=>!x||typeof x!=='object'||Array.isArray(x)||Object.keys(x).sort().join(',')!=='ms,reason,searchSeed,smallPool,status,wide'||typeof x.wide!=='boolean'||typeof x.smallPool!=='boolean'||!Number.isSafeInteger(x.searchSeed)||!Number.isFinite(x.ms)||x.ms<0||x.ms>180000||x.status!==200||!['weekly_probe_8','weekly_probe_13','weekly_probe_16'].includes(x.reason))||t.at(-1).reason!=='weekly_probe_8'||t.reduce((n,x)=>n+x.ms,0)>180000||!sequences.some(seq=>t.length<=seq.length&&t.every((x,j)=>x.wide===seq[j][0]&&x.searchSeed===seq[j][1]&&x.smallPool===seq[j][2])))return false;
+  }
+ }
+ if(data.reason!=null&&data.reason!=='weekly_probe_8'||data.field!=null&&data.field!=='weeklyBudget'||e.detail!=null||e.reason!=null&&e.reason!=='weekly_probe_8'||e.field!=null&&e.field!=='weeklyBudget')return false;
+ return true;
+}
+function budgetOnlyProbeContext684(before,after,policy){
+ if(!before?.wire?.payload||!after?.wire?.payload||before.wire.requestId===after.wire.requestId||typeof after.wire.requestId!=='string'||!after.wire.requestId||before.wire.payload.weeklyBudget!==policy.initial||after.wire.payload.weeklyBudget!==policy.fallback||policy.fallback<=policy.initial||before.wire.recovery||after.wire.recovery)return false;
+ const normalize=c=>{const {requestId,payload,...outer}=c.wire,{weeklyBudget,...rest}=payload;return JSON.stringify([outer,rest,c.strictStock,c.lots,c.individualBounds,c.today]);};
+ return normalize(before)===normalize(after);
+}
 async function weeklyCollect({forceRefresh=false}={}){
  if(autoRun||autoCollect.pending||Object.values(S.settings.medical).some(Boolean))return;
  weeklyReadyPulseTicket=null;
@@ -332,7 +355,7 @@ async function weeklyCollect({forceRefresh=false}={}){
   const recovery587=await import('./candidate-v587/weekly-recovery-v587.mjs?v=20261229-v639');
   const receive528=(reply,ctx)=>{if(!reply.week?.recipeHydration)throw Error('Не удалось подтвердить состав блюд. Рацион не сохранён.');const hydrateRecipe=recipes.createRecipeHydrator({...reply.week.recipeHydration,isShort:policy.shortQA});const app=policy,options={catalog:cat,app,hydrate:RacionPacks.hydrate,fromApi,currentRevision:S.fridge.revision,profileRevision:0,hydrateRecipe,principalAnchors:diversity.principalAnchors,strictDiversityReview:diversity.strictDiversityReview,arrangePackages:args=>chronology.arrangeV530({...args,isShort:id=>policy.shortQA(id)||(ctx.wire.payload.mandatoryUse?.[id]||0)>0,familyWeekly:ctx.wire.payload.family.weekly},{prepared:ctx,catalog:cat,app,hydrateRecipe})};return boundedV578.receiveBoundedCandidateV578(reply,ctx,{...options,knownDataAdmission:true});};
   setWeeklyLocalProgress('Подбираем блюда на 7 дней…');
-  const collectAt=(ctx,totalTimeoutMs)=>recovery587.collectQualifiedWeek({ctx,totalTimeoutMs,call:(wire,timeout)=>Server.call('/v1/weekly/plan',wire,{timeout,quiet:true}),receive:(reply,attemptCtx)=>{
+  const qualifyWeekly684=(reply,attemptCtx)=>{
     setWeeklyLocalProgress('Проверяем состав и распределяем блюда по дням…');
     const draft=receive528(reply,attemptCtx);
     // Evaluate the final legacy app safety check on a temporary pure draft, before durable mutation.
@@ -344,17 +367,31 @@ async function weeklyCollect({forceRefresh=false}={}){
       if(unsafe.length)throw new ApiError('weekly_candidate_unqualified','Недельный набор не прошёл итоговую проверку.',{detail:{reason:'legacy_plan_safety'}});
     }finally{S=original;}
     return draft;
-  },checkCurrent,verify:c=>combinedCap591.verifyCombinedStock(c,cat,computeProof591),onRetry:()=>{S.ui.autoProgress='Подбираем другой подходящий набор…';render();}});
-  const budgetStarted=Date.now();let accepted,budgetAttempts=[];
+  };
+  const collectAt=(ctx,totalTimeoutMs)=>recovery587.collectQualifiedWeek({ctx,totalTimeoutMs,call:(wire,timeout)=>Server.call('/v1/weekly/plan',wire,{timeout,quiet:true}),receive:qualifyWeekly684,checkCurrent,verify:c=>combinedCap591.verifyCombinedStock(c,cat,computeProof591),onRetry:()=>{S.ui.autoProgress='Подбираем другой подходящий набор…';render();}});
+  const budgetStarted=Date.now();let accepted,budgetAttempts=[],probeBudgetUsed684=false;
   try{accepted=await collectAt(ctx,180000);}catch(first){
-    if(!mayRetryBudget663(budgetPolicy,first))throw first;
+    const probeBudget=mayRetryLowBudgetProbe684(budgetPolicy,first);
+    if(!probeBudget&&!mayRetryBudget663(budgetPolicy,first))throw first;
     budgetAttempts=first.weeklyAttempts.slice();
     try{
       checkCurrent();const remaining=180000-(Date.now()-budgetStarted);if(remaining<=0)throw first;
       setWeeklyLocalProgress('Проверяем рацион с увеличенным бюджетом…');
-      ctx=buildBudgetContext(budgetPolicy.fallback);
+      const priorCtx=ctx;ctx=buildBudgetContext(budgetPolicy.fallback);
       checkCurrent();const nextRemaining=180000-(Date.now()-budgetStarted);if(nextRemaining<=0)throw first;
-      accepted=await collectAt(ctx,nextRemaining);
+      if(probeBudget){
+       if(!budgetOnlyProbeContext684(priorCtx,ctx,budgetPolicy))throw first;
+       // No same-payload retry or receipt-based recovery in this low-budget hypothesis.
+       combinedCap591.verifyCombinedStock(ctx,cat,computeProof591);strict555.verifyStrictWire(ctx.strictStock,ctx.wire.payload);checkCurrent();
+       const timeout=180000-(Date.now()-budgetStarted);if(timeout<=0)throw first;
+       let stage='server';try{
+        const reply=await Server.call('/v1/weekly/plan',ctx.wire,{timeout,quiet:true});checkCurrent();
+        if(Date.now()-budgetStarted>=180000)throw new ApiError('net');
+        stage='client';const draft=qualifyWeekly684(reply,ctx);checkCurrent();
+        if(Date.now()-budgetStarted>=180000)throw new ApiError('net');
+        accepted={ctx,reply,draft,attempts:[{attempt:0,stage:'qualified'}]};probeBudgetUsed684=true;
+       }catch(second){try{const diagnostics=await import('./candidate-v587/diagnostics-v587.mjs?v=20261229-v663');second.weeklyAttempts=[{attempt:0,stage,code:second.code||'unknown',...diagnostics.diagnosticErrorDetail(second)}];}catch{}throw second;}
+      }else accepted=await collectAt(ctx,nextRemaining);
     }catch(second){if(second!==first)second.weeklyAttempts=[...budgetAttempts,...(Array.isArray(second.weeklyAttempts)?second.weeklyAttempts:[])];throw second;}
   }
   ctx=accepted.ctx;const {reply,draft}=accepted;
@@ -373,7 +410,7 @@ async function weeklyCollect({forceRefresh=false}={}){
   });
   // Diagnostic summary contains no credential and no actual full stock.
   S.weeklyLastConnection={count:draft.days.flatMap(d=>d.slots).length,cost:draft.estimatedCost,serverCost:draft.localStockReconciliation?.serverCost??null,requestId:draft.requestId,unsafe:S.weeklyForecast.safetyReview?.length||0,stockWarnings:draft.warnings.length,stockFallback:reply.week?.stockFallback===true,stockFallbackReason:reply.week?.stockFallbackReason??null,flexCalendarRepair527:draft.flexCalendarRepair527??null,recoveryAttempts:budgetAttempts.length+accepted.attempts.length};save();
-  if(committed===true)try{const budgetNotice=weeklyBudgetOverText663(actualRationCost(),budget);if(budgetNotice)toast(budgetNotice);}catch{}
+  if(committed===true)try{const actual=actualRationCost(),budgetNotice=weeklyBudgetOverText663(actual,budget);if(probeBudgetUsed684&&Number.isFinite(actual)){const money=n=>new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2}).format(n)+' ₽';toast('Рацион: ≈ '+money(actual)+'. Бюджет подбора: '+money(budget)+' → '+money(ctx.wire.payload.weeklyBudget)+'.');}else if(budgetNotice)toast(budgetNotice);}catch{}
   if(committed===true)try{weeklyFreezerAdviceTicket665=isReadyWeekForPulse(S,ctx.wire.requestId)?{plan:S.plan,id:ctx.wire.requestId,rev:S.fridge.revision,today:menuToday()}:null;}catch{weeklyFreezerAdviceTicket665=null;}
 if(committed===true)try{weeklyReadyPulseTicket=makeWeeklyPulseTicket(S,ctx.wire.requestId,job,performance.now());}catch{weeklyReadyPulseTicket=null;}
  }catch(e){
