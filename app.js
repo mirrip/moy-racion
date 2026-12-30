@@ -471,6 +471,22 @@ function weeklyRemainingPurchaseTotals(store=activeShopStore(),purchaseRows=null
  }
  return {total:rows.reduce((n,x)=>n+x.price,0),unknown:rows.filter(x=>!x.priceKnown).length,count:rows.length,planPrice:rows.some(x=>x.planPrice===true)};
 }
+// Read-only weekly shopping presentation. Receipt rows and quote pins remain due-today.
+function weeklyShoppingPresentation687(rows,store=activeShopStore()){
+ const d=currentWeekly();if(!d||!Array.isArray(rows))return rows;
+ const bought=S.weeklyPurchased?.[d.requestId]||{};
+ return rows.map(row=>{
+  if(row.has)return row;
+  const original=d.shopping?.[row.i.id],q=d.ledger?.find(x=>x.id===row.i.id);
+  if(!original||!Number.isFinite(original.amount)||!Number.isFinite(bought[row.i.id]??0)||!q)return row;
+  const remaining=Math.max(0,original.amount-(bought[row.i.id]||0)),mixed=q.packMix?.length>1,g=mixed?(row.packageId&&Number.isFinite(row.pack?.size)?row.pack.size:0):remaining;
+  if(!(g>1e-5)||g>remaining+1e-5)return row;
+  const price=weeklyPurchaseEstimate(original,row.i,store,d,g),pack=row.pack?.size;
+  const amount=Number.isFinite(pack)&&pack>0&&Math.abs(g/pack-Math.round(g/pack))<=1e-5?Math.round(g/pack)+' уп. × '+stockAmount(pack,row.i):stockAmount(g,row.i);
+  const due=row.buy>1e-5&&row.buy<g-1e-5?' · Сегодня: '+stockAmount(row.buy,row.i):row.purchaseState==='future'?' · Позже':row.purchaseState==='overdue'||row.purchaseState==='verify'?' · Проверьте остаток':'';
+  return {...row,weeklyDisplayAmount:amount+due,weeklyDisplayPrice:price.price,weeklyDisplayPriceKnown:price.priceKnown,weeklyDisplayPlanPrice:price.planPrice===true,weeklyDisplayGrams:g};
+ });
+}
 function weeklyRemainingPurchaseNotice(store=activeShopStore(),purchaseRows=null){
  const totals=weeklyRemainingPurchaseTotals(store,purchaseRows);return totals?'На неделю осталось: '+(totals.count?shopSummary(totals,true):'0 ₽'):'';
 }
@@ -3815,9 +3831,9 @@ function bindStore(){const b=$('#shop-store');if(!b)return;if(!marketVisit&&hasA
  const options=Object.entries(SHOP_NETWORKS).map(([id,s])=>{
   const productRows=(days.length||currentWeekly())?shopList(days,id,shared):[];
   const price=shopSummary(shopTotals(days.length?productRows:[]),days.length>0),calendar=weeklyRemainingPurchaseNotice(id,productRows);
-  return `<button class="store-compare-row" data-store-select="${id}" aria-pressed="${id===selected}"><img src="${SHOP_LOGOS[id]}" alt="" width="52" height="52"><span><strong>${esc(s.name)}</strong><small>${esc(currentWeekly()?'Сегодня: '+price:price)}${calendar?'<br>'+esc(calendar):''}</small></span><i class="store-indicator" aria-hidden="true">${id===selected?'✓':''}</i></button>`;
+  return `<button class="store-compare-row" data-store-select="${id}" aria-pressed="${id===selected}"><img src="${SHOP_LOGOS[id]}" alt="" width="52" height="52"><span><strong>${esc(s.name)}</strong><small>${esc(currentWeekly()?(calendar||'Неделя: '+price):price)}</small></span><i class="store-indicator" aria-hidden="true">${id===selected?'✓':''}</i></button>`;
  }).join('');
- sheet(`<h2>Выбор магазина</h2><p class="hint">${days.length?(currentWeekly()?'Покупки сегодня и по календарю':'Корзина на '+esc(fmtDates(days,true)))+' · '+(S.priceSources.channel==='delivery'?'доставка':'в магазине'):'Сравните суммы для своей корзины после сборки рациона.'}</p><div class="store-compare-list">${options}</div><p class="hint">Суммы ориентировочные, с учётом остатков и фасовок.</p>`,
+ sheet(`<h2>Выбор магазина</h2><p class="hint">${currentWeekly()||days.length?(currentWeekly()?'Покупки на неделю':'Корзина на '+esc(fmtDates(days,true)))+' · '+(S.priceSources.channel==='delivery'?'доставка':'в магазине'):'Сравните суммы для своей корзины после сборки рациона.'}</p><div class="store-compare-list">${options}</div><p class="hint">Суммы ориентировочные, с учётом остатков и фасовок.</p>`,
  root=>root.querySelectorAll('[data-store-select]').forEach(x=>x.onclick=()=>{S.priceSources.selected=x.dataset.storeSelect;save();closeSheet();render();}),{full:true,navKey:'store-picker'});
  };
 }
@@ -3878,13 +3894,13 @@ function budgetPage(){
  sheet(`<div class="budget-heading"><p class="eyebrow">Продукты</p><h2>Бюджет рациона</h2><p class="hint">${esc(period)} · на всю семью</p></div><div class="budget-panel"><label class="field col" for="budget-value"><span>Лимит на весь период</span><input id="budget-value" type="text" inputmode="numeric" autocomplete="off" value="${Math.round(cap)}" aria-describedby="budget-limit-hint"></label><p class="hint" id="budget-limit-hint">Укажите стоимость расходуемых продуктов на неделю в рублях. 0 — без лимита.</p><div class="budget-line"><span>Стоимость рациона</span><b>${ration===null?'Ещё не рассчитана':esc(shopMoney(ration))}</b></div><div class="budget-line"><span>${currentWeekly()?'Сегодня к покупке':'Осталось купить'} <small>${esc(store.name)} · ${currentWeekly()?'сегодня':'все незакупленные дни'}</small></span><b>${esc(shopSummary(totals,days.length>0))}</b></div>${purchaseNotice?'<p class="hint">'+esc(purchaseNotice)+'</p>':''}<p class="budget-check" id="budget-delta" role="status">${esc(describe(cap))}</p><p class="hint">Корзина рассчитывается отдельно по недостающим целым упаковкам. Она не сравнивается с бюджетом рациона.</p></div><button class="btn primary wide" id="budget-save">Сохранить лимит</button>`,root=>{const input=root.querySelector('#budget-value');input.oninput=()=>{input.value=input.value.replace(/[^0-9]/g,'').slice(0,9);root.querySelector('#budget-delta').textContent=describe(+input.value||0);};root.querySelector('#budget-save').onclick=()=>{const amount=+input.value||0,weekly=amount*7/len,message=weeklyBudgetError640(weekly);if(message){root.querySelector('#budget-delta').textContent=message;input.focus();return;}S.collect.budget=amount;S.settings.weeklyBudget=weekly;S.settings.packDailyBudget=Math.round(S.settings.weeklyBudget/famK()/7);save();closeSheet();render();};},{full:true,navKey:'budget'});
 }
 function gardenStatsV1(rows){return '<div class="garden-stats">'+rows.map(([label,value])=>'<div><small>'+esc(label)+'</small><strong>'+esc(value)+'</strong></div>').join('')+'</div>';}
-function gardenWeeklyPurchaseStatsV1(list,week=weeklyRemainingPurchaseTotals(activeShopStore(),list)){const today=shopTotals(list);if(!week)return '';return gardenStatsV1([['Сегодня к покупке',today.count?shopSummary(today,true):'0 ₽'],['На неделю',week.count?shopSummary(week,true):'0 ₽'],['Позиций',String(list.length)]]);}
+function gardenWeeklyPurchaseStatsV1(list,week=weeklyRemainingPurchaseTotals(activeShopStore(),list)){if(!week)return '';return gardenStatsV1([['Закупка на неделю',week.count?shopSummary(week,true):'0 ₽'],['Позиций',String(week.count)]]);}
 function viewShop(){
  const days=S.plan?shopDays().sel:[],list=S.plan?shopList(days):[],total=list.reduce((sum,x)=>sum+(x.has?0:x.price||0),0),budget=S.collect.budget;
  if(S.theme==='garden'&&currentWeekly()&&weeklyModules&&actualRationCost()!==null){const today=shopTotals(list),week=weeklyRemainingPurchaseTotals(activeShopStore(),list),cost=actualRationCost(),cap=weeklyBudget(),over=cap>0&&cost>cap+.01;
- const summary=gardenStatsV1([['Рацион на неделю','≈ '+shopMoney(cost)],['Покупки сегодня',today.count?shopSummary(today,true):'0 ₽'],['Покупки на неделю',week?(week.count?shopSummary(week,true):'0 ₽'):'—']]);
+ const summary=gardenStatsV1([['Рацион на неделю','≈ '+shopMoney(cost)],['Закупка на неделю',week?(week.count?shopSummary(week,true):'0 ₽'):'—']]);
  $('#view').innerHTML=`${appbar('Продукты','Всё для вашей недели')}${summary}${over?rationCostNotice():''}<div class="garden-product-entries"><button class="shopping-entry" id="open-shopping-list">${ic('shop')}<span><strong>Список покупок</strong><small>${list.length?list.length+' поз. · по вашему меню':'Добавьте блюда в рацион'}</small></span>${ic('chev')}</button>${fridgeHtml()}</div>${shopTools(total,budget)}<button class="product-budget" id="shop-budget" aria-haspopup="dialog"><p class="eyebrow">${ic('budget')}Бюджет рациона</p><div><strong>${budget>0?shopMoney(budget):'Лимит не задан'}</strong><span>На весь период рациона</span></div></button>`;
- }else $('#view').innerHTML=`${appbar('Продукты','Всё для вашей недели')}${fridgeHtml()}${shopTools(total,budget)}<button class="product-budget" id="shop-budget" aria-haspopup="dialog"><p class="eyebrow">${ic('budget')}Бюджет рациона</p><div><strong>${budget>0?shopMoney(budget):'Лимит не задан'}</strong><span>${days.length?(currentWeekly()?'Сегодня к покупке: ':'Корзина: ')+esc(shopSummary(shopTotals(list),true)):'На весь период рациона'}</span></div></button>${rationCostNotice()}<button class="shopping-entry" id="open-shopping-list">${ic('shop')}<span><strong>Список покупок</strong><small>${list.length?list.length+' поз. · по вашему меню':'Добавьте блюда в рацион'}</small></span>${ic('chev')}</button>`;
+ }else $('#view').innerHTML=`${appbar('Продукты','Всё для вашей недели')}${fridgeHtml()}${shopTools(total,budget)}<button class="product-budget" id="shop-budget" aria-haspopup="dialog"><p class="eyebrow">${ic('budget')}Бюджет рациона</p><div><strong>${budget>0?shopMoney(budget):'Лимит не задан'}</strong><span>${days.length?(currentWeekly()?'Закупка на неделю: ':'Корзина: ')+esc(shopSummary(currentWeekly()?(weeklyRemainingPurchaseTotals(activeShopStore(),list)||shopTotals(list)):shopTotals(list),true)):'На весь период рациона'}</span></div></button>${rationCostNotice()}<button class="shopping-entry" id="open-shopping-list">${ic('shop')}<span><strong>Список покупок</strong><small>${list.length?list.length+' поз. · по вашему меню':'Добавьте блюда в рацион'}</small></span>${ic('chev')}</button>`;
  bindStore();bindFridge();$('#s-prices').onclick=()=>{S.ui.tab='prices';save();render();};$('#shop-budget').onclick=budgetPage;$('#open-shopping-list').onclick=()=>{S.ui.tab='shopping-list';save();render();};
 }
 function viewShoppingList() {
@@ -3895,10 +3911,13 @@ function viewShoppingList() {
   const bindUndo=()=>{const u=$('#s-undo');const receiptId=S.shop.receiptId;if(u)u.onclick=async()=>{try{await verifiedMutation(()=>{undoShopping(receiptId);return true;});render();}catch(error){toast(error.message);}};};
   if (!S.plan || !S.plan.days.some(d => d.slots.some(Boolean))) { v.innerHTML = `${appbar('Список покупок','Закупка',{back:true})}<section class="buycard"><h2 class="gt">Закупка пока не собрана</h2><p class="buysub">Соберите рацион — здесь появится список продуктов на собранные дни</p><button class="btn primary" id="s-go">Собрать рацион</button></section>`; $('#s-go').onclick = goCollect; bindFridge(); return; }
   const {pend, split, sel} = shopDays();
-  if (!pend.length) { const bd = S.plan.days.map((d, i) => i).filter(i => S.shop.bought[dayDate(i)]);
+  // Weekly receipt rows are independent of legacy day flags. Do not hide
+  // a pending dated package because all meal days happen to be marked bought.
+  const weekly=!!currentWeekly(),preflightWeeklyRows=weekly?shopList(sel):null,weeklyPending=weekly&&preflightWeeklyRows.some(row=>!row.has);
+  if (!pend.length&&!weeklyPending) { const bd = S.plan.days.map((d, i) => i).filter(i => S.shop.bought[dayDate(i)]);
     v.innerHTML = `${appbar('Список покупок','Закупка',{back:true})}<section class="buycard"><h2 class="gt">${bd.length?'Всё собранное закуплено':'Нет продуктов к покупке'}</h2><p class="buysub">${bd.length ? `Закуплено: ${fmtDates(bd)}. ` : ''}Соберите следующие дни — список появится здесь</p><button class="btn primary" id="s-go">Собрать рацион</button></section>${undo}`;
     $('#s-go').onclick = goCollect; bindUndo(); bindFridge(); return; }
-  const list=shopList(sel), total=list.reduce((sum,row)=>sum+row.price,0), unknownPrices=list.filter(row=>!row.has&&!(row.displayPriceKnown??row.priceKnown)).length, budget=+S.collect.budget||0,weekTotals=currentWeekly()?weeklyRemainingPurchaseTotals(activeShopStore(),list):null,purchaseNotice=weekTotals?'На неделю осталось: '+(weekTotals.count?shopSummary(weekTotals,true):'0 ₽'):'';
+  const dueRows=preflightWeeklyRows??shopList(sel),list=currentWeekly()?weeklyShoppingPresentation687(dueRows):dueRows,weekTotals=currentWeekly()?weeklyRemainingPurchaseTotals(activeShopStore(),dueRows):null,total=weekTotals?weekTotals.total:list.reduce((sum,row)=>sum+row.price,0),unknownPrices=list.filter(row=>!row.has&&!(row.weeklyDisplayPriceKnown??row.displayPriceKnown??row.priceKnown)).length,budget=+S.collect.budget||0,purchaseNotice=weekTotals?'Закупка на неделю: '+(weekTotals.count?shopSummary(weekTotals,true):'0 ₽'):'';
   const quotedStore=activeShopStore(),quotedChannel=S.priceSources.channel,quotedWeekly=!!currentWeekly(),quotedRows=quotedWeekly?new Map(list.map(row=>[row.key,weeklyQuotePin660(row)])):null,quotedBatch=quotedWeekly?weeklyQuoteSet660(list):undefined;
   const checkQuotedSource=()=>{if(quotedWeekly!==!!currentWeekly()||quotedWeekly&&(activeShopStore()!==quotedStore||S.priceSources.channel!==quotedChannel))throw weeklyQuoteChanged660();};
   const quoteError=error=>{if(error?.cause?.code==='weekly_quote_changed'||error?.code==='weekly_quote_changed')render();toast(error.message);};
@@ -3906,22 +3925,22 @@ function viewShoppingList() {
   const over = budgetPart && total > budgetPart;
   const ranges = split ? [['all', 'Всё сразу'], ['a', fmtDates(pend.slice(0, 3), true)], ['b', fmtDates(pend.slice(3), true)]] : [];
   const row=x=>{
-   const id=itemPurchaseId(sel,x),done=S.shop.itemPurchases[id],canBuy=!x.purchaseState||x.buy>1e-5,checked=canBuy&&!!S.shop.checked[x.key],displayKnown=x.displayPriceKnown??x.priceKnown,displayPrice=x.displayPrice??x.price;
+   const id=itemPurchaseId(sel,x),done=S.shop.itemPurchases[id],canBuy=!x.purchaseState||x.buy>1e-5,checked=canBuy&&!!S.shop.checked[x.key],displayKnown=x.weeklyDisplayPriceKnown??x.displayPriceKnown??x.priceKnown,displayPrice=x.weeklyDisplayPrice??x.displayPrice??x.price;
    if(done&&Date.now()-done.at<5000){
     return `<li class="shop-item-confirmed"><b>${esc(x.name)} · в холодильнике</b>${singlePurchaseUndoKind659(done)?`<button class="linkbtn" data-item-undo="${esc(id)}" data-item-undo-receipt="${esc(done.receipt)}">Отменить</button>`:''}<span aria-hidden="true" class="shop-item-timer" style="animation-delay:-${Date.now()-done.at}ms"></span></li>`;
    }
    if(done&&!currentWeekly())return '';
    const link=canBuy&&x.offer&&S.priceSources.channel==='delivery'?marketLink(x.offer.store,x.offer.url):'';
-   return `<li class="${checked?'done':''}${x.has?' has':''}"><button data-check="${esc(x.key)}"${canBuy?'':' disabled'} aria-pressed="${checked}" aria-label="${esc(x.name+': '+(canBuy?(checked?'убрать отметку':'отметить покупку'):(x.purchaseLabel||'покупка недоступна')))}"><span class="nm">${esc(x.name)}</span><span class="am">${esc(x.purchaseLabel||(x.has?'Есть дома':x.amt))}</span><span class="pr">${x.has?'0 ₽':displayKnown&&Number.isFinite(displayPrice)?(x.offer?new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB'}).format(displayPrice):'≈ '+r0(displayPrice)+' ₽'+(x.displayPlanPrice?' · по плану':'')):'—'}</span></button>
+   return `<li class="${checked?'done':''}${x.has?' has':''}"><button data-check="${esc(x.key)}"${canBuy?'':' disabled'} aria-pressed="${checked}" aria-label="${esc(x.name+': '+(canBuy?(checked?'убрать отметку':'отметить покупку'):(x.purchaseLabel||'покупка недоступна')))}"><span class="nm">${esc(x.name)}</span><span class="am">${esc(x.weeklyDisplayAmount||x.purchaseLabel||(x.has?'Есть дома':x.amt))}</span><span class="pr">${x.has?'0 ₽':displayKnown&&Number.isFinite(displayPrice)?(x.offer?new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB'}).format(displayPrice):'≈ '+r0(displayPrice)+' ₽'+((x.weeklyDisplayPlanPrice??x.displayPlanPrice)?' · по плану':'')):'—'}</span></button>
    ${checked&&canBuy&&!x.has?`<button type="button" class="iconbtn" data-item-buy="${esc(x.key)}" aria-label="${esc('Подтвердить покупку: '+x.name)}">${ic('check')}</button>`:''}
    ${link?`<a class="linkbtn" href="${esc(link)}" target="_blank" rel="noopener noreferrer">Открыть товар</a>`:''}</li>`;
   };
   let body;
   if (S.shop.group) { const cats = {}; list.forEach(x => (cats[x.cat] = cats[x.cat] || []).push(x)); body = Object.keys(cats).sort().map(k => `<h4 class="cat">${k}</h4><ul class="shop">${cats[k].map(row).join('')}</ul>`).join(''); }
-  else if(S.theme==='garden'&&currentWeekly()){const today=[],later=[],home=[];for(const x of list){const recent=S.shop.itemPurchases[itemPurchaseId(sel,x)],canBuy=!x.purchaseState||x.buy>1e-5;if(recent&&Date.now()-recent.at<5000)today.push(x);else if(x.has)home.push(x);else if(canBuy)today.push(x);else later.push(x);}body=[['Купить сегодня',today],['Позже',later],['Есть дома',home]].filter(([,xs])=>xs.length).map(([label,xs])=>'<h4 class="garden-shop-title"><span>'+esc(label)+'</span><span>'+xs.length+' поз.</span></h4><ul class="shop">'+xs.map(row).join('')+'</ul>').join('');}
+  else if(S.theme==='garden'&&currentWeekly()){const week=[],home=[];for(const x of list){const recent=S.shop.itemPurchases[itemPurchaseId(sel,x)];if(recent&&Date.now()-recent.at<5000)week.push(x);else if(x.has)home.push(x);else week.push(x);}body=[['К покупке на неделю',week],['Есть дома',home]].filter(([,xs])=>xs.length).map(([label,xs])=>'<h4 class="garden-shop-title"><span>'+esc(label)+'</span><span>'+xs.length+' поз.</span></h4><ul class="shop">'+xs.map(row).join('')+'</ul>').join('');}
   else body = `<ul class="shop">${list.map(row).join('')}</ul>`;
-  v.innerHTML = `${appbar('Список покупок','Закупка',{back:true})}<p class="hint">${esc(fmtDates(sel,true))} · ${list.length} позиций</p>
-  ${shopTools(total,budgetPart)}${S.theme==='garden'&&currentWeekly()&&weeklyModules?gardenWeeklyPurchaseStatsV1(list,weekTotals):currentWeekly()?'<p class="hint">Сегодня: '+esc(shopTotals(list).count?shopSummary(shopTotals(list),true):'0 ₽')+(weekTotals?' · Неделя: '+esc(weekTotals.count?shopSummary(weekTotals,true):'0 ₽'):'')+'</p>':''}<div class="seg" aria-label="Способ покупки">${[['store','В магазине'],['delivery','Доставка']].map(([id,label])=>`<button type="button" data-shop-channel="${id}" aria-pressed="${S.priceSources.channel===id}">${label}</button>`).join('')}</div>
+  v.innerHTML = `${appbar('Список покупок','Закупка',{back:true})}<p class="hint">${esc(fmtDates(currentWeekly()?S.plan.days.map((_,i)=>i):sel,true))} · ${list.length} позиций</p>
+  ${shopTools(total,budgetPart)}${S.theme==='garden'&&currentWeekly()&&weeklyModules?gardenWeeklyPurchaseStatsV1(list,weekTotals):currentWeekly()&&purchaseNotice?'<p class="hint">'+esc(purchaseNotice)+'</p>':''}<div class="seg" aria-label="Способ покупки">${[['store','В магазине'],['delivery','Доставка']].map(([id,label])=>`<button type="button" data-shop-channel="${id}" aria-pressed="${S.priceSources.channel===id}">${label}</button>`).join('')}</div>
   ${split ? `<div class="seg">${ranges.map(([k, t]) => `<button class="${(S.shop.range || 'all') === k ? 'on' : ''}" data-range="${k}">${t}</button>`).join('')}</div>` : ''}
   <div class="actions two"><button class="btn ghost" id="s-group">${S.shop.group ? 'Без групп' : 'Сгруппировать'}</button><button class="btn ghost" id="s-share">Поделиться</button></div>
   ${body}${weeklyPurchaseCalendarNotice()}
@@ -3929,7 +3948,7 @@ function viewShoppingList() {
   ${S.firstCollect===S.plan.start?'<p class="hint" role="note">Первая закупка может быть дороже рациона.</p>':''}
   <button class="btn primary wide big" id="s-copy">Скопировать список</button>
   <p class="hint purchase-note">После «Закуплено» нужная часть будет отложена на рацион, а лишнее из упаковок попадёт в холодильник.</p>
-  <button class="btn ghost wide" id="s-bought"${currentWeekly()&&!list.some(x=>x.buy>1e-5)?' disabled':''}>Закуплено · ${currentWeekly()?'сегодня':fmtDates(sel, true)}</button>
+  <button class="btn ghost wide" id="s-bought"${currentWeekly()&&(!sel.length||!list.some(x=>x.buy>1e-5))?' disabled':''}>${currentWeekly()?'Подтвердить покупки сегодня':'Закуплено · '+fmtDates(sel, true)}</button>
   ${undo}
   <p class="hint">Первая отметка выбирает позицию, вторая отправляет покупку в холодильник. Отменить можно в течение пяти секунд.</p>`;
   bindFridge();
@@ -3942,7 +3961,7 @@ function viewShoppingList() {
   v.querySelectorAll('[data-item-undo]').forEach(b=>b.onclick=async()=>{try{await verifiedMutation(()=>{cancelSinglePurchase(b.dataset.itemUndo,b.dataset.itemUndoReceipt);return true;});render();}catch(error){toast(error.message);}});
   const packaging=$('#shop-package-settings');if(packaging)packaging.onclick=()=>sheet('<h2>Фасовка продуктов</h2><div class="rows">'+list.map((x,index)=>`<button class="row" data-pack-product="${index}"><span>${esc(x.name)}</span>${ic('chev')}</button>`).join('')+'</div>',body=>body.querySelectorAll('[data-pack-product]').forEach(b=>b.onclick=()=>packageSheet(list[+b.dataset.packProduct].i)));
   $('#s-group').onclick = () => { S.shop.group = !S.shop.group; save(); render(); };
-  const text = () => 'Список покупок — Мой рацион\n' + list.filter(x => !x.has).map(x => `${x.buy>1e-5&&S.shop.checked[x.key] ? '✓' : '•'} ${x.name} — ${x.purchaseLabel||x.amt}`).join('\n') + (currentWeekly()?'\nСегодня к покупке: '+shopSummary(shopTotals(list),true)+(purchaseNotice?'\n'+purchaseNotice:''):`\nИтого ≈ ${r0(total / 10) * 10} ₽`);
+  const text = () => 'Список покупок — Мой рацион\n' + list.filter(x => !x.has).map(x => `${x.buy>1e-5&&S.shop.checked[x.key] ? '✓' : '•'} ${x.name} — ${x.weeklyDisplayAmount||x.purchaseLabel||x.amt}${currentWeekly()&&x.weeklyDisplayPriceKnown?' · ≈ '+r0(x.weeklyDisplayPrice)+' ₽':''}`).join('\n') + (currentWeekly()?(purchaseNotice?'\n'+purchaseNotice:''):`\nИтого ≈ ${r0(total / 10) * 10} ₽`);
   const copy = async () => { try { await navigator.clipboard.writeText(text()); toast('Список скопирован'); } catch (e) { sheet(`<h3>Скопируйте текст</h3><textarea class="copybox" id="cb" readonly>${esc(text())}</textarea>`, b => { const t = $('#cb', b); t.focus(); t.select(); }); } };
   $('#s-copy').onclick = copy;
   $('#s-share').onclick = async () => { if (navigator.share) { try { await navigator.share({title: 'Список покупок', text: text()}); return; } catch (e) { if (e.name === 'AbortError') return; } } copy(); };
