@@ -218,9 +218,32 @@ function paintWeeklyReadyPulse(ticket,state,strip,todayIndex,now,reduced){
  ready.sort((a,b)=>a.day-b.day).forEach(({chip,day})=>{chip.style.setProperty('--week-ready-delay',day*45+'ms');chip.classList.add('week-ready-pulse');});
  return true;
 }
-function consumeWeeklyReadyPulse(strip,todayIndex){
+// The committed menu is already in the DOM. Only its first visual appearance
+// is staggered, using the existing one-shot ticket; never delay a real card.
+function paintWeeklyAcceptedMeals683(ticket,state,root,day,now,reduced){
+ if(!ticket||ticket.plan!==state?.plan||state.ui?.tab!=='plan'||state.weeklyForecast?.start!==state.plan?.start||!Number.isFinite(now)||now>ticket.until||reduced||!root?.isConnected||root.dataset?.page!=='plan'||typeof root.querySelectorAll!=='function'||!Number.isInteger(day)||day<0||day>=7||!isReadyWeekForPulse(state,ticket.id))return false;
+ const heads=[...root.querySelectorAll('.meals.plan-day-content > .meal > [data-meal]')],cards=new Map();
+ if(heads.length!==state.plan.meals)return false;
+ for(const head of heads){
+  const key=head.dataset?.meal,match=typeof key==='string'&&/^(\d+):(\d+)$/.exec(key);
+  if(!match||+match[1]!==day||+match[2]>=state.plan.meals||cards.has(+match[2]))return false;
+  const card=head.parentElement;
+  if(!card?.isConnected||typeof card.animate!=='function')return false;
+  cards.set(+match[2],card);
+ }
+ for(let i=0;i<state.plan.meals;i++)if(!cards.has(i))return false;
+ if(new Set(cards.values()).size!==state.plan.meals)return false;
+ // No animation completion is awaited: the fully accepted cards remain
+ // interactive throughout, and unsupported animation simply leaves them visible.
+ for(let i=0;i<state.plan.meals;i++)cards.get(i).animate([{opacity:.86,transform:'translateY(6px)'},{opacity:1,transform:'translateY(0)'}],{duration:220,delay:i*40,easing:'cubic-bezier(.2,.7,.25,1)',fill:'backwards'});
+ return true;
+}
+function consumeWeeklyReadyPulse(strip,todayIndex,root,day){
  const ticket=weeklyReadyPulseTicket;weeklyReadyPulseTicket=null;
- if(ticket)try{paintWeeklyReadyPulse(ticket,S,strip,todayIndex,performance.now(),window.matchMedia('(prefers-reduced-motion: reduce)').matches);}catch{}
+ if(!ticket)return;
+ let now,reduced;try{now=performance.now();reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;}catch{return;}
+ try{paintWeeklyReadyPulse(ticket,S,strip,todayIndex,now,reduced);}catch{}
+ try{paintWeeklyAcceptedMeals683(ticket,S,root,day,now,reduced);}catch{}
 }
 
 function rebaseBlankWeeklyDraft656(state,plan,date){
@@ -2345,7 +2368,7 @@ function viewPlan() {
     if(focus)updated?.querySelector('.daychip[data-off="'+j+'"]')?.focus({preventScroll:true});
     planRibbonAnimateSelection(v,updated,j);
   };
-  const bindStrip=()=>{const st=v.querySelector('.plan-date-strip');bindPlanDateRibbon(v,st,off,choose,previousPosition,previousFocus);v.querySelectorAll('[data-completed]').forEach(b=>b.onclick=()=>completedMealsPage(+b.dataset.completed));const freezerClose=v.querySelector('#freezer-advice-close665');if(freezerClose)freezerClose.onclick=()=>{weeklyFreezerAdviceTicket665=null;render();};consumeWeeklyReadyPulse(st,ti);};
+  const bindStrip=()=>{const st=v.querySelector('.plan-date-strip');bindPlanDateRibbon(v,st,off,choose,previousPosition,previousFocus);v.querySelectorAll('[data-completed]').forEach(b=>b.onclick=()=>completedMealsPage(+b.dataset.completed));const freezerClose=v.querySelector('#freezer-advice-close665');if(freezerClose)freezerClose.onclick=()=>{weeklyFreezerAdviceTicket665=null;render();};consumeWeeklyReadyPulse(st,ti,v,off<0?-1:ti+off);};
   const sdt=new Date(addDays(menuToday(),off)+'T12:00:00'),dlabel=`${DOW[sdt.getDay()]}, ${sdt.getDate()} ${MON[sdt.getMonth()]}`;
   const goCollect=()=>{S.ui.tab='collect';save();render();};
   if(off<0){ // actual past day from current plan or history, read-only
