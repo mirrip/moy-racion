@@ -99,6 +99,8 @@ function normalizeStockIdentity(){requireVerifiedMutation();const normalized=Rac
 function macroSettingsTarget(p){const t=personTargets(p),m=microNorm(p,S.settings.norms),l=RacionAnalytics.limits(p,t,m,S.settings.norms);return {kcal:t.E,protein:t.P,fat:t.F,carb:t.C,calcium:m.ca,bounds:Object.fromEntries(['kcal','p','f','c'].map(k=>[k,{min:l[k].min,max:l[k].max}]))};}
 // Additive canonical safety policy for exact direct food identities, never product-name guessing.
 const FOOD_CITRUS_IDS_R10=new Set(['lime','lemon','orange','mandarin','grapefruit','pomelo']);
+const FOOD_CITRUS_COMPOSITE_HOLD_R2B=new Set(['hummus','jam','ctomato','tomato_puree','tomato_paste']);
+function foodCompositionHoldR2b(id,filters){return !!((filters?.allergens&1024)&&FOOD_CITRUS_COMPOSITE_HOLD_R2B.has(id)||id==='hummus'&&((filters?.allergens&19)||filters?.diet!=='all'));}
 const FOOD_DIET_MASK_R10=Object.freeze({all:0,no_pork:32,pescatarian:1,no_fish:2,vegetarian:3,vegan:31,no_dairy:4,no_eggs:8});
 const foodCanonicalMaskR10=id=>({allergens:FOOD_CITRUS_IDS_R10.has(id)?1024:id==='peanuts'?16:0,flags:id==='gelatin'?35:0});
 function foodRawRestrictedR10(product,filters){
@@ -112,7 +114,7 @@ function canonicalRequestForbidsR10(manual,products,filters){
  if(!Array.isArray(manual)||!Array.isArray(products)||!Object.hasOwn(FOOD_DIET_MASK_R10,filters?.diet)||!Number.isInteger(filters.allergens)||filters.allergens<0||filters.allergens>2047)return {ok:false,reason:'unknown_allergen'};
  // Preserve every explicit user exclusion; omit only redundant policy IDs if the old hard cap requires it.
  const original=[...new Set(manual)];if(original.length>40)return {ok:false,reason:'too_many_exclusions'};
- const ids=[...FOOD_CITRUS_IDS_R10,'peanuts','gelatin'].filter(id=>products.some(p=>p?.id===id)&&!RacionStockIndex.archived.has(id)&&foodCanonicalRestrictedR10(id,filters));
+ const ids=[...FOOD_CITRUS_IDS_R10,'peanuts','gelatin',...FOOD_CITRUS_COMPOSITE_HOLD_R2B].filter(id=>products.some(p=>p?.id===id)&&!RacionStockIndex.archived.has(id)&&(foodCanonicalRestrictedR10(id,filters)||foodCompositionHoldR2b(id,filters)));
  let merged=[...new Set([...original,...ids])];
  if(merged.length>40)merged=[...new Set([...original,...ids.filter(id=>!foodRawRestrictedR10(products.find(p=>p?.id===id),filters))])];
  return merged.length<=40?{ok:true,ids:merged}:{ok:false,reason:'too_many_exclusions'};
@@ -120,17 +122,340 @@ function canonicalRequestForbidsR10(manual,products,filters){
 function foodProductStateR10(id,product,filters){
  if(typeof id!=='string'||!id||!Object.hasOwn(FOOD_DIET_MASK_R10,filters?.diet)||!Number.isInteger(filters.allergens)||filters.allergens<0||filters.allergens>2047||!Array.isArray(filters.forbid))return 'unverified';
  if(filters.forbid.includes(id)||foodCanonicalRestrictedR10(id,filters))return 'unsafe';
+ if(foodCompositionHoldR2b(id,filters)&&!product)return 'composition_hold';
  if(!product||product.id!==id||!Number.isSafeInteger(product.flags)||product.flags<0||product.flags>2147483647||!Number.isSafeInteger(product.allergens)||product.allergens<0||product.allergens>2147483647)return 'unverified';
  if(foodRawRestrictedR10(product,filters))return 'unsafe';
+ if(foodCompositionHoldR2b(id,filters))return 'composition_hold';
  if(typeof RacionStockIndex==='undefined'||!RacionStockIndex.archived||RacionStockIndex.archived.has(id))return 'unverified';
  return 'safe';
 }
+// R14 exact shared broad recipe-prose scanner source SHA256 e44cf69cffd1a92cd0dff066098ccc632cae9d3f7a6aeac30d69d7b7ae2a8cf9.
+// Instruction uncertainty is distinct from ingredient/allergen facts. No rewriting.
+const RECIPE_PROSE_R13=(()=>{
+// Recipe prose reference gate; explicit lexical references only, not a medical cross-contact claim.
+// Product IDs are emitted only for unambiguous canonical names; category masks are conservative.
+const A='(?:ый|ий|ая|яя|ое|ее|ые|ие|ого|его|ой|ей|ому|ему|ым|им|ую|юю|ом|ем|ых|их|ыми|ими)';
+const N='(?:а|у|ом|е|ы|и|ов|ев|ей|ам|ям|ами|ями|ах|ях)?';
+const citrus=(root,adj)=>root+N+'|'+adj+A;
+const rules=[
+ ['lemon',1024,0,citrus('лимон','лимонн')+'|lemons?'],
+ ['lime',1024,0,citrus('лайм','лаймов')+'|limes?'],
+ ['orange',1024,0,citrus('апельсин','апельсинов')+'|oranges?'],
+ ['mandarin',1024,0,citrus('мандарин','мандаринов')+'|mandarins?|tangerines?'],
+ ['grapefruit',1024,0,citrus('грейпфрут','грейпфрутов')+'|grapefruits?'],
+ ['pomelo',1024,0,'помело|помелов'+A+'|pomelos?'],
+ [null,1024,0,citrus('цитрус','цитрусов')+'|citrus'],
+ ['peanuts',16,0,citrus('арахис','арахисов')+'|peanuts?'],
+ ['gelatin',0,35,citrus('желатин','желатинов')+'|gelatin(?:e)?'],
+].map(([id,a,d,body])=>({id,a,d,body,rx:new RegExp('(?:^|[^\\p{L}\\p{M}])(?:'+body+')(?=$|[^\\p{L}\\p{M}])','giu')}));
+// Extended explicit text-reference rules. These are selection safety masks,
+// not claims about the raw product's composition, package, or cross-contact.
+// u/ud are unresolved allergen/diet source holds, separate from definite a/d.
+const extraRules=[
+ // Dairy, lactose; exact subtype of butter/cheese is not inferred.
+ ['butter',1,4,2,0,['butter','butter_70'],'(?:сливочн'+A+'\\s+масл(?:о|а|у|ом|е)|масл(?:о|а|у|ом|е)\\s+сливочн'+A+'|топлен'+A+'\\s+масл(?:о|а|у|ом|е)|гхи|ghee|butter)'],
+ ['milk',3,4,0,0,['milk','milk_15','milk_32','milk_baked','milk_evaporated'],'молок(?:о|а|у|ом|е)|milk'],
+ ['cream',3,4,0,0,['cream_10','cream_20','cream_33'],'сливк(?:и|ок|ам|ами|ах)|cream'],
+ ['sourcream',3,4,0,0,['sourcream','sourcream_10','sourcream_20'],'сметан(?:а|ы|у|ой|ою|е)|sour\\s+cream'],
+ ['cottage',3,4,0,0,['cottage','cottage_0','cottage_2','cottage_9','cottage_grain'],'творог'+N+'|cottage\\s+cheese'],
+ ['cheese',1,4,2,0,[],'сыр(?:а|у|ом|е|ы|ов|ам|ами|ах)?|сырн'+A+'|чеддер'+N+'|камамбер'+N+'|бри|фет(?:а|ы|у|ой|е)|моцарелл(?:а|ы|у|ой|е)|пармезан'+N+'|маскарпоне|рикотт(?:а|ы|у|ой|е)|cheese|cheddar|parmesan|mozzarella|feta|ricotta'],
+ ['milkProtein',1,4,2,0,[],'казеин'+N+'|молочн'+A+'\\s+(?:белок|белка|белком|сыворотк(?:а|и|у|ой|е))|сыворотк(?:а|и|у|ой|е)|whey|casein'],
+ ['lactose',2,0,0,4,[],'лактоз(?:а|ы|у|ой|е)|lactose'],
+ ['dairyOther',3,4,0,0,[],'сгущенк(?:а|и|у|ой|е)|пахт(?:а|ы|у|ой|е)|buttermilk|брынз(?:а|ы|у|ой|е)|сулугуни|кефир'+N+'|йогурт'+N+'|простокваш(?:а|и|у|ей|е)|ряженк(?:а|и|у|ой|е)|скир'+N+'|yogurts?|kefir'],
+ ['margarine',0,0,3,4,['margarine'],'маргарин'+N+'|margarine'],
+ ['milkChocolate',1,4,2,0,[],'молочн'+A+'\\s+шоколад'+N+'|milk\\s+chocolate'],
+ ['chocolateGeneric',0,0,3,4,[],'шоколад'+N+'|chocolate'],
+ ['creamSauce',0,0,3,4,[],'сливочн'+A+'\\s+(?:соус(?:а|у|ом|е|ы|ов)?|заправк(?:а|и|у|ой|е)|крем(?:а|у|ом|е|ы|ов)?)'],
+ ['oilGeneric',0,0,3,4,[],'масл(?:о|а|у|ом|е)|oil'],
+ // Egg, honey.
+ ['egg',4,8,0,0,['eggs'],'яйц(?:о|а|у|ом|е|ами|ах)|яиц|яичн'+A+'\\s+(?:белок|белка|белком|желток|желтка|желтком|порошок|порошка|масса|массы|смесь|смеси|лапш(?:а|и|у|ой|е))|желт(?:ок|ка|ку|ком|ке|ки|ков|ками)|eggs?|egg\\s+(?:white|yolk|noodles?)'],
+ ['poultryEggWhite',4,8,0,0,['eggs'],'курин'+A+'\\s+(?:белок|белка|белком|желток|желтка|желтком)|(?:белок|белка|белком|желток|желтка|желтком)\\s+курин'+A],
+ ['eggDish',4,8,0,0,[],'яичниц(?:а|ы|у|ей|е)|scrambled\\s+eggs?'],
+ ['mayonnaise',0,0,4,8,['mayonnaise'],'майонез'+N+'|mayonnaise'],
+ ['eggNoodles',132,8,0,0,['noodles_egg'],'яичн'+A+'\\s+лапш(?:а|и|у|ой|е)|лапш(?:а|и|у|ой|е)\\s+яичн'+A+'|egg\\s+noodles?'],
+ ['honey',0,16,0,0,['honey'],'мед'+N+'|медов'+A+'|honey'],
+ // Meat, fish and seafood are distinct app diet/allergen masks.
+ ['meat',0,1,0,0,[],'куриц(?:а|ы|у|ей|е)|курин'+A+'|цыплен(?:ок|ка|ку|ком|ке|ки|ков)|говядин(?:а|ы|у|ой|е)|говяж(?:ий|ья|ье|ьи|ьего|ьей|ьему|ьим|ью|ьем|ьих|ьими)|говяж'+A+'|индейк(?:а|и|у|ой|е)|индюш'+A+'|индюшач(?:ий|ья|ье|ьи|ьего|ьей|ьему|ьим|ью|ьем|ьих|ьими)|утк(?:а|и|у|ой|е)|утин'+A+'|баран(?:ина|ины|ину|иной|ине)|бараний|барань'+A+'|телятина|телятины|теляч'+A+'|кролик'+N+'|гус(?:ь|я|ю|ем|е|и|ей)|гусин'+A+'|оленин(?:а|ы|у|ой|е)|конин(?:а|ы|у|ой|е)|козлятин(?:а|ы|у|ой|е)|мяс(?:о|а|у|ом|е)|мясн'+A+'|chicken|beef|turkey|duck|lamb|veal|rabbit|goose|venison|meat'],
+ ['pork',0,33,0,0,[],'свинин(?:а|ы|у|ой|е)|свин'+A+'|сал(?:о|а|у|ом|е)|бекон'+N+'|pork|bacon|lard'],
+ ['liverGeneric',0,0,32,35,[],'печен(?:ь|и|ью)|liver'],
+ ['minceGeneric',0,0,96,35,[],'фарш'+N+'|mince|minced\\s+meat'],
+ ['processedMeat',0,0,0,33,[],'ветчин(?:а|ы|у|ой|е)|колбас(?:а|ы|у|ой|е)|сосиск(?:а|и|у|ой|е)|сардельк(?:а|и|у|ой|е)|ham|sausage'],
+ ['fish',32,2,0,0,[],'рыб(?:а|ы|у|ой|е)|рыбн'+A+'|рыб(?:ий|ья|ье|ьи|ьего|ьей|ьему|ьим|ью|ьем|ьих|ьими)|лосос(?:ь|я|ю|ем|е)|лососев'+A+'|семг(?:а|и|у|ой|е)|тун(?:ец|ца|цу|цом|це)|треск(?:а|и|у|ой|е)|минта(?:й|я|ю|ем|е)|скумбри(?:я|и|ю|ей|е)|сельд(?:ь|и|ью)|селедк(?:а|и|у|ой|е)|сардин(?:а|ы|у|ой|е)|сайр(?:а|ы|у|ой|е)|шпрот'+N+'|горбуш(?:а|и|у|ей|е)|тилапи(?:я|и|ю|ей|е)|форел(?:ь|и|ью)|хек'+N+'|карп'+N+'|сом'+N+'|анчоус'+N+'|судак'+N+'|окун(?:ь|я|ю|ем|е|и|ей)|щук(?:а|и|у|ой|е)|палтус'+N+'|камбал(?:а|ы|у|ой|е)|сибас'+N+'|дорадо|сазан'+N+'|карас(?:ь|я|ю|ем|е|и|ей)|пикш(?:а|и|у|ей|е)|наваг(?:а|и|у|ой|е)|угор(?:ь|я|ю|ем|е)|fish|salmon|tuna|cod|pollock|mackerel|herring|sardines?|trout|hake|carp|catfish|anchovies|pike|perch|halibut|flounder|eel'],
+ ['crabSticks',0,2,96,0,[],'крабов'+A+'\\s+палочк(?:а|и|у|ой|е)|крабов'+A+'\\s+палочек|crab\\s+sticks?'],
+ ['fishRoe',32,2,0,0,[],'(?:рыбн'+A+'|красн'+A+'|черн'+A+')\\s+икр(?:а|ы|у|ой|е)|икр(?:а|ы|у|ой|е)\\s+(?:лосос(?:я|ь)|форел(?:и|ь)|горбуш(?:и|а))|fish\\s+roe|caviar'],
+ ['roeGeneric',0,0,32,2,[],'икр(?:а|ы|у|ой|е)|roe'],
+ ['seafood',64,2,0,0,[],'кревет(?:ка|ки|ок|ку|кой|ками|ках)|креветочн'+A+'|устричн'+A+'|крабов'+A+'|кальмар'+N+'|моллюск'+N+'|миди(?:я|и|й|ями|ях)|гребеш(?:ок|ка|ку|ком|ке|ки|ков)|вонголе|краб'+N+'|устриц(?:а|ы|у|ей|е)|лобстер'+N+'|осьминог'+N+'|морепродукт(?:а|у|ом|е|ы|ов)?|shrimp|prawns?|shellfish|mussels?|crab|oysters?|lobster|octopus|squid'],
+ // Tree nuts, soy and sesame. Generic nuts can be peanut or tree-nut source.
+ ['almondMilk',8,0,0,0,['almond_milk'],'миндальн'+A+'\\s+молок(?:о|а|у|ом|е)|молок(?:о|а|у|ом|е)\\s+миндальн'+A+'|almond\\s+milk'],
+ ['almond',8,0,0,0,['almonds'],'миндал(?:ь|я|ю|ем|е)|миндальн'+A+'|almonds?'],
+ ['cashew',8,0,0,0,['cashews'],'кешью|cashews?'],
+ ['hazelnut',8,0,0,0,['hazelnuts'],'фундук'+N+'|hazelnuts?'],
+ ['walnut',8,0,0,0,['walnuts'],'грецк(?:ий|ого|ому|им|ом|ая|ой|ую|ое|ие|их|ими)\\s+орех'+N+'|орех'+N+'\\s+грецк(?:ий|ого|ому|им|ом|ая|ой|ую|ое|ие|их|ими)|walnuts?'],
+ ['otherTreeNut',8,0,0,0,[],'кедров'+A+'\\s+орех'+N+'|орех'+N+'\\s+кедров'+A+'|фисташк(?:а|и|у|ой|е)|фисташек|пекан'+N+'|макадами(?:я|и|ю|ей|е)|бразильск'+A+'\\s+орех'+N+'|pistachios?|pecans?|macadamias?'],
+ ['nutGeneric',0,0,24,0,[],'орех'+N+'|орехов'+A+'|nuts?'],
+ ['soySauce',256,0,128,0,['soy_sauce'],'соев'+A+'\\s+соус'+N+'|соус'+N+'\\s+соев'+A+'|soy\\s+sauce'],
+ ['soy',256,0,0,0,[],'со(?:я|и|ю|ей|е)|соев'+A+'|тофу|темпе|edamame|soy|soya|tofu|tempeh'],
+ ['sesameOil',512,0,0,0,['sesame_oil'],'кунжутн'+A+'\\s+масл(?:о|а|у|ом|е)|масл(?:о|а|у|ом|е)\\s+кунжутн'+A+'|sesame\\s+oil'],
+ ['sesame',512,0,0,0,['sesame'],'кунжут'+N+'|кунжутн'+A+'|sesame'],
+ ['tahini',512,0,0,0,['tahini'],'тахини|тахин'+N+'|tahini'],
+ ['soyMeat',256,0,0,0,['soy_meat'],'соев'+A+'\\s+мяс(?:о|а|у|ом|е)|мяс(?:о|а|у|ом|е)\\s+соев'+A+'|soy\\s+meat'],
+ ['nutmeg',0,0,0,0,['nutmeg'],'мускатн'+A+'\\s+орех'+N+'|орех'+N+'\\s+мускатн'+A+'|nutmeg'],
+ ['hummus',512,0,1043,63,['hummus'],'хумус'+N+'|hummus'],
+ // Gluten ingredients from current catalog; generic flour is uncertainty.
+ ['gluten',128,0,0,0,[],'глютен'+N+'|клейковин(?:а|ы|у|ой|е)|gluten'],
+ ['wheat',128,0,0,0,[],'пшениц(?:а|ы|у|ей|е)|пшеничн'+A+'|wheat'],
+ ['wheatFlour',128,0,0,0,['wheat_flour'],'пшеничн'+A+'\\s+мук(?:а|и|у|ой|е)|мук(?:а|и|у|ой|е)\\s+пшеничн'+A+'|wheat\\s+flour'],
+ ['rye',128,0,0,0,[],'рожь|ржи|ржан'+A+'|rye'],
+ ['ryeFlour',128,0,0,0,['rye_flour'],'ржан'+A+'\\s+мук(?:а|и|у|ой|е)|мук(?:а|и|у|ой|е)\\s+ржан'+A+'|rye\\s+flour'],
+ ['barley',128,0,0,0,[],'ячмен(?:ь|я|ю|ем|е)|ячнев'+A+'|перловк(?:а|и|у|ой|е)|перлов'+A+'|barley'],
+ ['oat',128,0,0,0,[],'овес|овса|овсу|овсом|овсе|овсян'+A+'|oats?'],
+ ['wheatStaple',128,0,0,0,[],'булгур'+N+'|кускус'+N+'|манн'+A+'\\s+круп'+N+'|макарон'+N+'|спагетти|удон'+N+'|соб(?:а|ы|у|ой|е)|лаваш'+N+'|батон'+N+'|панировочн'+A+'\\s+сухар(?:и|ей|ями|ях)|сухар(?:ь|я|ю|ем|е|и|ей|ями|ях)|булк(?:а|и|у|ой|е)|булочк(?:а|и|у|ой|е)|bulgur|couscous|semolina|pasta|spaghetti|udon|soba|breadcrumbs?'],
+ ['noodleGeneric',0,0,128,0,[],'лапш(?:а|и|у|ой|е)|noodles?'],
+ ['yeast',0,0,128,0,['yeast'],'дрожж(?:и|ей|ам|ами|ах)|yeast'],
+ ['bread',128,0,0,0,[],'хлеб(?:а|у|ом|е|ы|ов)?|хлебц(?:ы|ов|ам|ами|ах)|bread'],
+ ['flourGeneric',0,0,128,0,[],'мук(?:а|и|у|ой|е)|flour'],
+ ['riceFlour',0,0,0,0,['rice_flour'],'рисов'+A+'\\s+мук(?:а|и|у|ой|е)|мук(?:а|и|у|ой|е)\\s+рисов'+A+'|rice\\s+flour'],
+ // Existing canonical citrus-composite uncertainty. This is not a new raw bit.
+ ['jam',0,0,1024,0,['jam'],'джем'+N+'|jam'],
+ ['tomatoPaste',0,0,1024,0,['tomato_paste'],'томатн'+A+'\\s+паст(?:а|ы|у|ой|е)|tomato\\s+paste'],
+ ['tomatoPuree',0,0,1024,0,['tomato_puree'],'томатн'+A+'\\s+пюре|tomato\\s+puree'],
+ // Clear manual exact references; no guesses for arbitrary cultivar/variant.
+ ['garlic',0,0,0,0,['garlic'],'чеснок'+N+'|чесночн'+A+'|garlic'],
+ ['onion',0,0,0,0,['onion'],'репчат'+A+'\\s+лук'+N+'|onions?'],
+ ['carrot',0,0,0,0,['carrot'],'морков(?:ь|и|ью)|морковн'+A+'|carrots?'],
+ ['potato',0,0,0,0,['potato'],'картофел(?:ь|я|ю|ем|е)|картошк(?:а|и|у|ой|е)|potatoes?'],
+ ['broccoli',0,0,0,0,['broccoli'],'брокколи|broccoli'],
+ ['apple',0,0,0,0,['apple'],'яблок(?:о|а|у|ом|е|и|ов|ами|ах)|яблочн'+A+'|apples?'],
+ ['cucumber',0,0,0,0,['cucumber'],'огур(?:ец|ца|цу|цом|це|цы|цов|цами|цах)|cucumbers?']
+].map(([key,a,d,u,ud,refs,body])=>({key,a,d,u,ud,refs,body,rx:new RegExp('(?:^|[^\\p{L}\\p{M}])(?:'+body+')(?=$|[^\\p{L}\\p{M}])','giu')}));
+const norm=s=>typeof s==='string'?s.normalize('NFKC').toLowerCase().replace(/ё/g,'е'):'';
+const negated=(s,body,title)=>{
+ s=s.trim();
+ if(title){
+  // Clear title suffix only; "не без" and conditional wording are ambiguous.
+  if(/(?:^|[^\p{L}])(?:не\s+без|если|кроме|но|вместо|замен|можно|нельзя)(?=$|[^\p{L}])/iu.test(s))return false;
+  return new RegExp('(?:^|[^\\p{L}\\p{M}])без\\s+(?:'+body+')\\s*[.!]?$','iu').test(s);
+ }
+ return new RegExp('^(?:(?:не\\s+(?:добавлять|добавляйте|использовать|используйте|класть|кладите)\\s+(?:'+body+'))|(?:(?:'+body+')\\s+не\\s+(?:добавлять|использовать|класть)))\\s*[.!]?$','iu').test(s);
+};
+const tokenize=(s,kind)=>{
+ s=norm(s);
+ // Citric acid is not proof of citrus fruit protein. Remove only the exact
+ // acid phrase, never adjacent separate fruit references.
+ s=s.replace(/(?:лимонн(?:ая|ой|ую|ые|ых|ыми|ым|ое|ого|ому|ом)\s+кислот(?:а|ы|е|у|ой|ам|ами|ах)?|citric\s+acid)/giu,' ');
+ // Whole-sentence plain prohibition only. Multiple clauses/conditions retain
+ // any positive or ambiguous mention; title suffix "без X" explicitly absent.
+ return s;
+};
+// Generic zest is a source-composition uncertainty, not an asserted allergen.
+// Exact adjacent known fruit source or clear prohibition may close it.
+const ZEST='цедр(?:а|ы|е|у|ой|ою|ам|ами|ах)?|zest';
+const zestRX=new RegExp('(?:^|[^\\p{L}\\p{M}])('+ZEST+')(?=$|[^\\p{L}\\p{M}])','giu');
+const safeZestSource='яблок(?:а|о|у|ом|е|и|ов)|груш(?:а|и|у|ей|е)|манго|apples?|pears?|mango|яблочн'+A+'|грушев'+A+'|мангов'+A;
+const knownZestSource='(?:'+[safeZestSource,...rules.filter(r=>r.a&1024).map(r=>r.body)].join('|')+')';
+const knownZestAfter=new RegExp('^\\s+(?:из\\s+)?'+knownZestSource+'(?=$|[^\\p{L}\\p{M}])','iu');
+const knownZestBefore=new RegExp('(?:^|[^\\p{L}\\p{M}])'+knownZestSource+'\\s+$','iu');
+function uncertainZest(s,kind){
+ zestRX.lastIndex=0;
+ const matches=[...s.matchAll(zestRX)];
+ if(!matches.length||matches.length===1&&negated(s,ZEST,kind==='title'))return false;
+ // Each mention must independently name a known source; a later generic zest
+ // remains uncertain. An unrelated fruit reference cannot clear it.
+ const alternate=/^\s*(?:[,;\/—–-]?\s*[(]?\s*)(?:или|либо|на\s+выбор|люб(?:ая|ой|ую|ые|ых)|друг(?:ая|ой|ую|ие|их)|or|either|any|other)(?=$|[^\p{L}\p{M}])/iu;
+ return matches.some(m=>{
+  const tail=s.slice(m.index+m[0].length),after=knownZestAfter.exec(tail),before=knownZestBefore.test(s.slice(0,m.index)+(m[0].startsWith(' ')?' ':''));
+  if(!after&&!before)return true;
+  return alternate.test(after?tail.slice(after[0].length):tail);
+ });
+}
+// Context is local to each matched mention. Suppress only clear analogies,
+// definite replacements, and explicit/declared source disambiguation; never
+// suppress another affirmative reference in the same sentence.
+const PLANT='(?:растительн'+A+'|веганск'+A+'|безмолочн'+A+'|dairy[ -]free|milk[ -]free|орехов'+A+'|кокосов'+A+'|миндальн'+A+'|овсян'+A+'|рисов'+A+'|соев'+A+'|горохов'+A+'|plant(?:-based)?|vegan|coconut|almond|oat|rice|soy)';
+const PLANT_OIL='(?:арахисов'+A+'|миндальн'+A+'|орехов'+A+'|авокадо|растительн'+A+'|оливков'+A+'|подсолнечн'+A+'|кокосов'+A+'|кукурузн'+A+'|льнян'+A+'|кунжутн'+A+'|горчичн'+A+'|виноградн'+A+'|тыквенн'+A+'|рыжиков'+A+'|avocado|olive|sunflower|vegetable|coconut|corn|sesame|linseed)';
+const SAFE_FLOUR='(?:рисов'+A+'|гречнев'+A+'|нутов'+A+'|кукурузн'+A+'|безглютенов'+A+'|rice|buckwheat|chickpea|corn|gluten[ -]free)';
+const ANIMAL_MILK='(?:(?:коровь|козь|овечь)(?:е|его|ему|им|ем|я|ей|ю|и|их|ими)|цельн'+A+'|обычн'+A+'|сух'+A+'|порошков'+A+'|сгущенн'+A+'|топлен'+A+'|powdered|powder|dry|condensed|evaporated|whole|cow(?:\\x27s)?|goat(?:\\x27s)?|dairy)';
+const TREE_QUAL='(?:грецк(?:ий|ого|ому|им|ом|ая|ой|ую|ое|ие|их|ими)|кедров'+A+'|мускатн'+A+'|кокосов'+A+'|миндальн'+A+'|фундук|кешью|walnut|pine|nutmeg|coconut|almond|hazelnut|cashew)';
+const ALT='(?:или|либо|(?:на|по)\\s+выбор(?:у)?|люб(?:ая|ой|ую|ые|ых)|друг(?:ая|ой|ую|ие|их)|or|either|any|other)';
+const before=(prefix,body)=>new RegExp('(?:^|[^\\p{L}\\p{M}])(?:'+body+')\\s+$','iu').test(prefix);
+const after=(suffix,body)=>new RegExp('^\\s*(?:[(]\\s*)?(?:из\\s+|of\\s+)?(?:'+body+')(?=$|[^\\p{L}\\p{M}])','iu').test(suffix);
+const alternative=(suffix)=>new RegExp('^\\s*(?:[,;\\/—–-]?\\s*[(]?\\s*)'+ALT+'(?=$|[^\\p{L}\\p{M}])','iu').test(suffix);
+function mentionContext(s,m){const lead=/^[^\p{L}\p{M}]/u.test(m[0])?1:0,start=m.index+lead,end=m.index+m[0].length;return {prefix:s.slice(0,start),suffix:s.slice(end),word:s.slice(start,end)};}
+function comparison(prefix){
+ // Explicit consistency/texture/taste/color analogy. Only known descriptive
+ // adjectives/adverbs may intervene; a later cooking imperative is not hidden.
+ const marker='(?:до\\s+(?:консистенци(?:и|ю)|густот(?:ы|у)|текстур(?:ы|у))|по\\s+(?:консистенции|густоте|текстуре|вкусу|цвету|аромату)\\s+(?:как|напоминает|похож(?:а|е|и)?\\s+на)|(?:консистенци(?:я|ей)|текстур(?:а|ой)|густот(?:а|ой)|цвет|вкус|аромат)\\s+(?:как|напоминает|похож(?:а|е|и)?\\s+на)|consistency\\s+of|texture\\s+of|texture\\s+like|taste\\s+like|color\\s+like)';
+ const desc='(?:очень|как|жидк'+A+'|густ'+A+'|нежирн'+A+'|жирн'+A+'|плотн'+A+'|мягк'+A+'|взбит'+A+'|растоплен'+A+'|обычн'+A+'|домашн'+A+'|натуральн'+A+'|thin|thick|liquid|soft|smooth|melted|regular)';
+ return new RegExp('(?:^|[^\\p{L}])'+marker+'\\s+(?:'+desc+'\\s+){0,4}$','iu').test(prefix);
+}
+function clearAbsence(prefix,suffix){
+ // Exact absence/label only; conditional necessity or alternatives remain held.
+ const bad=/(?:^|[^\p{L}])(?:не|нельзя|невозможно|если|иначе|not|cannot|unless)(?=$|[^\p{L}])/iu;
+ const last=prefix.split(/[.!?;:]/u).at(-1)??prefix;
+ if(/^\s*[- ]free(?=$|[^\p{L}])/iu.test(suffix)&&!bad.test(last)&&!alternative(suffix.replace(/^\s*[- ]free/iu,'')))return true;
+ if(!/(?:^|[^\p{L}])без\s+$/iu.test(prefix)||bad.test(last)||alternative(suffix)||/^\s*(?:не|нельзя|невозможно|иначе|если)(?=$|[^\p{L}])/iu.test(suffix))return false;
+ // Exact label "X без Y", or standalone absence. Do not treat arbitrary
+ // prose mentioning 'без' as verified absence.
+ const label='(?:лапш(?:а|и|у|ой|е)|соус'+N+'|молок(?:о|а|у|ом|е)|хлеб'+N+'|крем'+N+'|сыр'+N+'|продукт'+N+'|тесто|печень(?:е|я|ю|ем|е))';
+ return /^\s*без\s*$/iu.test(last)||new RegExp('(?:^|[^\\p{L}])'+label+'\\s+без\\s+$','iu').test(last)||/^\s*(?:приготовьте|готовьте|используйте|возьмите|подайте)\s+без\s+$/iu.test(last);
+}
+function definiteReplacement(prefix,suffix){
+ // "Вместо X используйте Y" or "Используйте Y вместо X" is a definite
+ // instruction. Never clear the replacement target in "Замените X на Y".
+ const optional=/(?:^|[^\p{L}])(?:можно|по\s+желанию|если|либо|или|optional|may|can)(?=$|[^\p{L}])/iu;
+ if(optional.test(prefix)||alternative(suffix))return false;
+ const q='(?:обычн'+A+'|сливочн'+A+'|растительн'+A+'|цельн'+A+'|кокосов'+A+'|оливков'+A+'|подсолнечн'+A+'|коровь(?:е|его|ему|им|ем|я|ей|ю|и|их|ими))';
+ if(new RegExp('^\\s*вместо\\s+(?:'+q+'\\s+){0,2}$','iu').test(prefix)&&/^\s+(?:используйте|возьмите|добавьте|берите|замените)\s+[\p{L}]/iu.test(suffix))return true;
+ if(new RegExp('^\\s*(?:используйте|возьмите|добавьте|берите)\\s+[\\p{L}][^.!?;]*\\s+вместо\\s+(?:'+q+'\\s+){0,2}$','iu').test(prefix)&&/^\s*[.!]?$/u.test(suffix))return true;
+ const replaceSource=new RegExp('^\\s*замените\\s+(?:'+q+'\\s+){0,2}$','iu').test(prefix);
+ if(replaceSource&&/^\s+на\s+[\p{L}][^.!?;]*(?:[.!])?$/iu.test(suffix)&&!optional.test(suffix))return true;
+ // Instrumental construction only when the immediate replacement is an
+ // explicit safe plant source, never arbitrary "X replace by Y".
+ if(replaceSource&&/^\s+(?:растительным|оливковым|подсолнечным|кокосовым|миндальным|овсяным|рисовым|соевым)\s*(?:маслом|молоком)?\s*[.!]?$/iu.test(suffix))return true;
+ return false;
+}
+const PLANT_MILKS=new Set(['almond_milk','coconut_milk','oat_milk','rice_milk','soy_milk']);
+const ANIMAL_MILKS=new Set(['milk','milk_05','milk_15','milk_32','milk_baked','milk_evaporated']);
+const PLANT_OILS=new Set(['avocado_oil','camelina_oil','coconut_oil','corn_oil','grapeseed_oil','linseed_oil','mustard_oil','oliveoil','pumpkin_oil','sesame_oil','sunoil']);
+const FLOURS=new Set(['rice_flour','rye_flour','wheat_flour','chickpea_flour','flour_wholewheat']);
+const LIVER_IDS=new Set(['beef_liver','pork_liver','liver','cod_liver','pollock_liver_canned']);
+const MINCE_IDS=new Set(['beef_mince','chicken_mince','pork_mince','turkey_mince','mince_mixed']);
+const NOODLE_IDS=new Set(['rice_noodles','noodles_egg','soba','udon','pasta_durum']);
+const NUT_IDS=new Set(['almonds','cashews','hazelnuts','walnuts','peanuts']);
+const DAIRY_IDS=new Set(['butter','butter_70','cheddar','cheese','cheese_brie','cheese_russian','cottage','cottage_0','cottage_2','cottage_9','cottage_grain','cream_10','cream_20','cream_33','cream_cheese','feta','kefir','kefir_25','kefir_32','mascarpone','milk','milk_05','milk_15','milk_32','milk_baked','milk_evaporated','mozzarella','parmesan','prostokvasha','ricotta','ryazhenka','skyr','sourcream','sourcream_10','sourcream_20','yogurt']);
+const plantA=(ids)=>ids.reduce((a,id)=>a|(id==='almond_milk'?8:id==='oat_milk'?128:id==='soy_milk'?256:0),0);
+function extraEvidence(r,s,m,declared){
+ const {prefix,suffix,word}=mentionContext(s,m);
+ if(comparison(prefix)||definiteReplacement(prefix,suffix)||clearAbsence(prefix,suffix))return null;
+ if((r.key==='lactose'||r.key==='gluten')&&/(?:^|[^\p{L}])без\s+$/iu.test(prefix)&&!/(?:не\s+без|нельзя\s+без|если\s+без)\s+$/iu.test(prefix)&&!alternative(suffix))return null;
+ let {a,d,u,ud}=r,refs=r.refs.slice();
+ const plantSource='(?:миндаля|кешью|фундука|грецк(?:их|ого)\\s+орех(?:ов|а)|орехов|кокоса|овса|риса|сои|гороха|almonds?|cashews?|hazelnuts?|walnuts?|nuts?|coconut|oats?|rice|soy|peas?)';
+ const afterQualifier=(body)=>new RegExp('^\\s*(?:[(]\\s*)?(?:из\\s+|of\\s+)?(?:'+body+')(?=$|[^\\p{L}\\p{M}])','iu').exec(suffix);
+ const clearBefore=(body)=>before(prefix,body)&&!before(prefix,'(?:не|not)\\s+(?:'+body+')');
+ const plantQ=afterQualifier(PLANT+'|'+plantSource+(r.key==='cheese'?'|тофу|tofu':''));
+ const plant=clearBefore(PLANT)||clearBefore(PLANT+'\\s+(?:сух'+A+'|порошков'+A+'|powdered|dry)')||!!plantQ;
+ const otherQ=afterQualifier(PLANT_OIL+'|'+SAFE_FLOUR+'|'+TREE_QUAL);
+ const uncertainChoice=alternative(suffix)||!!(plantQ&&alternative(suffix.slice(plantQ[0].length)))||!!(otherQ&&alternative(suffix.slice(otherQ[0].length)))||before(prefix,ALT+'\\s+'+PLANT)||/(?:^|[^\p{L}])(?:люб(?:ая|ой|ую|ые|ых)|(?:на|по)\s+выбор(?:у)?)(?=$|[^\p{L}])/iu.test(prefix.slice(-37));
+ const dairyGeneric=['milk','cream','cheese','sourcream','cottage','dairyOther','creamSauce','milkChocolate'].includes(r.key);
+ if((r.key==='eggDish'||r.key==='mayonnaise')&&!uncertainChoice&&(plant||after(suffix,'тофу|tofu'))){a=0;d=0;u=0;ud=0;refs=[];}
+ if(dairyGeneric&&plant&&!uncertainChoice){a=0;d=0;u=0;ud=0;refs=[];const genericPlant=before(prefix,'растительн'+A+'|веганск'+A+'|plant(?:-based)?|vegan')||after(suffix,'растительн'+A+'|веганск'+A+'|plant(?:-based)?|vegan');if(genericPlant&&!declared.some(x=>PLANT_MILKS.has(x))&&r.key==='milk')u|=8|128|256;}
+ // A generic milk reference can use a sole/known declared plant source, but
+ // never clear an explicitly animal milk, dairy butter, or other dairy noun.
+ if(r.key==='milk'&&!plant&&!uncertainChoice&&!before(prefix,ANIMAL_MILK)&&!after(suffix,ANIMAL_MILK)){
+  const ks=declared.filter(x=>PLANT_MILKS.has(x)),animal=declared.some(x=>ANIMAL_MILKS.has(x));
+  if(ks.length&&!animal){a=plantA(ks);d=0;u=0;ud=0;refs=ks.slice();}
+ }
+ if(r.key==='butter'&&!uncertainChoice&&((plant&&/(?:^|[^\p{L}])(?:веганск|растительн)/iu.test(prefix.slice(-40)))||word==='butter'&&clearBefore('peanut|almond|cashew|hazelnut|coconut|cocoa|cacao|nut|sunflower|plant[ -]based|vegan'))){a=0;d=0;u=0;ud=0;refs=[];}
+ if((a&1||u&1)&&((clearBefore('безлактозн'+A+'|lactose[ -]free')||after(suffix,'без\\s+лактозы|lactose[ -]free'))&&!uncertainChoice)){a&=~2;u&=~2;}
+ if(r.key==='chocolateGeneric'&&!uncertainChoice&&(clearBefore('горьк'+A+'|темн'+A+'|dark')||after(suffix,'горьк'+A+'|темн'+A+'|dark')||declared.includes('dark_chocolate')))return null;
+ if(r.key==='oilGeneric'){
+  if(!uncertainChoice&&(clearBefore(PLANT_OIL)||after(suffix,PLANT_OIL)||before(prefix,'сливочн'+A)||after(suffix,'сливочн'+A)||before(prefix,'топлен'+A)||after(suffix,'топлен'+A)||after(suffix,'гхи|ghee')))return null;
+  if(!uncertainChoice&&declared.some(x=>PLANT_OILS.has(x)||x==='butter'||x==='butter_70'))return null;
+ }
+ if(r.key==='meat'){
+  const poultry=/^курин/iu.test(word),eggSource='яйц(?:о|а|у|ом|е|ами|ах)|яиц|желт(?:ок|ка|ку|ком|ке|ки|ков|ками)';
+  if(poultry&&(after(suffix,eggSource)||clearBefore(eggSource)||(after(suffix,'белок|белка|белком')||clearBefore('белок|белка|белком'))&&declared.some(x=>x==='eggs'||x==='quail_eggs')))return null;
+  if(/^(?:мяс|meat)/iu.test(word)){
+   const waterAnimal=extraRules.filter(x=>['fish','seafood'].includes(x.key)).map(x=>x.body).join('|');
+   if(!uncertainChoice&&(clearBefore(waterAnimal)||after(suffix,waterAnimal)))return null;
+  }
+ }
+ if(r.key==='seafood'&&/^крабов/iu.test(word)&&after(suffix,'палочк(?:а|и|у|ой|е)|палочек'))return null;
+ if(r.key==='crabSticks'&&plant&&!uncertainChoice)return null;
+ if(r.key==='roeGeneric'&&!uncertainChoice&&(clearBefore('баклажанн'+A+'|кабачков'+A+'|овощн'+A+'|грибн'+A+'|рыбн'+A+'|красн'+A+'|черн'+A)||after(suffix,'баклажан'+N+'|кабачк(?:а|и|у|ом|е)|овощ'+N+'|лосос(?:я|ь)|форел(?:и|ь)|горбуш(?:и|а)')))return null;
+ if(r.key==='meat'||r.key==='processedMeat'||r.key==='pork'){
+  if(plant&&!uncertainChoice){a=0;d=0;u=0;ud=0;refs=[];}
+  // Explicit turkey/chicken bacon/ham does not assert pork; remains meat.
+  if((r.key==='pork'||r.key==='processedMeat')&&(before(prefix,'говяж(?:ий|ья|ье|ьи|ьего|ьей|ьему|ьим|ью|ьем|ьих|ьими)|говяж'+A+'|теляч'+A+'|индюш'+A+'|индюшач(?:ий|ья|ье|ьи|ьего|ьей|ьему|ьим|ью|ьем|ьих|ьими)|курин'+A+'|птич(?:ий|ья|ье|ьи|ьего|ьей|ьему|ьим|ью|ьем|ьих|ьими)|turkey|chicken')||after(suffix,'говядин(?:а|ы|у|ой|е)|телятины|индейк(?:и|а|у|ой|е)|куриц(?:ы|а|у|ей|е)|turkey|chicken|beef|veal'))&&!uncertainChoice){d=1;ud=0;refs=[];}
+ }
+ if(r.key==='liverGeneric'){
+  const knownSource=extraRules.filter(x=>['meat','pork','fish','seafood'].includes(x.key)).map(x=>x.body).join('|');
+  if(!uncertainChoice&&(clearBefore(knownSource)||after(suffix,knownSource)||declared.some(x=>LIVER_IDS.has(x))))return null;
+ }
+ if(r.key==='minceGeneric'){
+  const knownSource=extraRules.filter(x=>['meat','pork','fish','seafood'].includes(x.key)).map(x=>x.body).join('|');
+  const plantMince='(?:овощн'+A+'|грибн'+A+'|чечевичн'+A+'|нутов'+A+'|чечевиц(?:а|ы|у|ой|е)|нут'+N+'|гриб'+N+'|vegetable|mushroom|lentil)';
+  if(!uncertainChoice&&(plant||clearBefore(knownSource)||after(suffix,knownSource)||clearBefore(plantMince)||after(suffix,plantMince)||declared.some(x=>MINCE_IDS.has(x))))return null;
+ }
+ if(r.key==='noodleGeneric'&&!uncertainChoice&&(clearBefore(SAFE_FLOUR)||after(suffix,SAFE_FLOUR)||clearBefore('яичн'+A+'|egg')||after(suffix,'яичн'+A+'|egg')||declared.some(x=>NOODLE_IDS.has(x))))return null;
+ if(r.key==='nutGeneric'){
+  if(!uncertainChoice&&(clearBefore(TREE_QUAL)||after(suffix,TREE_QUAL)))return null;
+  if(!uncertainChoice&&declared.some(x=>NUT_IDS.has(x)))return null;
+ }
+ if(r.key==='flourGeneric'){
+  if(!uncertainChoice&&(clearBefore(SAFE_FLOUR)||after(suffix,SAFE_FLOUR)||before(prefix,'пшеничн'+A+'|ржан'+A+'|wheat|rye')))return null;
+  if(!uncertainChoice&&declared.some(x=>FLOURS.has(x)))return null;
+ }
+ if(['bread','wheatStaple'].includes(r.key)&&(clearBefore(SAFE_FLOUR)||after(suffix,SAFE_FLOUR))&&!uncertainChoice){a&=~128;u&=~128;refs=[];}
+ // An adjective for a derived product is not an exact manual ingredient ID.
+ if(r.key==='almond'&&/миндальн|almond$/iu.test(word)&&/^\s+молок|^\s+milk/iu.test(suffix))refs=['almond_milk'];
+ else if(r.key==='almond'&&/миндальн/iu.test(word))refs=[];
+ if(r.key==='apple'&&/яблочн/iu.test(word))refs=[];
+ if(r.key==='garlic'&&/чесночн/iu.test(word))refs=[];
+ if(r.key==='sesame'&&/кунжутн/iu.test(word)&&(/^\s+масл/iu.test(suffix)||clearBefore('масл(?:о|а|у|ом|е)')))refs=['sesame_oil'];
+ return {a,d,u,ud,refs};
+}
+const RECIPE_INTEGRITY_HOLD_IDS=Object.freeze(['salat_brokkoli_yabloko_2063','salat_shampinyon_oreh_4881']);
+function recipeIntegrityDenied(id){return RECIPE_INTEGRITY_HOLD_IDS.includes(id);}
+function proseSafety({name,steps,tips,prep=[],declared=[]}){
+ let a=0,d=0,u=0,ud=0,refs=new Set();
+ if(typeof name!=='string'||typeof tips!=='string'||!Array.isArray(steps)||!steps.length||steps.some(x=>typeof x!=='string')||!Array.isArray(prep)||prep.some(x=>typeof x!=='string')||!Array.isArray(declared)||declared.some(x=>typeof x!=='string'))return null;
+ const fields=[[name,'title'],...steps.map(s=>[s,'step']),[tips,'tips'],...prep.map(s=>[s,'prep'])];
+ for(let [raw,kind] of fields){const s=tokenize(raw,kind);if(uncertainZest(s,kind))u|=1024;
+  for(const r of rules){r.rx.lastIndex=0;const matches=[...s.matchAll(r.rx)];if(!matches.length||(matches.length===1&&negated(s,r.body,kind==='title')))continue;for(const m of matches){const {prefix,suffix}=mentionContext(s,m);if(comparison(prefix)||definiteReplacement(prefix,suffix)||clearAbsence(prefix,suffix))continue;a|=r.a;d|=r.d;if(r.id)refs.add(r.id);}}
+  for(const r of extraRules){r.rx.lastIndex=0;const matches=[...s.matchAll(r.rx)];if(!matches.length||(matches.length===1&&negated(s,r.body,kind==='title')))continue;for(const m of matches){const z=extraEvidence(r,s,m,declared);if(!z)continue;a|=z.a;d|=z.d;u|=z.u;ud|=z.ud;for(const id of z.refs)refs.add(id);}}
+ }
+ return {a,d,u,ud,refs:[...refs].sort()};
+}
+
+const DIET_MASK={all:0,no_pork:32,pescatarian:1,no_fish:2,vegetarian:3,vegan:31,no_dairy:4,no_eggs:8};
+function proseSafetyDenied(mask,f){
+ if(!mask||!Number.isSafeInteger(mask.a)||mask.a<0||mask.a>2047||!Number.isSafeInteger(mask.d)||mask.d<0||mask.d>63||!Number.isSafeInteger(mask.u)||mask.u<0||mask.u>2047||!Number.isSafeInteger(mask.ud)||mask.ud<0||mask.ud>63||!Array.isArray(mask.refs)||mask.refs.some(id=>typeof id!=='string')||!f||!Number.isSafeInteger(f.allergens)||f.allergens<0||f.allergens>2047||!Object.hasOwn(DIET_MASK,f.diet)||!Array.isArray(f.forbid))return true;
+ return !!(((mask.a|mask.u)&f.allergens)||((mask.d|mask.ud)&DIET_MASK[f.diet])||mask.refs.some(id=>f.forbid.includes(id)));
+}
+return Object.freeze({proseSafety,proseSafetyDenied,recipeIntegrityDenied,RECIPE_INTEGRITY_HOLD_IDS});
+})();
+// R14 exact reviewed catalog mismatches, independent of user diet. No raw mutation.
+// Hold only while the same positive source instruction lacks a positive ingredient.
+const RECIPE_INTEGRITY_CASES_R14=Object.freeze({
+ salat_brokkoli_yabloko_2063:Object.freeze({step:'заправить 1 ч. л. масла и соком лимона, посолить.',ids:Object.freeze(['lemon'])}),
+ salat_shampinyon_oreh_4881:Object.freeze({step:'шампиньоны нарежьте пластинками и обжарьте на сливочном масле 7 минут, пока не выпарится влага.',ids:Object.freeze(['butter','butter_70'])})
+});
+function recipeCatalogIntegrityHoldR14(d){
+ try{
+  const c=d?.id&&Object.hasOwn(RECIPE_INTEGRITY_CASES_R14,d.id)?RECIPE_INTEGRITY_CASES_R14[d.id]:null;
+  if(!c||!Array.isArray(d.steps)||!Array.isArray(d.ing))return false;
+  const norm=s=>typeof s==='string'?s.normalize('NFKC').toLowerCase().replace(/ё/g,'е').replace(/\s+/gu,' ').trim():'';
+  return d.steps.some(s=>norm(s)===c.step)&&!d.ing.some(x=>c.ids.includes(x?.id)&&Number.isFinite(x.g)&&x.g>0);
+ }catch{return false;}
+}
+// Cache evidence mask only, never a filter decision. Exact source fingerprint
+// invalidates in-place changes; no persistence, no cross-profile decision cache.
+const RECIPE_PROSE_MASK_CACHE_R14=new WeakMap();
+function recipeInstructionMaskR14(d){
+ if(!d||typeof d!=='object'||typeof d.name!=='string'||!Array.isArray(d.steps)||d.steps.some(x=>typeof x!=='string'))return null;
+ const tips=d.tips??'',prep=Array.isArray(d.ing)?d.ing.map(x=>x?.prep??''):[],declared=Array.isArray(d.ing)?d.ing.map(x=>x?.id??''):[];
+ if(typeof tips!=='string'||prep.some(x=>typeof x!=='string')||declared.some(x=>typeof x!=='string'))return null;
+ const source={name:d.name,steps:d.steps,tips,prep,declared},key=JSON.stringify([source.name,source.steps,source.tips,source.prep,source.declared]),prior=RECIPE_PROSE_MASK_CACHE_R14.get(d);
+ if(prior?.key===key)return prior.mask;
+ const m=RECIPE_PROSE_R13.proseSafety(source),mask=m&&Array.isArray(m.refs)?Object.freeze({...m,refs:Object.freeze([...m.refs])}):null;
+ RECIPE_PROSE_MASK_CACHE_R14.set(d,{key,mask});return mask;
+}
+function recipeInstructionStateR13(d,filters){
+ try{
+  if(recipeCatalogIntegrityHoldR14(d))return 'recipe_integrity_hold';
+  if(!filters||!Number.isSafeInteger(filters.allergens)||filters.allergens<0||filters.allergens>2047||!Array.isArray(filters.forbid)||!Object.hasOwn(FOOD_DIET_MASK_R10,filters.diet))return 'unverified';
+  const mask=recipeInstructionMaskR14(d);if(!mask)return 'unverified';
+  return RECIPE_PROSE_R13.proseSafetyDenied(mask,filters)?'instruction_hold':'safe';
+ }catch{return 'unverified';}
+}
+function recipeSettingsEligibleR13(d){try{return !!d&&allowedByDiet(d);}catch{return false;}}
 function weeklyFoodStateR10(plan,draft,products,filters,{strict=false}={}){
- let state='safe';const mark=s=>{if(s==='unsafe'||s==='unverified'&&state!=='unsafe')state=s;};
+ let state='safe';const rank={safe:0,unverified:1,composition_hold:2,instruction_hold:3,recipe_integrity_hold:4,unsafe:5};const mark=s=>{if(rank[s]>rank[state])state=s;};
  let pm=new Map();if(Array.isArray(products)){for(const p of products){if(typeof p?.id!=='string'||!p.id||pm.has(p.id)){mark('unverified');continue;}pm.set(p.id,p);}}else mark('unverified');
  const inspect=id=>mark(foodProductStateR10(id,pm.get(id),filters));
  const amount=(id,g,required=false)=>{if(!Number.isFinite(g)||g<0){mark('unverified');if(foodCanonicalRestrictedR10(id,filters)||filters.forbid.includes(id))mark('unsafe');return;}if(g>0)inspect(id);else if(required)mark('unverified');};
- const days=p=>{if(!Array.isArray(p?.days)){mark('unverified');return;}for(const d of p.days){if(!Array.isArray(d?.slots)){mark('unverified');continue;}for(const sl of d.slots){if(!sl){if(strict)mark('unverified');continue;}if(!Array.isArray(sl.dish?.ing)||!sl.dish.ing.length){mark('unverified');continue;}for(const g of sl.dish.ing){inspect(g?.id);if(!Number.isFinite(g?.g)||g.g<=0)mark('unverified');}}}};
+ const days=p=>{if(!Array.isArray(p?.days)){mark('unverified');return;}for(const d of p.days){if(!Array.isArray(d?.slots)){mark('unverified');continue;}for(const sl of d.slots){if(!sl){if(strict)mark('unverified');continue;}mark(recipeInstructionStateR13(sl.dish,filters));if(!Array.isArray(sl.dish?.ing)||!sl.dish.ing.length){mark('unverified');continue;}for(const g of sl.dish.ing){inspect(g?.id);if(!Number.isFinite(g?.g)||g.g<=0)mark('unverified');}}}};
  days(plan);
  if(draft){if(draft!==plan)days(draft);
   if(!Array.isArray(draft.components)||!Array.isArray(draft.ledger)||!Array.isArray(draft.purchaseCalendar)||!draft.shopping||typeof draft.shopping!=='object'||Array.isArray(draft.shopping))mark('unverified');
@@ -144,19 +469,19 @@ function weeklyFoodStateR10(plan,draft,products,filters,{strict=false}={}){
 function activeFoodPlanStateR10(){
  const plan=S.plan;if(!plan?.days?.some(d=>d?.slots?.some(Boolean)))return 'safe';
  const st=S.settings,draft=currentWeekly(),weekly=!!(plan.weekRequestId||draft),selected=Array.isArray(st.allergens)?st.allergens:[],manual=Array.isArray(st.forbidden)?st.forbidden:[];
- if(!weekly&&st.diet==='all'&&!selected.length&&!manual.length)return 'safe';
+ if(!weekly&&st.diet==='all'&&!selected.length&&!manual.length)return plan.days.some(d=>d?.slots?.some(sl=>recipeCatalogIntegrityHoldR14(sl?.dish)))?'recipe_integrity_hold':'safe';
  if(!Object.hasOwn(DIET_API,st.diet)||!Array.isArray(st.allergens)||!Array.isArray(st.forbidden)||selected.some(k=>!ALLERGENS.some(([id])=>id===k)))return 'unverified';
  const filters={diet:DIET_API[st.diet],allergens:ALLERGENS.reduce((m,[k],i)=>m|(selected.includes(k)?1<<i:0),0),forbid:[]};
  let products=null,unknown=false;try{const c=stockIdentityCatalog();if(c?.version===V71Settings.version&&Array.isArray(c.products))products=c.products;}catch{}
  if(products){const exclusions=weeklyExclusionIds(manual,products);if(exclusions.ok)filters.forbid=exclusions.ids;else unknown=true;}else{unknown=true;filters.forbid=manual.filter(x=>typeof x==='string');}
  let result;try{result=weeklyFoodStateR10(plan,draft,products,filters,{strict:false});}catch{return 'unverified';}
- return result==='unsafe'?'unsafe':result==='unverified'||unknown||weekly&&!draft?'unverified':'safe';
+ return result==='unsafe'||result==='composition_hold'||result==='instruction_hold'||result==='recipe_integrity_hold'?result:result==='unverified'||unknown||weekly&&!draft?'unverified':'safe';
 }
 const foodPlanBlockedR10=()=>activeFoodPlanStateR10()!=='safe';
-function foodPlanMessageR10(state=activeFoodPlanStateR10()){return state==='unsafe'?'Рацион содержит исключённый продукт. Соберите заново.':'Состав рациона не подтверждён. Обновите страницу.';}
+function foodPlanMessageR10(state=activeFoodPlanStateR10()){return state==='unsafe'?'Рацион содержит исключённый продукт. Соберите заново.':state==='composition_hold'?'Состав некоторых продуктов не подтверждён для ваших ограничений. Соберите заново.':state==='instruction_hold'?'Инструкцию к одному из блюд нужно уточнить с учётом ваших ограничений. Соберите заново.':state==='recipe_integrity_hold'?'Инструкция одного блюда не соответствует списку продуктов. Соберите заново.':'Состав рациона не подтверждён. Обновите страницу.';}
 function renderFoodPlanBlockR10(state){
- const v=$('#view');v.innerHTML=appbar('Рацион','Мой рацион')+'<section class="panel warn" role="alert"><p>'+esc(foodPlanMessageR10(state))+'</p><button class="btn primary wide" id="food-plan-recover-r10">'+(state==='unsafe'?'Собрать заново':'Обновить')+'</button></section>';
- $('#food-plan-recover-r10').onclick=async()=>{if(autoRun||verifiedBusy)return;if(state!=='unsafe'){location.reload();return;}const expected=S.plan;try{const done=await verifiedMutation(()=>{if(S.plan!==expected||activeFoodPlanStateR10()!=='unsafe')return false;if(S.ownerTestResetBackup){const backups=S.foodSafetyPriorResetBackups;if(backups!==undefined&&!Array.isArray(backups))throw Error('Не удалось подтвердить предыдущую копию.');S.foodSafetyPriorResetBackups=[...(backups||[]),structuredClone(S.ownerTestResetBackup)];}return ownerClearCurrentRation(expected);});if(done){render();await weeklyCollect({forceRefresh:true});}}catch(e){toast(e.message);}};
+ const v=$('#view');v.innerHTML=appbar('Рацион','Мой рацион')+'<section class="panel warn" role="alert"><p>'+esc(foodPlanMessageR10(state))+'</p><button class="btn primary wide" id="food-plan-recover-r10">'+(state==='unsafe'||state==='composition_hold'||state==='instruction_hold'||state==='recipe_integrity_hold'?'Собрать заново':'Обновить')+'</button></section>';
+ $('#food-plan-recover-r10').onclick=async()=>{if(autoRun||verifiedBusy)return;if(state!=='unsafe'&&state!=='composition_hold'&&state!=='instruction_hold'&&state!=='recipe_integrity_hold'){location.reload();return;}const expected=S.plan;try{const done=await verifiedMutation(()=>{if(S.plan!==expected||!['unsafe','composition_hold','instruction_hold','recipe_integrity_hold'].includes(activeFoodPlanStateR10()))return false;if(S.ownerTestResetBackup){const backups=S.foodSafetyPriorResetBackups;if(backups!==undefined&&!Array.isArray(backups))throw Error('Не удалось подтвердить предыдущую копию.');S.foodSafetyPriorResetBackups=[...(backups||[]),structuredClone(S.ownerTestResetBackup)];}return ownerClearCurrentRation(expected);});if(done){render();await weeklyCollect({forceRefresh:true});}}catch(e){toast(e.message);}};
 }
 function weeklyExclusionIds(values,products){
  const ids=[];
@@ -1143,13 +1468,14 @@ const nameKey = s => String(s || '').toLowerCase().replace(/ё/g, 'е').replace(
 const isBanned = d => S.banned.ids.includes(d.id) || S.banned.names.includes(nameKey(d.name));
 const dishFlags = d => d.ing.map(i => i.flags || '').join('');
 function allowedByDiet(d) {
-  if (hasRisky(d)) return false;
+  if (recipeCatalogIntegrityHoldR14(d)||hasRisky(d)) return false;
   const fl = dishFlags(d), diet = S.settings.diet, txt = d.ing.map(i => i.name).join(' ');
   const st=S.settings;if(!Object.hasOwn(DIET_API,diet)||!Array.isArray(st.allergens)||!Array.isArray(st.forbidden)||st.allergens.some(k=>!ALLERGENS.some(([id])=>id===k)))return false;
   if(diet!=='all'||st.allergens.length||st.forbidden.length){
    try{const c=stockIdentityCatalog();if(c?.version!==V71Settings.version||!Array.isArray(c.products))return false;
     const ex=weeklyExclusionIds(st.forbidden,c.products);if(!ex.ok)return false;
     const filters={diet:DIET_API[diet],allergens:ALLERGENS.reduce((m,[k],i)=>m|(st.allergens.includes(k)?1<<i:0),0),forbid:ex.ids};
+    if(recipeInstructionStateR13(d,filters)!=='safe')return false;
     const products=new Map(c.products.map(p=>[p.id,p]));if(products.size!==c.products.length||!Array.isArray(d.ing)||!d.ing.length||d.ing.some(i=>!Number.isFinite(i?.g)||i.g<=0||foodProductStateR10(i.id,products.get(i.id),filters)!=='safe'))return false;
    }catch{return false;}
   }
@@ -1293,6 +1619,7 @@ function safePlace(day, slotIdx, dish, extra) {
   if(currentWeekly())return {ok:false,why:'weekly_contract',message:'Для изменения блюда нужен пересчёт всей недели.'}; // ставит блюдо только после проверки; возвращает false и причину, если нельзя
   if(monthlyMode()&&(!monthlyHas(dish?.id)||!weekGrantValid()||day>=weekGrant.days))return {ok:false,why:'Для добавления нужен действующий ключ и дата в пределах доступа.'};
   if (!dish || !dish.types.includes(pattern()[slotIdx][0]) || !cookingFits(dish, slotIdx)) return {ok: false, why: 'Блюдо не подходит под выбранный приём, время готовки или сложность.'};
+  if(!recipeSettingsEligibleR13(dish))return {ok:false,why:'diet_restriction',message:'Блюдо не подходит под выбранные ограничения питания.'};
   const r = safeFit(dish, day, slotIdx); if (!r.ok) return r;
   if(!familyBudgetFits(dish,day,slotIdx))return {ok:false,why:'budget',message:'Блюдо не укладывается в оставшийся дневной бюджет семьи.'};
   S.plan.days[day].slots[slotIdx] = Object.assign({dish: withSalt(dish), status: null}, extra || {});
@@ -3550,6 +3877,7 @@ function prepareFeedBackground(F) {
 const FIC = {"take":"<path d=\"M20 6 9 17l-5-5\" />","skip":"<path d=\"M18 6 6 18\" /><path d=\"m6 6 12 12\" />","dis":"<path d=\"M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z\" /><path d=\"M17 14V2\" />","mark":"<path d=\"M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7\" /><path d=\"M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z\" />"};
 const fic = n => typeof RacionAtelier!=='undefined'?RacionAtelier.art(({take:'take',skip:'skip',dis:'dis',mark:'bookmark'})[n]):`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${FIC[n]}</svg>`;
 function cardHtml(d, m, slot, under, collapsed=false) { // under — следующая карточка, лежит под текущей (без кнопок и жестов)
+  if(!recipeSettingsEligibleR13(d))return under?'<div class="ghostcard g1" aria-hidden="true"></div>':'<article class="dcard searching"><div class="dc-body"><h3>Блюдо не подходит под текущие ограничения</h3><button class="btn primary" id="f-retry">Другой вариант</button></div></article>';
   const ff = famFactor(d, slot), n = nut(d, ff);
   const ing = d.ing.map(x => `<li><span>${esc(x.name)}</span><i></i><b>${fmtAmt(x, x.g * ff)}</b></li>`).join('');
   if (under) {
@@ -3612,7 +3940,7 @@ function bindFeed() {
   $('#f-close').onclick = closeFeed;
   $('#f-prev').onclick = () => goDay(-1); $('#f-next').onclick = () => goDay(1);
   document.querySelectorAll('[data-slot]').forEach(b => b.onclick = () => goSlot(F.day, +b.dataset.slot));
-  const live = !F.loading && F.card && !F.exhausted && !F.accessPending;
+  const live = !F.loading && F.card && !F.exhausted && !F.accessPending && recipeSettingsEligibleR13(F.card.dish);
   ['#f-take', '#f-skip', '#f-dis', '#f-mark'].forEach(s => $(s).disabled = !live);
   $('#f-take').onclick = () => fling('right'); $('#f-skip').onclick = () => fling('left'); $('#f-dis').onclick = () => fling('dis'); $('#f-mark').onclick = markSheet;
   const retry=$('#f-retry');if(retry)retry.onclick=()=>withLoading(nextCard);

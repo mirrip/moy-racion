@@ -125,13 +125,15 @@ globalThis.RacionAtelier=(()=>{
   return (p.partial||p.estimated?'≈':'')+(p.value>0&&p.value<.5?'&lt;1':Math.round(p.value))+'<small>%</small>';
  }
  function microRingReference693(a,c,scope){
-  if(scope!=='micro'||!a?.days||c.percent!=null)return null;
+  if(scope!=='micro'||!a?.days||(c.rated>0&&c.unknown===0))return null;
   const ns=RacionAnalytics.data.nutrients.filter(n=>inScope(n,'micro'));
   const known=ns.filter(n=>{const x=RacionAnalytics.displayAmount612(a,n.id);return Number.isFinite(x?.value)&&x.value>=0&&!(x.partial&&x.value===0);}).length;
-  if(!known)return null;
-  const p=visualProgress671(a,'micro');
-  if(p.value!=null)return {arc:p.value,center:'≈'+(p.value>0&&p.value<.5?'&lt;1':Math.round(p.value))+'<small>%</small>',label:'Ориентир',description:'Известная часть состава: '+progressText671(p)+'; оценка диапазона недоступна'};
-  return {arc:known/ns.length*100,center:known+'<small>/'+ns.length+'</small>',label:'Данные',description:'Справочные количества известны для '+known+' из '+ns.length+' показателей; оценка нормы недоступна'};
+  // A share of one or a few assessed values is not an overall rating.
+  // Keep the exact known sectors and detailed counts; the unassessed arc is
+  // neutral. Quantities remain available, never replace the count by progress.
+  const reason=c.unknown?'Недостаточно данных для общей оценки':'Нет показателей с отдельной оценкой';
+  const assessable=c.rated+c.unknown;
+  return {arc:0,center:'—',label:'Нет общей оценки',description:reason+(assessable?'; оценено '+c.rated+' из '+assessable+' показателей с оценкой или неполными данными':'')+'; количества известны для '+known+' из '+ns.length};
  }
  function analyticsRingSvg668(c,fallback=null){
   const total=(c.rated+(c.neutral||0))||1;let offset=0;
@@ -168,7 +170,7 @@ globalThis.RacionAtelier=(()=>{
   const coverageText=x=>{const c=x?.coverage670;return c&&Number.isInteger(c.expected)&&c.expected>0&&Number.isInteger(c.days)?` · ${c.periodCount673?'Периодов в сводке: '+c.periodCount673+' (до 10) · ':''}${c.days} из ${c.expected} дней меню${c.unresolved?' · неполный исторический ориентир':c.reference==='current-matching'?(c.periodCount673?' · сохранённые нормы; полный ориентир текущего периода, состав меню':' · полная норма периода, состав записанного меню'):''}`:'';};
   const ring=(scope,label)=>{
    const c=a.days?referenceCounts689DisplayR1(a,scope):empty,fallback=microRingReference693(a,c,scope);
-   return `<section class="insight-card analytics-ring-block664 analytics-ring-card670"><h3>${label}${fallback?' · '+fallback.label.toLocaleLowerCase('ru-RU'):''}</h3><button type="button" class="insight-ring analytics-ring-button665 analytics-svg-ring668" data-analytics-ring665="${scope}" aria-label="${label}: ${fallback?esc(fallback.description):c.percent==null?'нет оценки':c.percent+'% показателей в диапазоне'+(scope==='micro'?' из оценённых':'')} · ${c.rated} с оценкой${c.unknown?' · неполные данные: '+c.unknown:''}${c.estimated?' · справочные оценки: '+c.estimated:''}${coverageText(a)}">${analyticsRingSvg668(c,fallback)}<span class="analytics-ring-center665"><b>${fallback?fallback.center:c.percent==null?'—':c.percent+'<small>%</small>'}</b></span></button></section>`;
+   return `<section class="insight-card analytics-ring-block664 analytics-ring-card670"><h3>${label}</h3><button type="button" class="insight-ring analytics-ring-button665 analytics-svg-ring668" data-analytics-ring665="${scope}" aria-label="${label}: ${fallback?esc(fallback.description):c.percent==null?'нет оценки':c.percent+'% показателей в диапазоне'+(scope==='micro'?' из оценённых':'')} · ${c.rated} с оценкой${c.unknown?' · неполные данные: '+c.unknown:''}${c.estimated?' · справочные оценки: '+c.estimated:''}${coverageText(a)}">${analyticsRingSvg668(c,fallback)}<span class="analytics-ring-center665"><b>${fallback?fallback.center:c.percent==null?'—':c.percent+'<small>%</small>'}</b></span></button></section>`;
   };
   const visible=Array.isArray(units)?units:analyticsWeeks664(dates,menu,selected,weekAnchors);
   const span=[1,7,30].includes(unitDays)?unitDays:7;
