@@ -4858,10 +4858,36 @@ if(typeof RacionPackPhotos!=='undefined'){
  RacionPackPhotos.observe();navigator.storage?.persisted?.().then(v=>{if(photoPersistent===null){photoPersistent=v;paintPackPhotos();}}).catch(()=>{});
 }
 warmPackPhotos();backgroundPool(); window.addEventListener('online', () => {warmPackPhotos(false,true);backgroundPool();}); // запас блюд докачивается сразу при открытии и при появлении сети
-if ('serviceWorker' in navigator && location.protocol === 'https:' && !location.hostname.endsWith('claude.ai') && !location.hostname.includes('claudeusercontent')) { // новая версия сайта: сервис-воркер обновляется при каждом открытии, страница один раз перезагружается на свежие файлы
-  const had = !!navigator.serviceWorker.controller; let reloaded = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !reloaded) { reloaded = true; location.reload(); } });
-  navigator.serviceWorker.register('sw.js', {updateViaCache: 'none'}).then(r => r.update()).catch(() => {}); }
+if ('serviceWorker' in navigator && location.protocol === 'https:' && !location.hostname.endsWith('claude.ai') && !location.hostname.includes('claudeusercontent')) {
+  // Check the static worker on PWA resume too, not only on a fresh page load.
+  // Never reload across a local transaction, active collection or unfinished editor.
+  let had=!!navigator.serviceWorker.controller,reloaded=false,refreshPending=false,registration=null,checking=false,lastCheck=-Infinity,retryTimer=null,retries=0;
+  const clearRetry=()=>{if(retryTimer!=null){clearTimeout(retryTimer);retryTimer=null;}};
+  const retryRefresh=()=>{if(!document.hidden&&retryTimer==null&&retries<40){retries++;retryTimer=setTimeout(()=>{retryTimer=null;refreshWhenSafe();},1500);}};
+  const refreshWhenSafe=()=>{
+    if(!refreshPending||reloaded||document.hidden)return;
+    const status=STAGE_STORE.status();
+    if(!durableStateReadable||status.fatal||status.error){clearRetry();return;}
+    const focus=document.activeElement,editing=focus&&(['INPUT','TEXTAREA','SELECT'].includes(focus.tagName)||focus.isContentEditable);
+    const inlineDraft=!!weekSettingsDraft||((!S.onboarded||!S.people.length)&&Number(S.ui.onb)>0)||
+      (S.ui.tab==='settings'&&!!S.ui.set)||document.querySelector('#fridge-editor')?.hidden===false||
+      Array.from(document.querySelectorAll('#wcard input[data-w]')).some(input=>input.value!==input.defaultValue);
+    if(inlineDraft||verifiedBusy||autoRun||autoCollect.pending||weeklyRolloverPending||weeklyImportPending||analyticsCatalogPending693||status.pending||status.critical||!status.durable||editing||document.querySelector('#sheet')?.hidden===false){retryRefresh();return;}
+    clearRetry();reloaded=true;location.reload();
+  };
+  const checkWorker=()=>{
+    if(!registration||checking||reloaded||document.hidden||navigator.onLine===false||Date.now()-lastCheck<60000)return;
+    lastCheck=Date.now();checking=true;Promise.resolve().then(()=>registration.update()).catch(()=>{}).finally(()=>{checking=false;});
+  };
+  const resumeWorker=()=>{if(document.hidden){clearRetry();return;}retries=0;refreshWhenSafe();checkWorker();};
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!reloaded){refreshPending=true;retries=0;refreshWhenSafe();}had=!!navigator.serviceWorker.controller;});
+  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{registration=r;checkWorker();}).catch(()=>{});
+  document.addEventListener('visibilitychange',resumeWorker);
+  window.addEventListener('pageshow',resumeWorker);
+  window.addEventListener('online',resumeWorker);
+  document.addEventListener('focusout',()=>{if(refreshPending&&!reloaded){retries=0;retryRefresh();}});
+  document.addEventListener('pointerup',()=>{if(refreshPending&&!reloaded){retries=0;retryRefresh();}});
+}
 
 let dayBoundaryTimer=null,lastMenuDate=menuToday();
 function scheduleMenuDay(){clearTimeout(dayBoundaryTimer);if(SIM)return;const next=Date.parse(addDays(menuToday(),1)+'T01:00:00+03:00');dayBoundaryTimer=setTimeout(()=>{if(menuToday()!==lastMenuDate){if(autoRun)autoRun.cancelled=true;lastMenuDate=menuToday();render();}scheduleMenuDay();},Math.max(100,Math.min(2147483647,next-Date.now()+100)));}
