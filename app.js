@@ -1576,6 +1576,8 @@ const API_MSG = {
   ,weekly_transport_unavailable:'Для недельного сбора нужен проверенный прямой сервер. Сохранённый рацион не изменён.'
 };
 const KEY_ERRORS = ['no_key', 'key_not_found', 'expired', 'device_mismatch', 'blocked'];
+// Private evidence, not an API error-code heuristic (net also covers protocol failures).
+const analyticsTransientRead697=new WeakSet();
 class ApiError extends Error { constructor(code, msg, data, httpStatus=0, transport=null) { super(msg || API_MSG[code] || API_MSG.server_error); this.code = code; this.data = data || {}; this.httpStatus=httpStatus; this.transport=transport==='direct'||transport==='relay'?transport:null; } }
 const WEEKLY_DIAGNOSTIC_RELEASE=(()=>{const src=document.currentScript?.src||document.querySelector('[data-racion-main-bootstrap]')?.dataset.appSrc||'';const m=src.match(/[?&]v=\d{8}-v(\d{1,6})(?:&|$)/i);return m?'V'+m[1]:'unknown';})();
 const apiIdentity = () => MINI_APP?'telegram:'+ (telegramSession?.telegram_id||''): S.settings.serverUrl.trim()+'\n'+S.settings.accessKey;
@@ -1603,7 +1605,9 @@ const Server = {
     const selected=weeklyReadTransport?.identity===identity&&Date.now()-weeklyReadTransport.at<10*60000?weeklyReadTransport.mode:null;
     if(weekly&&(!selected||!preferred&&this.base()!==OLD_SERVER||selected==='relay'&&(!preferred||!V578_RELAY_VERIFIED)))throw new ApiError('weekly_transport_unavailable');
     const direct=weekly?(selected==='direct'&&preferred):preferred&&(path==='/v1/key'||cached==='direct'||(cached===null&&safe));
+    let requestTransient697=false,protocolFailure697=false;
     const request=async(mode,timeout)=>{
+      requestTransient697=false;
       const to=mode==='direct'?OLD_SERVER:this.base(),relay=mode!=='direct'&&this.relay();
       const url=relay?to+'?p='+encodeURIComponent(path):to+path;
       const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),timeout);
@@ -1611,8 +1615,13 @@ const Server = {
         // text/plain JSON is a simple cross-origin POST on our known Worker, without a separate preflight.
         const init=opts.get?{method:'GET',signal:ac.signal}:relay||mode==='direct'?{method:'POST',body:JSON.stringify(req),signal:ac.signal}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(req),signal:ac.signal};
         if(path==='/v1/weekly/plan')init.redirect=relay?'follow':'error';
-        const res=await fetch(url,init);if(!res||typeof res.status!=='number'||typeof res.json!=='function')throw Error('invalid_http_response');let j;
-        try{j=await res.json();if(mode==='direct'&&typeof j?.ok!=='boolean')throw Error('direct_non_api');}catch{if(mode==='direct')throw Error('direct_non_json');j={ok:false,error:'server_error'};}
+        let res;try{res=await fetch(url,init);}catch(e){
+          // Only the timer owned by this request or an observable offline state is evidence.
+          requestTransient697=ac.signal.aborted&&e?.name==='AbortError'||e instanceof TypeError&&typeof navigator==='object'&&navigator.onLine===false;
+          throw e;
+        }
+        if(!res||typeof res.status!=='number'||typeof res.json!=='function'){protocolFailure697=true;throw Error('invalid_http_response');}let j;
+        try{j=await res.json();if(mode==='direct'&&typeof j?.ok!=='boolean')throw Error('direct_non_api');}catch{protocolFailure697=true;if(mode==='direct')throw Error('direct_non_json');j={ok:false,error:'server_error'};}
         return {res,j};
       }finally{clearTimeout(tm);}
     };
@@ -1622,7 +1631,9 @@ const Server = {
         try{const out=await request('direct',(weekly||cached==='direct')?(opts.timeout||30000):Math.min(opts.timeout||30000,path==='/v1/key'?6500:12000));res=out.res;j=out.j;usedMode='direct';rememberTransport('direct');}
         catch(e){if(!current())throw staleRequest();rememberTransport('relay');if(!safe)throw e;const out=await request('relay',opts.timeout||30000);res=out.res;j=out.j;usedMode='relay';}
       }else{const out=await request('relay',opts.timeout||30000);res=out.res;j=out.j;usedMode=this.relay()?'relay':'direct';}
-    }catch(e){if(!current())throw staleRequest();if(!opts.quiet)logApi(path,req,{ok:false,error:'net',message:e.message},t0);throw new ApiError('net');}
+    }catch(e){if(!current())throw staleRequest();if(!opts.quiet)logApi(path,req,{ok:false,error:'net',message:e.message},t0);const error=new ApiError('net');
+      if(opts.quiet&&!opts.retried&&['/v1/key','/v1/product-catalog'].includes(path)&&requestTransient697&&!protocolFailure697)analyticsTransientRead697.add(error);
+      throw error;}
     if(!current())throw staleRequest();
     if(!opts.quiet)logApi(path, req, j, t0, res.status);
     if(j?.ok===true&&res.ok===true){if(['/v1/key','/v1/product-catalog'].includes(path)&&usedMode&&(preferred||this.base()===OLD_SERVER))weeklyReadTransport={identity,mode:usedMode,at:Date.now()};return j;}
@@ -2941,6 +2952,7 @@ function analyticsLastPeriods673(menu,units,selected){
 // V693: existing menus can lack the current catalog after a reload; hydrate on analytics visit only.
 let analyticsCatalogPending693=null;
 const analyticsCatalogAttempts693=new WeakMap();
+let analyticsCatalogExplicitEntry697=false;
 // Current, partial scientific reference is display-only, never an operational catalog.
 let analyticsCatalogDisplay696=null;
 function analyticsDisplayCatalog696(state,plan){
@@ -2998,8 +3010,10 @@ function analyticsCatalogHydrate693(){
  const owner=S,identity=apiIdentity(),plan=S.plan;
  if(!plan?.days?.some(d=>d.slots?.some(sl=>sl&&!sl.unsafe&&sl.status!=='skipped'&&Array.isArray(sl.dish?.ing)&&sl.dish.ing.length)))return;
  let plans=analyticsCatalogAttempts693.get(owner);if(!plans)analyticsCatalogAttempts693.set(owner,plans=new WeakMap());
- let ids=plans.get(plan);if(!ids)plans.set(plan,ids=new Set());
- if(ids.has(identity))return;ids.add(identity);
+ let ids=plans.get(plan);if(!ids)plans.set(plan,ids=new Map());
+ const prior=ids.get(identity);
+ if(prior&&!(analyticsCatalogExplicitEntry697&&prior.count===1&&prior.retryable===true))return;
+ const attempt={count:prior?2:1,retryable:false};ids.set(identity,attempt);
  const current=()=>S===owner&&apiIdentity()===identity&&S.plan===plan&&!autoRun&&!autoCollect.pending;
  const previous=owner.productCatalog;
  let task;
@@ -3025,7 +3039,10 @@ function analyticsCatalogHydrate693(){
    S.productCatalog=catalog;return true;
   });
   return applied===true;
- })().catch(()=>false).finally(()=>{if(analyticsCatalogPending693===task)analyticsCatalogPending693=null;});
+ })().catch(error=>{
+  if(attempt.count===1&&current()&&S.productCatalog===previous&&analyticsTransientRead697.has(error))attempt.retryable=true;
+  return false;
+ }).finally(()=>{if(analyticsCatalogPending693===task)analyticsCatalogPending693=null;});
  analyticsCatalogPending693=task;
  task.then(applied=>{if(applied&&current()&&S.ui.tab==='analytics'&&!S.feed?.active)render();});
  return task;
@@ -4886,7 +4903,12 @@ function bindBottomNavScroll(nav,sc,mobile,clock,isBusy,reduced,measureLimit,rea
 $('#nav div').innerHTML = [['plan','Рацион'],['analytics','Аналитика'],['more','Ещё']].map(([k, t]) => `<button type="button" class="tab" data-tab="${k}" aria-label="${t}"><span class="tab-ic">${ic(k)}</span><span class="tab-label">${t}</span></button>`).join('');
 const bottomNavEl=$('#nav');resetBottomNavScroll.run=bindBottomNavScroll(bottomNavEl,$('#scroller'),window.matchMedia('(max-width:859px)'),()=>performance.now(),()=>!!(autoRun||verifiedBusy),window.matchMedia('(prefers-reduced-motion:reduce)'),()=>{const h=bottomNavEl.offsetHeight,b=parseFloat(getComputedStyle(bottomNavEl).bottom);return h>0?h+(Number.isFinite(b)?Math.max(0,b):0)+8:0;},()=>{const x=getComputedStyle(bottomNavEl).transform;if(x==='none')return 0;const m=x.match(/^matrix(3d)?\((.*)\)$/);if(!m)return NaN;const v=m[2].split(',').map(Number);return m[1]?v[13]:v[5];});
 let bottomNavWidth=window.innerWidth;window.addEventListener('resize',()=>{if(window.innerWidth!==bottomNavWidth){bottomNavWidth=window.innerWidth;resetBottomNavScroll();}else resetBottomNavScroll.run?.measure?.();},{passive:true});
-document.querySelectorAll('.tab').forEach(b => b.onclick = () => { if(autoRun||verifiedBusy)return;if(b.dataset.tab==='plan'&&navReady){navGoRoot();return;}S.ui.tab = b.dataset.tab; S.ui.set = null; save(); render();focusSettingsHeading(); });
+document.querySelectorAll('.tab').forEach(b => b.onclick = () => { if(autoRun||verifiedBusy)return;if(b.dataset.tab==='plan'&&navReady){navGoRoot();return;}const explicitAnalytics697=b.dataset.tab==='analytics'&&S.ui.tab!=='analytics';S.ui.tab = b.dataset.tab; S.ui.set = null; save();
+  // Only this synchronous navigation render may consume a transient retry. Popstate,
+  // same-tab click, re-render, online/resume and background never get this authority.
+  analyticsCatalogExplicitEntry697=explicitAnalytics697;
+  try{render();}finally{analyticsCatalogExplicitEntry697=false;}
+  focusSettingsHeading(); });
 window.addEventListener('popstate',e=>navPop(e.state));
 
 document.addEventListener('click', e => {

@@ -57,6 +57,26 @@ const RacionAnalytics = (() => {
       (d.nutrientsFromProducts||d.ing.every(i=>i.nutrients&&typeof i.nutrients==='object'));
     for(const n of data.nutrients){
       const k=n.id;if(PAIRS[k])continue;
+      // fromApi flattens an absent legacy micro value into scalar 0. With
+      // no current product dictionary, that scalar cannot establish a true zero.
+      // Keep explicitly supplied complete dish totals and dictionary values.
+      if(!allProducts&&d.src==='server'&&!macroDisplayKeys612.has(k)&&
+         ['vc','va','ca','fe','mg','k','b12','vd','fol','n3','na'].includes(k)&&
+         !finite(d.nutr?.[k])&&!d.nutritionMissing?.includes(k)&&
+         !(k==='na'&&finite(d.base?.na)&&!(d.ing||[]).some(i=>i.g>0&&uncertain(i.id,k)))){
+        out[k]=[0,false,false,true];
+        for(const i of d.ing||[]){
+          if(i.g===0)continue;
+          const dict=i.nutrients,alias=map[k]||k,own=dict&&typeof dict==='object'&&
+            (Object.hasOwn(dict,k)?k:Object.hasOwn(dict,alias)?alias:null);
+          const v=own?dict[own]:i[alias];
+          const unresolved=uncertain(i.id,k)||i.unverifiedNutrients?.includes(k);
+          const usable=finite(i.g)&&i.g>0&&typeof i.id==='string'&&i.id.length>0&&
+            finite(v)&&v>=0&&(v>0||!!own&&!unresolved)&&(!dict||!!own);
+          mergeDisplay612(out,k,usable?[v*i.g/100,true,!!unresolved,true]:[0,false,true,true]);
+        }
+        continue;
+      }
       if(!allProducts||macroDisplayKeys612.has(k)){
         const v=strict.values[k],known=!!strict.known[k];
         out[k]=[finite(v)&&v>=0?v:0,finite(v)&&v>=0&&(known||v>0),!known,false];continue;
