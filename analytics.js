@@ -96,6 +96,27 @@ const RacionAnalytics = (() => {
     }
     return result;
   }
+  function overlayMissing612(previous,candidate,allowLegacyZeros=false){
+    if(previous?.date!==candidate?.date||previous?.meals!==candidate?.meals)return null;
+    const ids=Object.keys(previous.people||{});
+    if(!ids.length||ids.length!==Object.keys(candidate.people||{}).length)return null;
+    const people={};let filled=false;
+    for(const id of ids){
+      const p=previous.people[id],q=candidate.people?.[id],refs=referenceRows612.get(q);
+      if(!p||!q||!refs||p.filled!==q.filled||!p.filled)return null;
+      // Reject changed strict macro evidence; no substitute for settled history.
+      for(const k of macroDisplayKeys612)if(!finite(p.values?.[k])||p.missing?.[k]||q.missing?.[k]||p.values[k]!==q.values?.[k])return null;
+      const row={...p},ref={};
+      for(const n of data.nutrients){
+        const k=n.id;if(macroDisplayKeys612.has(k))continue;
+        const old=rowDisplay612(p,k),next=refs[k];
+        const legacyZero=allowLegacyZeros===true&&old[1]&&old[0]===0&&rowDisplay612({...q},k)[0]===0&&next?.[3]&&next[0]>0;
+        if((!old[1]||legacyZero)&&next?.[1]&&finite(next[0])&&next[0]>=0){ref[k]=[next[0],true,!!next[2],true];filled=true;}
+      }
+      referenceRows612.set(row,ref);Object.defineProperty(people,id,{value:row,enumerable:true,writable:true,configurable:true});
+    }
+    return filled?{...previous,people}:null;
+  }
   function rowDisplay612(p,k){
     const ref=referenceRows612.get(p)?.[k];if(ref)return ref;
     // Frozen history has no authenticated ingredient composition; use only its existing strict saved values.
@@ -324,5 +345,5 @@ const RacionAnalytics = (() => {
     });
     return {offset, dates};
   }
-  return {data, dish, targets, limits, legacyLimits, assess, makeDay, aggregate, hasNorm, ordered, history, daily, calendar, makeDisplayDay612, displayAggregate612, displayAmount612, displayForDate612, formatDisplay612};
+  return {data, dish, targets, limits, legacyLimits, assess, makeDay, aggregate, hasNorm, ordered, history, daily, calendar, makeDisplayDay612, overlayMissing612, displayAggregate612, displayAmount612, displayForDate612, formatDisplay612};
 })();

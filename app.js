@@ -2602,23 +2602,46 @@ function periodMacroIntervals525(menu,dates,selected){let covered=0,min=Object.f
 
 function analyticsReferenceDish689(state,plan,day,index,slot){
  const d=day?.slots?.[slot]?.dish,sl=day?.slots?.[slot],f=state.weeklyForecast;
- if(!d||!Array.isArray(d.ing)||!d.ing.length||!d.ing.some(g=>g.nutrients==null)||plan!==state.plan||typeof plan.weekRequestId!=='string'||!plan.weekRequestId||f?.requestId!==plan.weekRequestId||f.start!==plan.start||f.physicalQualified!==true||f.meals!==plan.meals||f.len!==plan.len||!Number.isInteger(index)||!Number.isInteger(slot)||plan.days?.[index]!==day)return d;
- const ref=f.days?.[index]?.slots?.[slot],rd=ref?.dish,req=plan.weekRequestId;
- if(!ref||sl.weekRequestId!==req||ref.weekRequestId!==req||d.weeklyFactors?.id!==req||d.weeklyFactors?.slot!==slot||typeof f.profileSignature!=='string'||!f.profileSignature||d.weeklyFactors?.profile!==f.profileSignature||!Array.isArray(d.weeklyFactors?.values)||d.weeklyFactors.values.length!==sl.plannedFactors?.length||d.weeklyFactors.values.some((v,j)=>v!==sl.plannedFactors[j])||typeof d.id!=='string'||!d.id||rd?.id!==d.id||!Array.isArray(sl.plannedFactors)||!Array.isArray(ref.plannedFactors)||sl.plannedFactors.length!==ref.plannedFactors.length||!sl.plannedFactors.length||sl.plannedFactors.some((v,j)=>!Number.isFinite(v)||v<=0||v!==ref.plannedFactors[j])||!Array.isArray(rd.ing)||rd.ing.length!==d.ing.length)return d;
+ if(!d||!Array.isArray(d.ing)||!d.ing.length||plan!==state.plan||!Number.isInteger(index)||!Number.isInteger(slot)||plan.days?.[index]!==day)return d;
  const dict=v=>!!v&&typeof v==='object'&&!Array.isArray(v),ids=new Set();
- if(d.ing.some((g,j)=>{const r=rd.ing[j];if(typeof g?.id!=='string'||!g.id||ids.has(g.id)||r?.id!==g.id||!Number.isFinite(g.g)||g.g<=0||g.g!==r.g||g.nutrients!=null&&!dict(g.nutrients))return true;ids.add(g.id);return false;}))return d;
- const cat=state.productCatalog,byId=new Map(),duplicate=new Set();
+ if(d.ing.some(g=>{if(typeof g?.id!=='string'||!g.id||ids.has(g.id)||!Number.isFinite(g.g)||g.g<=0||g.nutrients!=null&&!dict(g.nutrients))return true;ids.add(g.id);return false;}))return d;
+ const req=plan.weekRequestId,ref=f?.days?.[index]?.slots?.[slot],rd=ref?.dish;
+ const matching=typeof req==='string'&&!!req&&f?.requestId===req&&f.start===plan.start&&f.physicalQualified===true&&f.meals===plan.meals&&f.len===plan.len&&sl.weekRequestId===req&&ref?.weekRequestId===req&&d.weeklyFactors?.id===req&&d.weeklyFactors?.slot===slot&&typeof f.profileSignature==='string'&&!!f.profileSignature&&d.weeklyFactors?.profile===f.profileSignature&&Array.isArray(d.weeklyFactors?.values)&&Array.isArray(sl.plannedFactors)&&Array.isArray(ref.plannedFactors)&&d.weeklyFactors.values.length===sl.plannedFactors.length&&sl.plannedFactors.length===ref.plannedFactors.length&&sl.plannedFactors.length>0&&sl.plannedFactors.every((v,j)=>Number.isFinite(v)&&v>0&&v===ref.plannedFactors[j]&&v===d.weeklyFactors.values[j])&&typeof d.id==='string'&&!!d.id&&rd?.id===d.id&&Array.isArray(rd.ing)&&rd.ing.length===d.ing.length&&d.ing.every((g,j)=>rd.ing[j]?.id===g.id&&rd.ing[j].g===g.g);
+ const cat=state.productCatalog,byId=new Map(),duplicate=new Set(),activeIds=new Map(RacionStockIndex.active.map(p=>[p.id,p]));
  if(cat?.version===V71Settings.version&&Array.isArray(cat.products))for(const p of cat.products){if(byId.has(p?.id))duplicate.add(p.id);else byId.set(p?.id,p);}
  const keys=RacionAnalytics.data.nutrients.map(n=>n.id).filter(k=>k!=='met_cys'&&k!=='phe_tyr');
- const complete=v=>dict(v)&&keys.every(k=>Object.hasOwn(v,k)&&(v[k]===null||Number.isFinite(v[k])&&v[k]>=0));
+ let changed=false;
  const ing=d.ing.map((g,j)=>{
-  if(g.nutrients!=null)return g; // an explicit null nutrient entry never gets replaced
-  const r=rd.ing[j],p=byId.get(g.id);
-  if(f.compositionVersion===V71Settings.version&&complete(r.nutrients))return {...g,nutrients:r.nutrients,unverifiedNutrients:r.unverifiedNutrients};
-  if(!duplicate.has(g.id)&&p?.status==='ok'&&complete(p.nutrients))return {...g,nutrients:p.nutrients,unverifiedNutrients:p.unverifiedNutrients};
-  return {...g,nutrients:{}}; // proven identity but composition missing: unknown, never a flattened zero
+  const prior=g.nutrients||{},p=byId.get(g.id),r=activeIds.has(g.id)&&(!p||!Object.hasOwn(p,'status')||p.status==='ok')&&matching&&f.compositionVersion===V71Settings.version?rd.ing[j]:null;
+  // Identity-only fallback for legacy server meals: exact canonical product id AND stored name match,
+  // current authoritative catalogue, positive persisted grams. This is display reference, not certification.
+  const sameName=(a,b)=>typeof a==='string'&&a.trim()!==''&&typeof b==='string'&&a.trim().toLocaleLowerCase('ru-RU')===b.trim().toLocaleLowerCase('ru-RU');
+  const legacyIdentity=d.src==='server'&&sameName(g.name,p?.name),active=activeIds.get(g.id);
+  const admitted=!!active&&!!p&&(p.status==='ok'||!Object.hasOwn(p,'status')&&sameName(p.name,active.name)&&sameName(g.name,p.name));
+  const product=!duplicate.has(g.id)&&admitted&&(matching||legacyIdentity)?p:null;
+  const has=(o,k)=>dict(o)&&Object.hasOwn(o,k);
+  const valid=v=>v===null||Number.isFinite(v)&&v>=0;
+  const keyOf=(o,k)=>has(o,k)?k:k==='vd'&&has(o,'d')?'d':null;
+  let n=null;const unverified=new Set(Array.isArray(g.unverifiedNutrients)?g.unverifiedNutrients:[]);
+  for(const k of keys){
+   const own=has(prior,k)?prior[k]:k==='vd'&&has(prior,'d')?prior.d:undefined;
+   const currentBound=matching&&f.compositionVersion===V71Settings.version;
+   const pk=keyOf(product?.nutrients,k),candidate=pk===null?undefined:product.nutrients[pk];
+   // Old flattened zero/null values are not proof of absence. A current authoritative
+   // exact-ID reference may show a positive estimate, but never override a value
+   // in a currently bound forecast or a previously known positive amount.
+   const legacyReplacement=!currentBound&&legacyIdentity&&Number.isFinite(candidate)&&candidate>0&&
+      (own===null||own===0);
+   if(own!==undefined&&!legacyReplacement)continue;
+   const source=[r,product].find(x=>{const key=keyOf(x?.nutrients,k);return key!==null&&valid(x.nutrients[key]);});
+   if(!source)continue;
+   const sourceKey=keyOf(source.nutrients,k);
+   if(!n)n={...prior};n[k]=source.nutrients[sourceKey];if(source.unverifiedNutrients?.includes(k)||source.unverifiedNutrients?.includes(sourceKey))unverified.add(k);
+  }
+  if(!n)return g;changed=true;return {...g,nutrients:n,unverifiedNutrients:[...unverified]};
  });
- return {...d,ing,nutrientsFromProducts:true};
+ if(!changed)return d;
+ return {...d,ing:ing.map(g=>g.nutrients==null?{...g,nutrients:{}}:g),nutrientsFromProducts:true};
 }
 function analyticsSnapshot(plan, day, i, current, previous=null,historyAddons=null,displayOnly=false) {
   const pat = PATTERNS[plan.meals];
@@ -2647,12 +2670,42 @@ function syncAnalytics() {
   };
   capture(S.lastWeek, false); capture(S.plan, true);
 }
+// Reattach a transient reference sidecar for still-active past menu days. Closed
+// consumed history and changed/mismatched strict snapshots remain untouched.
+function analyticsActivePastReference693(plan,day,i,date,previous){
+ try{
+  const req=plan?.weekRequestId,f=S.weeklyForecast?.requestId===req?S.weeklyForecast:null;
+  if(plan!==S.plan||typeof req!=='string'||!req||(f&&(f.physicalQualified!==true||f.start!==plan.start||f.len!==plan.len||f.meals!==plan.meals||typeof f.profileSignature!=='string'||!f.profileSignature))||day.closedWeekly||previous.historyKind||previous.weekRequestId||S.analytics.closedWeeklyDays?.[date]||previous.date!==date||previous.meals!==plan.meals)return null;
+  const ids=S.people.map(p=>p.id),priorIds=Object.keys(previous.people||{});
+  if(!ids.length||new Set(ids).size!==ids.length||ids.length!==priorIds.length||ids.some(id=>!Object.hasOwn(previous.people,id)))return null;
+  const refs=f?.days?.[i]?.slots;
+  if(!Array.isArray(day.slots)||(f&&(!Array.isArray(refs)||refs.length!==day.slots.length)))return null;let profile=null;
+  for(let j=0;j<day.slots.length;j++){
+   const sl=day.slots[j];if(!sl||sl.unsafe||sl.status==='skipped')continue;
+   const ref=refs?.[j],d=sl.dish,rd=ref?.dish,meta=d?.weeklyFactors,fs=sl.plannedFactors;
+   if(sl.weekRequestId!==req||meta?.id!==req||meta.slot!==j||typeof meta.profile!=='string'||!meta.profile||typeof d?.id!=='string'||!d.id||!Array.isArray(fs)||fs.length!==ids.length||!Array.isArray(meta.values)||meta.values.length!==fs.length||fs.some((v,k)=>!Number.isFinite(v)||v<=0||v!==meta.values[k]))return null;
+   const sourceIds=JSON.parse(meta.profile).people.map(p=>p.id);if(sourceIds.length!==ids.length||new Set(sourceIds).size!==ids.length||ids.some(id=>!sourceIds.includes(id))||profile!==null&&profile!==meta.profile)return null;profile=meta.profile;
+   if(f&&(!ref||ref.weekRequestId!==req||meta.profile!==f.profileSignature||rd?.id!==d.id||!Array.isArray(ref.plannedFactors)||ref.plannedFactors.length!==fs.length||fs.some((v,k)=>v!==ref.plannedFactors[k])))return null;
+   if(!Array.isArray(d.ing)||!d.ing.length||d.ing.some(g=>typeof g?.id!=='string'||!g.id||!Number.isFinite(g.g)||g.g<=0)||(f&&(!Array.isArray(rd.ing)||rd.ing.length!==d.ing.length||d.ing.some((g,k)=>g.id!==rd.ing[k]?.id||g.g!==rd.ing[k]?.g)))||new Set(d.ing.map(g=>g.id)).size!==d.ing.length)return null;
+  }
+  if(!day.slots.some(sl=>sl&&!sl.unsafe&&sl.status!=='skipped'))return null;
+  const candidate=analyticsSnapshot(plan,day,i,true,previous,null,true);
+  // A past open menu is not confirmed consumption. Keep strict historical values,
+  // targets and flags intact; supplement only missing amounts as current-plan estimates.
+  return typeof RacionAnalytics.overlayMissing612==='function'?RacionAnalytics.overlayMissing612(previous,candidate,!(f&&f.compositionVersion===V71Settings.version)):null;
+ }catch{return null;}
+}
 function analyticsMenuDays() {
   const today = menuToday();
   const days = Object.fromEntries(Object.entries(S.analytics.days).filter(([date, day]) => date <= today && Object.values(day.people || {}).some(p => p.filled !== 0)));
   if (S.plan?.days && PATTERNS[S.plan.meals]) S.plan.days.forEach((day, i) => {
     const date = addDays(S.plan.start, i);
-    if (date < today && days[date]) return;
+    if(day.closedWeekly||S.analytics.closedWeeklyDays?.[date]||days[date]?.historyKind==='confirmed_consumed')return;
+    if (date < today && days[date]) {
+      const currentReference=analyticsActivePastReference693(S.plan,day,i,date,days[date]);
+      if(currentReference)days[date]=currentReference;
+      return;
+    }
     if (day.slots.some(sl => sl && !sl.unsafe && sl.status !== 'skipped')) days[date] = analyticsSnapshot(S.plan, day, i, true,null,null,true);
     else delete days[date];
   });
@@ -2882,7 +2935,54 @@ function analyticsLastPeriods673(menu,units,selected){
  a.coverage670={days:a.days,expected,reference,unresolved,periodCount673:recent.length,unitDays673:first.unitDays,start673:first.start,end673:last.end};
  return {a,dates,start:first.start,end:last.end,unitDays:expected,periodCount673:recent.length,detailDates673:dates};
 }
+// V693: existing menus can lack the current catalog after a reload; hydrate on analytics visit only.
+let analyticsCatalogPending693=null;
+const analyticsCatalogAttempts693=new WeakMap();
+function analyticsCatalogReady693(c){
+ if(c?.version!==V71Settings.version||RacionStockIndex.catalog.version!==c.version||!Array.isArray(c.products)||!Array.isArray(RacionStockIndex.active)||!RacionStockIndex.active.length)return false;
+ const byId=new Map(),keys=RacionAnalytics.data.nutrients.filter(n=>n.group==='vitamin'||n.group==='mineral').map(n=>n.id);
+ for(const p of c.products){if(typeof p?.id!=='string'||!p.id||byId.has(p.id))return false;byId.set(p.id,p);}
+ const nameNorm=x=>typeof x==='string'?x.trim().toLocaleLowerCase('ru-RU'):'';
+ return keys.length>0&&RacionStockIndex.active.every(({id,name})=>{
+  const p=byId.get(id),n=p?.nutrients,canonical=nameNorm(name);
+  if(!p||!(p.status==='ok'||!Object.hasOwn(p,'status')&&!!canonical&&nameNorm(p.name)===canonical)||!n||typeof n!=='object'||Array.isArray(n))return false;
+  return keys.every(k=>{const key=Object.hasOwn(n,k)?k:k==='vd'&&Object.hasOwn(n,'d')?'d':null;return key!==null&&(n[key]===null||Number.isFinite(n[key])&&n[key]>=0);});
+ });
+}
+function analyticsCatalogHydrate693(){
+ if(typeof navigator==='object'&&navigator.onLine===false)return;
+ if(!durableStateReadable||verifiedBusy||autoRun||autoCollect.pending||!hasAccessCredential()||!Server.on()||S.ui.tab!=='analytics'||S.feed?.active||analyticsCatalogReady693(S.productCatalog)||analyticsCatalogPending693)return analyticsCatalogPending693;
+ const owner=S,identity=apiIdentity(),plan=S.plan;
+ if(!plan?.days?.some(d=>d.slots?.some(sl=>sl&&!sl.unsafe&&sl.status!=='skipped'&&Array.isArray(sl.dish?.ing)&&sl.dish.ing.length)))return;
+ let plans=analyticsCatalogAttempts693.get(owner);if(!plans)analyticsCatalogAttempts693.set(owner,plans=new WeakMap());
+ let ids=plans.get(plan);if(!ids)plans.set(plan,ids=new Set());
+ if(ids.has(identity))return;ids.add(identity);
+ const current=()=>S===owner&&apiIdentity()===identity&&S.plan===plan&&!autoRun&&!autoCollect.pending;
+ const previous=owner.productCatalog;
+ let task;
+ task=(async()=>{
+  if(!weeklyCapabilityActive()){
+   const j=await Server.call('/v1/key',{}, {quiet:true});
+   if(!current()||!weeklyCapabilityMatches(j))return false;
+   weeklyCapability={identity,version:j.weekly_catalog_version};
+  }
+  if(!current()||analyticsCatalogReady693(S.productCatalog))return false;
+  // Request the full authenticated reference, not unchanged against a deficient local copy.
+  const j=await Server.call('/v1/product-catalog',{}, {timeout:10000,quiet:true});
+  if(!current()||verifiedBusy||S.productCatalog!==previous||!analyticsCatalogReady693({version:j.version,products:j.products}))return false;
+  const catalog={version:j.version,products:j.products};
+  const applied=await verifiedMutation(()=>{
+   if(!current()||S.productCatalog!==previous)throw staleRequest();
+   S.productCatalog=catalog;return true;
+  });
+  return applied===true;
+ })().catch(()=>false).finally(()=>{if(analyticsCatalogPending693===task)analyticsCatalogPending693=null;});
+ analyticsCatalogPending693=task;
+ task.then(applied=>{if(applied&&current()&&S.ui.tab==='analytics'&&!S.feed?.active)render();});
+ return task;
+}
 function viewAnalytics() {
+  analyticsCatalogHydrate693();
   const previousView=$('#view'),oldTrends=[...previousView.querySelectorAll('.analytics-dynamics664 .insight-trend')];
   if(oldTrends.length)analyticsScroll667={key:previousView.dataset.analyticsScrollKey667,positions:oldTrends.map(el=>el.scrollLeft)};else analyticsScroll667=null;
   syncAnalytics();
