@@ -1,14 +1,14 @@
 {
   "atelier.js": "ff84f98713223ca42d895f3f90d72b7c0a61a35094fee4ec00f16688981c2051",
-  "sw.js": "5ae1c6145cf34a622a8eb792b1a5df7cadcafc792c943e8f061e3e90865b9b25",
+  "sw.js": "c2eda32559fde2484410818e4bf3f7cbad3fa84c973e35befcba5566303538f0",
   "select.mjs": "cee317abf19fc3ba434422f701581f2aacd37dba663a1aba8afb288ff6d205f0",
   "analytics.js": "a5f448257f5d6ca95ff8104883d710801a6e9d9bbdc44af0e7da25497f3d0eee",
-  "index.html": "19e665601ff7e4adb3838a78e4831335c85aa554d450b67b3814c3d958207582",
+  "index.html": "2d1b653a19c9dd0e754f0472e41e2d59a6e94c8dadd19fb21c925ffe69a1c6d9",
   "main-idb-v579.mjs": "85aeaf44cae7eb54760ed0362a25f1b24cce093e7572d6cff06df387ad17fe93",
   "micro-hints-v236.mjs": "ab0b7deffcccb954a0b83afedb27505eceaee59f0c9115b7d9d0533cc51d4fd8",
   "weekly-client-v493.mjs": "e14555de70690cf6462e1779a5249858a4c03bdd459c77fb3fa217273b126b10",
   "confirmed-micro-v236.mjs": "6cac9276cd84a4aded67e73bdaf52cb6592bbd5fbd84d6ed90dfb760f2355e07",
-  "app.js": "587300965a59d3267581b435ca67842b42c264bc8806b06f68a5b2a363eec526",
+  "app.js": "777a7a455c78dbcfa5bd857e5ef36dac96ee238c0b125becd1ff53511301bee6",
   "main-idb-bootstrap-v579.mjs": "ad5bbec6d0f92318fdcbcfa7f44eaf368f604f063b2cb562fd0b3e1948aca588",
   "candidate-v533/placement-dp-v533.mjs": "8f08962f069996765f48a999ae8e6275a39b8b6064fd532d16a602f5ee448ba2",
   "candidate-v533/risk-placement-v533.mjs": "d4a7c259f265a5f5d1514873ee91751c607f6a8360368f263bf00098e6cbca42",
@@ -84,5 +84,8 @@
   "candidate-v587/compute-capacity.mjs": "7ac43d2770b06c835ce6db42ce9ca003ca73d04400dc9c70ef056df8c8b92673",
   "candidate-v587/capacity-manifest.mjs": "4a23b8e5a7fbd5a4abb004a7a076e335891ce050d03ee58961219fe98d751d1c",
   "candidate-v587/diagnostics-v587.mjs": "88156a87afec6b8fdca0052105f880be3a0fd3ad1acec69d3851fca725a2e041",
-  "originalMainCommit": "9dd696a1bdfa1533fba8946bc3282ec803d1e817"
+  "candidate-v699/general-v27-binder-r3/binder.mjs": "fecf67c7d788ea6ece479b1f426ec22cda2d494bd27888a88b24a6c4d1f76012",
+  "candidate-v699/general-v27-binder-r3/family.mjs": "f6ee4b01210a6bf267b958ca8603858c88fe6a86fc8c9610b5e1f55d479cee95",
+  "candidate-v699/general-v27-binder-r3/prefix.mjs": "5a59b67b7e68631277fdc9ba04e2fff803289ca1354a1ebc56568916808ccf9f",
+  "originalMainCommit": "1cb23438b449aedc5b898902f5f39cf28269602d"
 }

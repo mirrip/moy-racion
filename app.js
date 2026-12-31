@@ -391,6 +391,9 @@ async function weeklyCollect({forceRefresh=false}={}){
   const [v513,policy,chronology,diversity,recipes]=await Promise.all([import('./candidate-v517/frontend-v517.mjs'),import('./candidate-v513/app-client-bounds.mjs'),import('./candidate-v587/arrange-v589.mjs?v=20261229-v647'),import('./candidate-v513/weekly-diversity-v500.mjs'),import('./candidate-v513/recipe-hydrator.mjs')]);
   const checkCurrent=()=>{if(job.cancelled||S!==owner||S.plan!==plan||apiIdentity()!==identity||weeklySignature()!==signature)throw staleRequest();if(menuToday()!==collectionDate)throw Error('Начался новый день. Рацион не сохранён; можно повторить сбор.');};
   const inventoryRevision=S.fridge.revision,previousPlan=S.weeklyPriorApproved?S.weeklyPrior||[]:[];
+  // Opt in only on the current authenticated /v1/key response; old V26 gateway stays byte-for-byte unchanged.
+  const independentV27=access?.weekly_enabled===true&&access.weekly_portion_contract==='weekly-independent-portions-v1'&&access.weekly_deadline_contract==='weekly-required-expiry-prefix-v1';
+  const independentV27Module=independentV27?await import('./candidate-v699/general-v27-binder-r3/binder.mjs'):null;
   const buildBudgetContext=(effective)=>{
     checkCurrent();
     const request={...baseRequest,weeklyBudget:effective};
@@ -399,7 +402,9 @@ async function weeklyCollect({forceRefresh=false}={}){
   const appLimits=S.people.map(p=>{const t=personTargets(p),m=microNorm(p,S.settings.norms);return RacionAnalytics.limits(p,t,m,S.settings.norms);});
   if(WEEKLY_MICRO_FEEDBACK){const source=cat.version+":quality-v401";const observed=m.completeWeeks(S.weeklyConfirmed||{},menuToday(),S.people,"confirmed",source);ctx.wire.payload.microHints=m.actualHints(observed,S.people,plan.meals,appLimits);}
   ctx.individualBounds=appLimits.map(n=>Object.fromEntries(['kcal','p','f','c'].map(k=>[k,{min:n[k].min*7,max:n[k].max*7}])));
+  if(independentV27){ctx.wire.payload.macroBounds=Object.fromEntries(['kcal','p','f','c'].map(k=>[k,{min:ctx.individualBounds.reduce((z,n)=>z+n[k].min,0),max:ctx.individualBounds.reduce((z,n)=>z+n[k].max,0)}]));}else{
   const kcalShares=request.targets.map(t=>t.kcal/request.targets.reduce((z,n)=>z+n.kcal,0));ctx.wire.payload.macroBounds=Object.fromEntries(['kcal','p','f','c'].map(k=>{const min=Math.max(...ctx.individualBounds.map((n,j)=>n[k].min/kcalShares[j])),max=Math.min(...ctx.individualBounds.map((n,j)=>n[k].max/kcalShares[j]));if(min>max+1e-5)throw Error('Нормы участников семьи несовместимы при общих пропорциональных порциях.');return [k,{min,max}];}));
+  }
   const main=mainEaterIdx(),E=request.targets[main].kcal,pattern=PATTERNS[plan.meals],a=ctx.prep.reservation.daily[main][0];
   const daily={na:naDayE(E),sfa:.1*E/9,sugar_add:.1*E/4,ret:SAFE.ret_day,ca:caDay(),d:SAFE.d_day,fe:feDayE(E),vc:SAFE.vc_day};
   for(const k of Object.keys(daily))daily[k]=Math.max(0,daily[k]-(a[k]||0));
@@ -408,7 +413,9 @@ async function weeklyCollect({forceRefresh=false}={}){
   
   ctx=combinedCap591.capCombinedStock(ctx,cat,computeProof591);
   combinedCap591.verifyCombinedStock(ctx,cat,computeProof591);
-    checkCurrent();strict555.verifyStrictWire(ctx.strictStock,ctx.wire.payload);return ctx;
+    checkCurrent();strict555.verifyStrictWire(ctx.strictStock,ctx.wire.payload);
+    if(independentV27){const next=independentV27Module.makeIndependentRequest(ctx,cat,{capabilities:access,checkCurrent,verifyPrepared:c=>{checkCurrent();return combinedCap591.verifyCombinedStock(c,cat,computeProof591)===true&&strict555.verifyStrictWire(c.strictStock,c.wire.payload)===true;}});if(!next.ok)throw new ApiError('weekly_candidate_unqualified','Не удалось подтвердить ограничения нового подбора.',{detail:{reason:next.reason}});ctx=next.context;}
+    return ctx;
   };
   let ctx=buildBudgetContext(budgetPolicy.initial);
   checkCurrent();
@@ -433,7 +440,8 @@ async function weeklyCollect({forceRefresh=false}={}){
     try{const p=wire.payload,stock=p.stock;if(!stock||typeof stock!=='object'||Array.isArray(stock))throw Error('stock_shape');const values=Object.values(stock);if(values.some(g=>!Number.isFinite(g)||g<0))throw Error('stock_shape');supportSnapshot686={meals:p.meals,familyCount:baseRequest.targets.length,stockCount:values.filter(g=>g>0).length,requestedBudget:budgetPolicy.requested,initialBudget:budgetPolicy.initial,attemptedBudget:p.weeklyBudget,fallbackAvailable:Number.isFinite(budgetPolicy.fallback)&&budgetPolicy.fallback>budgetPolicy.initial,budgetRecoveryAttempted:p.weeklyBudget!==budgetPolicy.initial,...(typeof supportSnapshot686?.lowBudgetProbeEligible==='boolean'?{lowBudgetProbeEligible:supportSnapshot686.lowBudgetProbeEligible}:{})};}catch{supportSnapshot686=null;}
     return Server.call('/v1/weekly/plan',wire,{timeout,quiet:true});
   };
-  const collectAt=(ctx,totalTimeoutMs)=>recovery587.collectQualifiedWeek({ctx,totalTimeoutMs,call:callWeeklyWithSupport686,receive:qualifyWeekly684,checkCurrent,verify:c=>combinedCap591.verifyCombinedStock(c,cat,computeProof591),onRetry:()=>{S.ui.autoProgress='Подбираем другой подходящий набор…';render();}});
+  const collectAt=(ctx,totalTimeoutMs)=>{if(independentV27)return (async()=>{let stage='server';try{checkCurrent();combinedCap591.verifyCombinedStock(ctx,cat,computeProof591);strict555.verifyStrictWire(ctx.strictStock,ctx.wire.payload);const reply=await callWeeklyWithSupport686(ctx.wire,totalTimeoutMs);checkCurrent();stage='client';const draft=qualifyWeekly684(reply,ctx);checkCurrent();return {ctx,reply,draft,attempts:[{attempt:0,stage:'qualified'}]};}catch(e){try{const diagnostics=await import('./candidate-v587/diagnostics-v587.mjs?v=20261230-v686');e.weeklyAttempts=[{attempt:0,stage,code:e.code||'unknown',...diagnostics.diagnosticErrorDetail(e)}];}catch{}throw e;}})();
+  return recovery587.collectQualifiedWeek({ctx,totalTimeoutMs,call:callWeeklyWithSupport686,receive:qualifyWeekly684,checkCurrent,verify:c=>combinedCap591.verifyCombinedStock(c,cat,computeProof591),onRetry:()=>{S.ui.autoProgress='Подбираем другой подходящий набор…';render();}});};
   const budgetStarted=Date.now();let accepted,budgetAttempts=[],probeBudgetUsed684=false;
   try{accepted=await collectAt(ctx,180000);}catch(first){
     const probeBudget=mayRetryLowBudgetProbe684(budgetPolicy,first);
