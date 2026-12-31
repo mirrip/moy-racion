@@ -2608,7 +2608,7 @@ function analyticsReferenceDish689(state,plan,day,index,slot){
  if(d.ing.some(g=>{if(typeof g?.id!=='string'||!g.id||ids.has(g.id)||!Number.isFinite(g.g)||g.g<=0||g.nutrients!=null&&!dict(g.nutrients))return true;ids.add(g.id);return false;}))return d;
  const req=plan.weekRequestId,ref=f?.days?.[index]?.slots?.[slot],rd=ref?.dish;
  const matching=typeof req==='string'&&!!req&&f?.requestId===req&&f.start===plan.start&&f.physicalQualified===true&&f.meals===plan.meals&&f.len===plan.len&&sl.weekRequestId===req&&ref?.weekRequestId===req&&d.weeklyFactors?.id===req&&d.weeklyFactors?.slot===slot&&typeof f.profileSignature==='string'&&!!f.profileSignature&&d.weeklyFactors?.profile===f.profileSignature&&Array.isArray(d.weeklyFactors?.values)&&Array.isArray(sl.plannedFactors)&&Array.isArray(ref.plannedFactors)&&d.weeklyFactors.values.length===sl.plannedFactors.length&&sl.plannedFactors.length===ref.plannedFactors.length&&sl.plannedFactors.length>0&&sl.plannedFactors.every((v,j)=>Number.isFinite(v)&&v>0&&v===ref.plannedFactors[j]&&v===d.weeklyFactors.values[j])&&typeof d.id==='string'&&!!d.id&&rd?.id===d.id&&Array.isArray(rd.ing)&&rd.ing.length===d.ing.length&&d.ing.every((g,j)=>rd.ing[j]?.id===g.id&&rd.ing[j].g===g.g);
- const cat=state.productCatalog,byId=new Map(),duplicate=new Set(),activeIds=new Map(RacionStockIndex.active.map(p=>[p.id,p]));
+ const cat=analyticsDisplayCatalog696(state,plan),byId=new Map(),duplicate=new Set(),activeIds=new Map(RacionStockIndex.active.map(p=>[p.id,p]));
  if(cat?.version===V71Settings.version&&Array.isArray(cat.products))for(const p of cat.products){if(byId.has(p?.id))duplicate.add(p.id);else byId.set(p?.id,p);}
  const keys=RacionAnalytics.data.nutrients.map(n=>n.id).filter(k=>k!=='met_cys'&&k!=='phe_tyr');
  let changed=false;
@@ -2633,6 +2633,8 @@ function analyticsReferenceDish689(state,plan,day,index,slot){
    // in a currently bound forecast or a previously known positive amount.
    const legacyReplacement=!currentBound&&legacyIdentity&&Number.isFinite(candidate)&&candidate>0&&
       (own===null||own===0);
+   // A legacy flat zero is not evidence when the matching current reference is missing.
+   if(!currentBound&&legacyIdentity&&product&&own===0&&(candidate===null||candidate===undefined)&&RacionAnalytics.data.nutrients.some(q=>q.id===k&&(q.group==='vitamin'||q.group==='mineral'))){if(!n)n={...prior};n[k]=null;continue;}
    if(own!==undefined&&!legacyReplacement)continue;
    const source=[r,product].find(x=>{const key=keyOf(x?.nutrients,k);return key!==null&&valid(x.nutrients[key]);});
    if(!source)continue;
@@ -2939,6 +2941,46 @@ function analyticsLastPeriods673(menu,units,selected){
 // V693: existing menus can lack the current catalog after a reload; hydrate on analytics visit only.
 let analyticsCatalogPending693=null;
 const analyticsCatalogAttempts693=new WeakMap();
+// Current, partial scientific reference is display-only, never an operational catalog.
+let analyticsCatalogDisplay696=null;
+function analyticsDisplayCatalog696(state,plan){
+ const a=analyticsCatalogDisplay696;
+ return a&&a.owner===state&&state===S&&a.identity===apiIdentity()&&a.plan===plan&&a.base===state.productCatalog?a.catalog:state.productCatalog;
+}
+function analyticsPartialReference696(c,microOnly=false,prior=false){
+ if(c?.version!==V71Settings.version||RacionStockIndex.catalog.version!==c.version||!Array.isArray(c.products)||!c.products.length)return null;
+ const active=new Map(RacionStockIndex.active.map(p=>[p.id,p])),seen=new Set(),duplicates=new Set(),productRows=[];
+ for(const p of c.products){if(typeof p?.id!=='string'||!p.id){if(prior)continue;return null;}if(seen.has(p.id)){if(!prior)return null;duplicates.add(p.id);}seen.add(p.id);}
+ const sameName=(a,b)=>typeof a==='string'&&typeof b==='string'&&a.trim()!==''&&a.trim().toLocaleLowerCase('ru-RU')===b.trim().toLocaleLowerCase('ru-RU');
+ const all=RacionAnalytics.data.nutrients.map(n=>n.id).filter(k=>k!=='met_cys'&&k!=='phe_tyr'),micros=new Set(RacionAnalytics.data.nutrients.filter(n=>n.group==='vitamin'||n.group==='mineral').map(n=>n.id));
+ let hasMicro=false;
+ for(const p of c.products){
+  if(typeof p?.id!=='string'||!p.id||duplicates.has(p.id))continue;
+  const x=active.get(p.id),n=p.nutrients;
+  if(!x||!sameName(p.name,x.name)||Object.hasOwn(p,'status')&&p.status!=='ok'||!n||typeof n!=='object'||Array.isArray(n))continue;
+  const nutrients={};
+  for(const k of all){
+   if(microOnly&&!micros.has(k))continue;
+   if(k==='vd'&&Object.hasOwn(n,'vd')&&Object.hasOwn(n,'d')&&n.vd!==n.d)continue;
+   const key=Object.hasOwn(n,k)?k:k==='vd'&&Object.hasOwn(n,'d')?'d':null;
+   if(key===null)continue;const v=n[key];
+   if(v!==null&&(!Number.isFinite(v)||v<0))continue;
+   nutrients[k]=v;if(micros.has(k))hasMicro=true;
+  }
+  if(Object.keys(nutrients).length)productRows.push({id:p.id,name:p.name,status:'ok',nutrients,unverifiedNutrients:Array.isArray(p.unverifiedNutrients)?[...new Set(p.unverifiedNutrients.map(k=>k==='d'?'vd':k).filter(k=>Object.hasOwn(nutrients,k)))]:[]});
+ }
+ return productRows.length&&(!microOnly||hasMicro)?{version:c.version,products:productRows}:null;
+}
+function analyticsMergeReference696(previous,next){
+ const fresh=analyticsPartialReference696(next,true);
+ if(!fresh)return null;
+ const base=analyticsPartialReference696(previous,false,true),byId=new Map((base?.products||[]).map(p=>[p.id,p]));
+ for(const row of fresh.products){
+  const old=byId.get(row.id);
+  byId.set(row.id,old?{...row,nutrients:{...old.nutrients,...row.nutrients},unverifiedNutrients:[...new Set([...old.unverifiedNutrients,...row.unverifiedNutrients])]}:row);
+ }
+ return {version:fresh.version,products:[...byId.values()]};
+}
 function analyticsCatalogReady693(c){
  if(c?.version!==V71Settings.version||RacionStockIndex.catalog.version!==c.version||!Array.isArray(c.products)||!Array.isArray(RacionStockIndex.active)||!RacionStockIndex.active.length)return false;
  const byId=new Map(),keys=RacionAnalytics.data.nutrients.filter(n=>n.group==='vitamin'||n.group==='mineral').map(n=>n.id);
@@ -2970,8 +3012,14 @@ function analyticsCatalogHydrate693(){
   if(!current()||analyticsCatalogReady693(S.productCatalog))return false;
   // Request the full authenticated reference, not unchanged against a deficient local copy.
   const j=await Server.call('/v1/product-catalog',{}, {timeout:10000,quiet:true});
-  if(!current()||verifiedBusy||S.productCatalog!==previous||!analyticsCatalogReady693({version:j.version,products:j.products}))return false;
+  if(!current()||verifiedBusy||S.productCatalog!==previous)return false;
   const catalog={version:j.version,products:j.products};
+  if(!analyticsCatalogReady693(catalog)){
+   const partial=analyticsMergeReference696(previous,catalog);
+   if(!partial)return false;
+   analyticsCatalogDisplay696={owner,identity,plan,base:previous,catalog:partial};
+   return true;
+  }
   const applied=await verifiedMutation(()=>{
    if(!current()||S.productCatalog!==previous)throw staleRequest();
    S.productCatalog=catalog;return true;
