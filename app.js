@@ -257,6 +257,62 @@ function rebaseBlankWeeklyDraft656(state,plan,date){
  if(state.shop?.receiptId&&!Array.isArray(state.shop.lastBought))return false;
  plan.start=date;return true;
 }
+// A failed, never accepted draft may carry an old automatic meal count.
+// No confirmed menu, shopping, receipt, or history in either affected week may be reinterpreted.
+function pristineBlankAutoWeekly699(state,plan,date){
+ const iso=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x+'T00:00:00Z'))&&new Date(x+'T00:00:00Z').toISOString().slice(0,10)===x;
+ const bag=x=>x==null||typeof x==='object'&&!Array.isArray(x);
+ if(state.plan!==plan||state.weeklyForecast||state.weeklyPurchaseUndo||!iso(date)||!iso(plan?.start)||Object.keys(plan).sort().join(',')!=='days,len,meals,start'||plan.len!==7||![3,4,5].includes(plan.meals)||!Array.isArray(plan.days)||plan.days.length!==7||!Array.from(plan.days).every(day=>day&&Object.keys(day).length===1&&Object.hasOwn(day,'slots')&&Array.isArray(day.slots)&&day.slots.length===plan.meals&&Array.from(day.slots).every(slot=>slot===null)))return false;
+ const end=x=>new Date(Date.parse(x+'T00:00:00Z')+6*864e5).toISOString().slice(0,10);
+ const ranges=[[plan.start,end(plan.start)],...(plan.start<date?[[date,end(date)]]:[])];
+ const inWeek=x=>ranges.some(([a,b])=>x>=a&&x<=b),overlaps=(a,b)=>ranges.some(([x,y])=>a<=y&&b>=x);
+ const dateBag=(x,confirmedOnly=false)=>bag(x)&&Object.entries(x||{}).every(([d,v])=>iso(d)&&(!inWeek(d)||confirmedOnly&&!v));
+ if(!dateBag(state.weeklyConfirmed)||!dateBag(state.analytics?.days)||!dateBag(state.analytics?.closedWeeklyDays)||!dateBag(state.shop?.bought,true)||!bag(state.shop?.checked)||Object.values(state.shop?.checked||{}).some(Boolean))return false;
+ const lastBought=state.shop?.lastBought;
+ if(lastBought!=null&&(!Array.isArray(lastBought)||lastBought.some(d=>!iso(d)||inWeek(d)))||state.shop?.receiptId&&!Array.isArray(lastBought))return false;
+ const purchaseKeyOutside=key=>{try{const x=JSON.parse(key),ds=Array.isArray(x?.[1])?x[1]:[x?.[1]];return Array.isArray(x)&&iso(x[0])&&!inWeek(x[0])&&ds.length>0&&ds.every(d=>iso(d)&&!inWeek(d));}catch{return false;}};
+ if(!bag(state.shop?.itemPurchases)||!Object.keys(state.shop?.itemPurchases||{}).every(purchaseKeyOutside))return false;
+ const closed=state.closedWeeklyHistory||{};
+ if(!bag(closed)||Object.entries(closed).some(([id,w])=>w?.requestId!==id||!iso(w.start)||!iso(w.end)||w.start>w.end||overlaps(w.start,w.end)))return false;
+ for(const x of [state.weeklyPurchased,state.weeklyPurchasedPacks])if(!bag(x)||Object.keys(x||{}).some(id=>!Object.hasOwn(closed,id)))return false;
+ const receipts=state.fridge?.receipts;
+ if(!Array.isArray(receipts)||receipts.some(r=>{
+  if(!r||typeof r.signature!=='string')return true;
+  if(r.dates!==undefined&&(!Array.isArray(r.dates)||r.dates.some(d=>!iso(d)||inWeek(d))))return true;
+  if(Array.isArray(r.dates)&&r.dates.length)return false;
+  if(r.signature.startsWith('item:'))return !purchaseKeyOutside(r.signature.slice(5));
+  return !Object.keys(closed).some(id=>r.signature.startsWith('weekly:'+id+':'));
+ }))return false;
+ const last=state.lastWeek;
+ if(last!=null){
+  if(!iso(last.start)||last.len!==7||!Array.isArray(last.days)||last.days.length!==7||overlaps(last.start,end(last.start)))return false;
+  // verifiedMutation calls syncAnalytics; require that unrelated old days already
+  // have a snapshot or are closed. Today's nonclosed filled prior row is never
+  // eligible: syncAnalytics would recapture it even when a snapshot exists.
+  for(let i=0;i<7;i++){const day=last.days[i],d=new Date(Date.parse(last.start+'T00:00:00Z')+i*864e5).toISOString().slice(0,10);if(!day||!Array.isArray(day.slots)||!day.closedWeekly&&d<=date&&day.slots.some(sl=>sl&&!sl.unsafe&&sl.status!=='skipped')&&(d===date||!Object.hasOwn(state.analytics?.days||{},d)))return false;}
+ }
+ return true;
+}
+async function resolveBlankAutoWeekly699({job,owner,plan,identity,date}){
+ if(!S.settings.mealsAuto)return;
+ const draft=()=>weekDraft(preferredAutomaticMealsCount698(S.people)),resolve=()=>automaticMealsAdmission698(draft());
+ const a=resolve();
+ if(!a.ok)throw Error(weekWizardError(a.check));
+ if(plan.meals===a.meals)return;
+ const cat=weeklyCatalog(),catalogSnapshot=JSON.stringify(cat),fridge=S.fridge,revision=fridge?.revision,stock=JSON.stringify(fridge),beforePlan=JSON.stringify(plan),guardSignature=weeklySignature();
+ const current=()=>autoRun===job&&!job.cancelled&&S===owner&&S.plan===plan&&apiIdentity()===identity&&menuToday()===date&&S.settings.mealsAuto===true&&weeklyCatalog()===cat&&cat?.version===V71Settings.version&&JSON.stringify(cat)===catalogSnapshot&&S.fridge===fridge&&S.fridge?.revision===revision&&JSON.stringify(S.fridge)===stock;
+ const pristine=()=>pristineBlankAutoWeekly699(S,plan,date);
+ if(!Number.isSafeInteger(revision)||revision<0||!current()||!pristine())throw Error('Сохранённый черновик нельзя перестроить без подтверждения. Рацион и остатки сохранены.');
+ let afterSignature=null,afterPlan=null;
+ const saved=await verifiedMutation(()=>{
+  if(!current()||weeklySignature()!==guardSignature||JSON.stringify(plan)!==beforePlan||!pristine())throw staleRequest();
+  const next=resolve();if(!next.ok||next.meals!==a.meals)throw staleRequest();
+  plan.meals=a.meals;for(const day of plan.days)day.slots=Array(a.meals).fill(null);
+  if(!rebaseBlankWeeklyDraft656(S,plan,date))throw staleRequest();
+  afterSignature=weeklySignature();afterPlan=JSON.stringify(plan);return true;
+ });
+ if(saved!==true||!current()||weeklySignature()!==afterSignature||JSON.stringify(plan)!==afterPlan)throw staleRequest();
+}
 /* V663: one budget-only transition after first server refusal. Check raw reason,
    not diagnostic whitelist's collapsed unknown. No retry for named non-budget faults. */
 function mayRetryBudget663(p,e){
@@ -318,7 +374,10 @@ async function weeklyCollect({forceRefresh=false}={}){
    if(weeklyCatalog().version!==RacionStockIndex.catalog.version)throw new ApiError('catalog_changed','Обновите приложение перед сбором.');
    if(RacionStockIndex.canonicalize(S.fridge).changed||(S.fridge.weeklyLots?.lots||[]).some(l=>m.migrateSameDayDry(l,weekDayNumber(menuToday()))!==l)){const savedStock=await verifiedMutation(()=>{normalizeStockIdentity();const raw=S.fridge.weeklyLots,now=weekDayNumber(menuToday());if(raw?.lots?.some(l=>m.migrateSameDayDry(l,now)!==l)){const updated={...raw,lots:raw.lots.map(l=>m.migrateSameDayDry(l,now))};S.fridge=m.attachWeeklyLedger(S.fridge,updated,weeklyCatalog());syncFridgeHome();}return true;});if(!savedStock)throw Error('Не удалось сохранить остатки. Рацион не изменён.');}
    if(job.cancelled||S!==owner||S.plan!==plan||apiIdentity()!==identity)throw staleRequest();
-   const collectionDate=menuToday();if(!rebaseBlankWeeklyDraft656(S,plan,collectionDate))throw Error('Дата рациона изменилась. Сохранённые данные не изменены; попробуйте собрать неделю ещё раз.');
+   const collectionDate=menuToday();
+   if(S.settings.mealsAuto)await resolveBlankAutoWeekly699({job,owner,plan,identity,date:collectionDate});
+   if(autoRun!==job||job.cancelled||S!==owner||S.plan!==plan||apiIdentity()!==identity||menuToday()!==collectionDate)throw staleRequest();
+   if(!rebaseBlankWeeklyDraft656(S,plan,collectionDate))throw Error('Дата рациона изменилась. Сохранённые данные не изменены; попробуйте собрать неделю ещё раз.');
     const cat=weeklyCatalog(),signature=weeklySignature(),price=weeklyPriceInputs(),today=weekDayNumber(collectionDate),allLots=S.collect.homeOn?m.readWeeklyPantry(S.fridge,cat,today).lots:[],archivedLots=stageArchiveEnabled()?allLots.filter(l=>STAGE_NO_RECIPE_IDS.has(l.id)):[],lots=allLots.filter(l=>!archivedLots.includes(l));
   const budget=weeklyBudget();if(!Number.isFinite(budget)||budget<0||budget>500000)throw Error(weekWizardError({ok:false,reason:'invalid_budget'}));
   const baseRequest={start:plan.start,days:7,meals:plan.meals,filters:weeklyFilters(),targets:weeklyTargets(),packageSizes:price.sizes,storePrices:price.prices};
@@ -1174,10 +1233,24 @@ function auditPlanSafety() { // при открытии: пересчитать 
 }
 
 /* ---------- План и цели семьи ---------- */
+function preferredAutomaticMealsCount698(people) {
+  const avg = people.reduce((s, p) => s + personTargets(p).pk, 0) / Math.max(1, people.length);
+  return avg < 1.0 ? 3 : avg <= 1.5 ? 4 : 5;
+}
+function automaticMealsAdmission698(draft) {
+  const preferred=preferredAutomaticMealsCount698(S.people);
+  // A legacy ceiling is not silently mapped to a newer price by automatic meals.
+  const check=draft.legacyPrice?{ok:false,reason:'legacy_price'}:weekWizardCheck({...draft,meals:preferred},5);
+  if(check.ok||check.reason!=='energy_capacity'||!Number.isFinite(check.upper)||!Number.isFinite(check.target)||check.upper+1e-5>=.97*check.target)return {ok:check.ok,meals:preferred,check};
+  // Only an actual failed necessary energy bound warrants changing the count.
+  // All other filters and targets remain identical; ties prefer the smaller count.
+  const choices=[3,4,5].filter(n=>n!==preferred).sort((a,b)=>Math.abs(a-preferred)-Math.abs(b-preferred)||a-b);
+  for(const meals of choices){const candidate=weekWizardCheck({...draft,meals},5);if(candidate.ok)return {ok:true,meals,check:candidate};}
+  return {ok:false,meals:preferred,check};
+}
 function mealsCount() {
   if (!S.settings.mealsAuto) return S.settings.meals;
-  const avg = S.people.reduce((s, p) => s + personTargets(p).pk, 0) / Math.max(1, S.people.length);
-  return avg < 1.0 ? 3 : avg <= 1.5 ? 4 : 5;
+  return automaticMealsAdmission698(weekDraft(preferredAutomaticMealsCount698(S.people))).meals;
 }
 const pattern = () => PATTERNS[S.plan ? S.plan.meals : mealsCount()];
 function familyDay() {
@@ -4246,9 +4319,9 @@ const WEEK_DIETS=[['all','Обычное'],['nopork','Без свинины'],['
 const WEEK_PRICES=[[100,'До 100 ₽'],[150,'До 150 ₽'],[220,'До 220 ₽'],[350,'До 350 ₽'],[null,'Без лимита']];
 const WEEK_TIMES=[[15,'До 15 минут'],[30,'До 30 минут'],[60,'До 60 минут'],[null,'Без лимита']];
 const WEEK_DIFFICULTY=[[2,'Только простое'],[5,'До средней'],[7,'До высокой'],[null,'Любая']];
-function weekDraft(){
+function weekDraft(mealsOverride){
  const st=S.settings,q=st.onDemand||{};
- return {step:0, reached:0, meals:mealsCount(),diet:st.diet,allergens:[...(st.allergens||[])],forbidden:[...(st.forbidden||[])],oven:(st.equipment||[]).includes('oven'),preference:compatiblePreference(st.diet,st.allergens,st.foodPreference||'balanced'),preferenceReset:!preferenceAllowed(st.diet,st.allergens,st.foodPreference||'balanced'),legacyPrice:q.price===60,budget:Math.round(weeklyBudget()),price:q.price===60?100:q.price??null,difficulty:q.difficulty??null,time:Object.fromEntries(Object.keys(ON_MEALS).map(k=>[k,q.time?.[k]??null])),density:['light','medium','dense','auto'].includes(q.densityManual)?q.densityManual:'auto'};
+ return {step:0, reached:0, meals:mealsOverride??mealsCount(),diet:st.diet,allergens:[...(st.allergens||[])],forbidden:[...(st.forbidden||[])],oven:(st.equipment||[]).includes('oven'),preference:compatiblePreference(st.diet,st.allergens,st.foodPreference||'balanced'),preferenceReset:!preferenceAllowed(st.diet,st.allergens,st.foodPreference||'balanced'),legacyPrice:q.price===60,budget:Math.round(weeklyBudget()),price:q.price===60?100:q.price??null,difficulty:q.difficulty??null,time:Object.fromEntries(Object.keys(ON_MEALS).map(k=>[k,q.time?.[k]??null])),density:['light','medium','dense','auto'].includes(q.densityManual)?q.densityManual:'auto'};
 }
 function weekWizardStart(){weekSettingsDraft=weekDraft();openSettingsPage('weekly-selection');}
 // V640: optimistic consumed-ration budget lower bound. Passing is not a feasibility claim.
@@ -4415,7 +4488,7 @@ function viewSettings() {
   const on = (sel, ev, fn) => { const el = $(sel); if (el) el[ev] = fn; };
   on('#st-add', 'onclick', () => editPerson(null));
   const changeGeneralDiet=async fn=>{if(pg!=='diet'||!V578_COLLECTION)return; if(S.plan?.days.some(d=>d.slots.some(Boolean))){render();toast('Текущая неделя сохранена. Измените настройки после её завершения.');return;}try{await verifiedMutation(()=>{fn(S.settings);S.settings.planLen=7;S.settings.weekSettingsVersion=0;S.settings.foodPreference=compatiblePreference(S.settings.diet,S.settings.allergens,S.settings.foodPreference||'balanced');if(S.plan&&!S.plan.days.some(d=>d.slots.some(Boolean)))S.plan=null;return true;});render();}catch(e){render();toast(e.message);}};
-  on('#st-meals', 'onchange', e => {const val=e.target.value;if(pg==='diet'&&V578_COLLECTION)return changeGeneralDiet(q=>{q.mealsAuto=val==='auto';if(!q.mealsAuto)q.meals=+val;}); if(val==='auto')st.mealsAuto=true;else{st.mealsAuto=false;st.meals=+val;}planShapeChanged();});
+  on('#st-meals', 'onchange', e => {const val=e.target.value;if(pg==='diet'&&V578_COLLECTION){if(val==='auto'){const a=automaticMealsAdmission698(weekDraft(preferredAutomaticMealsCount698(S.people)));if(!a.ok){render();toast(weekWizardError(a.check));return;}}return changeGeneralDiet(q=>{q.mealsAuto=val==='auto';if(!q.mealsAuto)q.meals=+val;});} if(val==='auto')st.mealsAuto=true;else{st.mealsAuto=false;st.meals=+val;}planShapeChanged();});
   v.querySelectorAll('[data-len]').forEach(b => b.onclick = () => { st.planLen = +b.dataset.len; planShapeChanged(); });
   v.querySelectorAll('[data-alg]').forEach(b => b.onchange = () => {const k=b.dataset.alg,checked=b.checked;if(pg==='diet'&&V578_COLLECTION)return changeGeneralDiet(q=>{q.allergens=checked?[...new Set([...(q.allergens||[]),k])]:(q.allergens||[]).filter(x=>x!==k);});const a=st.allergens=st.allergens||[];checked?a.includes(k)||a.push(k):a.splice(a.indexOf(k),1);save();render();});
   on('#st-acc-check','onclick',async e=>{
@@ -4447,7 +4520,7 @@ function viewSettings() {
   v.querySelectorAll('[data-rmforb]').forEach(b => b.onclick = () => {const i=+b.dataset.rmforb;if(pg==='diet'&&V578_COLLECTION)return changeGeneralDiet(q=>{q.forbidden.splice(i,1);});st.forbidden.splice(i,1);save();render();});
   v.querySelectorAll('[data-med]').forEach(b => b.onchange = () => { st.medical[b.dataset.med] = b.checked; save(); });
   on('#sys-copy', 'onclick', async () => { const t = Array.from(v.querySelectorAll('pre.code')).map(x => x.textContent).join('\n\n'); try { await navigator.clipboard.writeText(t); toast('Скопировано'); } catch (e) { toast('Не удалось скопировать'); } });
-  if(pg==='diet'&&V578_COLLECTION){const d=weekDraft();const active=S.plan?.days.some(day=>day.slots.some(Boolean));if(active){v.querySelectorAll('input,select,[data-rmforb],#st-forb-add,[data-len]').forEach(e=>e.disabled=true);}else{const feasible=(next,stage=5)=>weekWizardCheck(next,stage).ok;for(const opt of v.querySelectorAll('#st-food-preference option'))if(!opt.selected&&!preferenceAllowed(d.diet,d.allergens,opt.value))opt.disabled=true;for(const opt of v.querySelectorAll('#st-meals option'))if(!opt.selected&&opt.value!=='auto'&&!feasible({...d,meals:+opt.value}))opt.disabled=true;for(const opt of v.querySelectorAll('[data-ondemand] option')){if(opt.selected)continue;const k=opt.closest('select').dataset.ondemand,val=opt.value,next=k.startsWith('time-')?{...d,time:{...d.time,[k.slice(5)]:val?+val:null}}:{...d,[k==='density-manual'?'density':k]:k==='density-manual'?val:val?+val:null};if(!feasible(next))opt.disabled=true;}}}
+  if(pg==='diet'&&V578_COLLECTION){const d=weekDraft();const active=S.plan?.days.some(day=>day.slots.some(Boolean));if(active){v.querySelectorAll('input,select,[data-rmforb],#st-forb-add,[data-len]').forEach(e=>e.disabled=true);}else{const feasible=(next,stage=5)=>weekWizardCheck(next,stage).ok;for(const opt of v.querySelectorAll('#st-food-preference option'))if(!opt.selected&&!preferenceAllowed(d.diet,d.allergens,opt.value))opt.disabled=true;for(const opt of v.querySelectorAll('#st-meals option')){if(opt.selected)continue;if(opt.value==='auto'){if(!automaticMealsAdmission698(d).ok){opt.disabled=true;opt.textContent+=' — недоступно';}}else if(!feasible({...d,meals:+opt.value}))opt.disabled=true;}for(const opt of v.querySelectorAll('[data-ondemand] option')){if(opt.selected)continue;const k=opt.closest('select').dataset.ondemand,val=opt.value,next=k.startsWith('time-')?{...d,time:{...d.time,[k.slice(5)]:val?+val:null}}:{...d,[k==='density-manual'?'density':k]:k==='density-manual'?val:val?+val:null};if(!feasible(next))opt.disabled=true;}}}
   on('#st-wipe', 'onclick', () => sheet(`<h3>Удалить все данные?</h3><p>Профили, рацион, пометки и ключ будут удалены с этого устройства.</p><div class="actions two"><button class="btn ghost" id="w-no">Отмена</button><button class="btn primary" id="w-yes">Удалить</button></div>`, b => { $('#w-no', b).onclick = closeSheet; $('#w-yes', b).onclick = async () => {try{await STAGE_STORE.eraseVerified(KEY,{confirmed:true});location.reload();}catch(e){toast(storageMessage(e));}}; }));
 }
 // Temporary reset control V582: visible to all ordinary local profiles.
