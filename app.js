@@ -272,7 +272,8 @@ function mayRetryBudget663(p,e){
 }
 // A bounded low-budget alternative, not a diagnosis of weekly_probe_8.
 function mayRetryLowBudgetProbe684(p,e){
- if(!p||p.provenInsufficient!==false||!(p.requested>0)||p.initial!==p.requested||!(p.requested<p.neutral)||!Number.isSafeInteger(p.neutral)||p.fallback!==p.neutral||p.fallback<=p.initial||e?.httpStatus!==422||e.transport!=='direct'||e.code!=='exact_week_not_found')return false;
+ if(!p||!(p.requested>0)||!Number.isFinite(p.initial)||p.initial<p.requested||!Number.isFinite(p.fallback)||p.fallback<=p.initial||e?.httpStatus!==422||e.transport!=='direct'||e.code!=='exact_week_not_found')return false;
+
  const attempts=e.weeklyAttempts,a=attempts?.[0];if(!Array.isArray(attempts)||attempts.length!==1||a?.attempt!==0||a.stage!=='server'||a.code!=='exact_week_not_found'||a.reason!=='weekly_probe_8'||a.field!=null&&a.field!=='weeklyBudget')return false;
  const data=e.data;if(!data||data.ok!==false||data.error!=='exact_week_not_found'||Object.keys(data).some(k=>!['ok','error','detail','message','reason','field'].includes(k)))return false;
  const d=data.detail;if(d==null){if(data.reason!=='weekly_probe_8')return false;}else if(d==='weekly_probe_8'){}else{
@@ -385,9 +386,9 @@ async function weeklyCollect({forceRefresh=false}={}){
       setWeeklyLocalProgress('Проверяем рацион с увеличенным бюджетом…');
       const priorCtx=ctx;ctx=buildBudgetContext(budgetPolicy.fallback);
       checkCurrent();const nextRemaining=180000-(Date.now()-budgetStarted);if(nextRemaining<=0)throw first;
-      if(probeBudget){
+      {
        if(!budgetOnlyProbeContext684(priorCtx,ctx,budgetPolicy))throw first;
-       // No same-payload retry or receipt-based recovery in this low-budget hypothesis.
+       // At most one budget-only alternative; never change filters, stock or individual limits.
        combinedCap591.verifyCombinedStock(ctx,cat,computeProof591);strict555.verifyStrictWire(ctx.strictStock,ctx.wire.payload);checkCurrent();
        const timeout=180000-(Date.now()-budgetStarted);if(timeout<=0)throw first;
        let stage='server';try{
@@ -397,7 +398,7 @@ async function weeklyCollect({forceRefresh=false}={}){
         if(Date.now()-budgetStarted>=180000)throw new ApiError('net');
         accepted={ctx,reply,draft,attempts:[{attempt:0,stage:'qualified'}]};probeBudgetUsed684=true;
        }catch(second){try{const diagnostics=await import('./candidate-v587/diagnostics-v587.mjs?v=20261230-v686');second.weeklyAttempts=[{attempt:0,stage,code:second.code||'unknown',...diagnostics.diagnosticErrorDetail(second)}];}catch{}throw second;}
-      }else accepted=await collectAt(ctx,nextRemaining);
+      }
     }catch(second){if(second!==first)second.weeklyAttempts=[...budgetAttempts,...(Array.isArray(second.weeklyAttempts)?second.weeklyAttempts:[])];throw second;}
   }
   ctx=accepted.ctx;const {reply,draft}=accepted;
@@ -416,7 +417,7 @@ async function weeklyCollect({forceRefresh=false}={}){
   });
   // Diagnostic summary contains no credential and no actual full stock.
   S.weeklyLastConnection={count:draft.days.flatMap(d=>d.slots).length,cost:draft.estimatedCost,serverCost:draft.localStockReconciliation?.serverCost??null,requestId:draft.requestId,unsafe:S.weeklyForecast.safetyReview?.length||0,stockWarnings:draft.warnings.length,stockFallback:reply.week?.stockFallback===true,stockFallbackReason:reply.week?.stockFallbackReason??null,flexCalendarRepair527:draft.flexCalendarRepair527??null,recoveryAttempts:budgetAttempts.length+accepted.attempts.length};save();
-  if(committed===true)try{const actual=actualRationCost(),budgetNotice=weeklyBudgetOverText663(actual,budget);if(probeBudgetUsed684&&Number.isFinite(actual)){const money=n=>new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2}).format(n)+' ₽';toast('Рацион: ≈ '+money(actual)+'. Бюджет подбора: '+money(budget)+' → '+money(ctx.wire.payload.weeklyBudget)+'.');}else if(budgetNotice)toast(budgetNotice);}catch{}
+  if(committed===true)try{const actual=actualRationCost(),budgetNotice=weeklyBudgetOverText663(actual,budget);if(probeBudgetUsed684&&Number.isFinite(actual)){const money=n=>new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2}).format(n)+' ₽';toast('Ближайший найденный вариант: ≈ '+money(actual)+'. Бюджет подбора: '+money(budget)+' → '+money(ctx.wire.payload.weeklyBudget)+'.');}else if(budgetNotice)toast(budgetNotice);}catch{}
   if(committed===true)try{weeklyFreezerAdviceTicket665=isReadyWeekForPulse(S,ctx.wire.requestId)?{plan:S.plan,id:ctx.wire.requestId,rev:S.fridge.revision,today:menuToday()}:null;}catch{weeklyFreezerAdviceTicket665=null;}
 if(committed===true)try{weeklyReadyPulseTicket=makeWeeklyPulseTicket(S,ctx.wire.requestId,job,performance.now());}catch{weeklyReadyPulseTicket=null;}
  }catch(e){
@@ -4055,7 +4056,7 @@ function actualRationCost(){const d=currentWeekly();return d&&Number.isFinite(d.
 function weeklyBudgetOverText663(cost,cap){
  if(!Number.isFinite(cost)||cost<0||!Number.isFinite(cap)||cap<=0||cost<=cap+.01)return '';
  const money=n=>new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2}).format(n)+' ₽';
- return 'Рацион на неделю: ≈ '+money(cost)+' · выше выбранного бюджета на '+money(cost-cap)+'.';
+ return 'Ближайший найденный вариант: ≈ '+money(cost)+' · выше выбранного бюджета на '+money(cost-cap)+'.';
 }
 function rationCostNotice(){const r=actualRationCost(),cap=weeklyBudget();if(r===null)return '';return '<p class="hint" role="status">'+esc(weeklyBudgetOverText663(r,cap)||('Стоимость рациона: ≈ '+shopMoney(r)+'.'))+'</p>';}
 function budgetPage(){
@@ -4199,7 +4200,7 @@ function provenWeeklyBudgetFloor640(catalog,prices,targets,identityCatalog=Racio
 function currentWeeklyBudgetFloor640(targets){
  try{const catalog=stockIdentityCatalog();return provenWeeklyBudgetFloor640(catalog,weeklyPriceInputs(catalog).prices,targets);}catch{return null;}
 }
-function weeklyBudgetPolicy663(requested,targets,floor){if(!Number.isFinite(requested)||requested<0||requested>500000)throw Error('invalid_budget');if(!Array.isArray(targets)||!targets.length||targets.some(t=>!Number.isFinite(t?.kcal)||t.kcal<=0))throw Error('invalid_targets');const neutral=Math.min(500000,Math.ceil(targets.reduce((sum,t)=>sum+t.kcal,0)));const bound=floor&&Number.isFinite(floor.threshold)&&floor.threshold>0&&Number.isSafeInteger(floor.minimum)&&floor.minimum>=Math.ceil(floor.threshold-1e-9*Math.max(1,floor.threshold))?floor:null;if(requested>0&&bound&&bound.threshold>500000+1e-8)throw Error('budget_domain_exceeded');const provenInsufficient=requested>0&&bound!==null&&requested+1e-8<bound.threshold;const ceiling=Math.min(500000,Math.max(requested,neutral,bound?.minimum||0));const initial=requested===0?500000:provenInsufficient?ceiling:requested;return Object.freeze({requested,neutral,provenInsufficient,initial,fallback:requested>0&&requested<neutral&&ceiling>initial?ceiling:null});}
+function weeklyBudgetPolicy663(requested,targets,floor){if(!Number.isFinite(requested)||requested<0||requested>500000)throw Error('invalid_budget');if(!Array.isArray(targets)||!targets.length||targets.some(t=>!Number.isFinite(t?.kcal)||t.kcal<=0))throw Error('invalid_targets');const neutral=Math.min(500000,Math.ceil(targets.reduce((sum,t)=>sum+t.kcal,0)));if(floor!=null&&(!Number.isFinite(floor.threshold)||floor.threshold<=0||!Number.isSafeInteger(floor.minimum)||floor.minimum!==Math.max(0,Math.ceil(floor.threshold-1e-9*Math.max(1,floor.threshold)))))throw Error('budget_floor_source');const bound=floor??null;if(bound&&(bound.minimum>500000||bound.threshold>500000+1e-8))throw Error('budget_domain_exceeded');const provenInsufficient=requested>0&&bound!==null&&requested+1e-8<bound.threshold;const ceiling=Math.min(500000,Math.max(requested,neutral,bound?.minimum||0));const initial=requested===0?500000:provenInsufficient?Math.max(requested,bound.minimum):requested;return Object.freeze({requested,neutral,provenInsufficient,initial,fallback:requested>0&&ceiling>initial?ceiling:null});}
 function weeklyBudgetError640(weekly){if(!Number.isFinite(weekly)||weekly<0||weekly>500000)return weekWizardError({ok:false,reason:'invalid_budget'});return '';}
 function weekWizardCheck(d,stage,macros=true){
  if(S.people.length>8)return {ok:false,reason:'family_size_limit'};
