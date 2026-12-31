@@ -97,6 +97,67 @@ function stockIdentityCatalog(){const c=weeklyCatalog();return c?.version===Raci
 function stockIdentity(item){const p=RacionStockIndex.identify(item,S.fridge);return RacionStockIndex.compatible(item,p)?p:null;}
 function normalizeStockIdentity(){requireVerifiedMutation();const normalized=RacionStockIndex.canonicalize(S.fridge);if(normalized.changed){S.fridge=normalized.fridge;syncFridgeHome();}return normalized;}
 function macroSettingsTarget(p){const t=personTargets(p),m=microNorm(p,S.settings.norms),l=RacionAnalytics.limits(p,t,m,S.settings.norms);return {kcal:t.E,protein:t.P,fat:t.F,carb:t.C,calcium:m.ca,bounds:Object.fromEntries(['kcal','p','f','c'].map(k=>[k,{min:l[k].min,max:l[k].max}]))};}
+// Additive canonical safety policy for exact direct food identities, never product-name guessing.
+const FOOD_CITRUS_IDS_R10=new Set(['lime','lemon','orange','mandarin','grapefruit','pomelo']);
+const FOOD_DIET_MASK_R10=Object.freeze({all:0,no_pork:32,pescatarian:1,no_fish:2,vegetarian:3,vegan:31,no_dairy:4,no_eggs:8});
+const foodCanonicalMaskR10=id=>({allergens:FOOD_CITRUS_IDS_R10.has(id)?1024:id==='peanuts'?16:0,flags:id==='gelatin'?35:0});
+function foodRawRestrictedR10(product,filters){
+ return !!product&&Number.isSafeInteger(product.flags)&&product.flags>=0&&product.flags<=2147483647&&Number.isSafeInteger(product.allergens)&&product.allergens>=0&&product.allergens<=2147483647&&Object.hasOwn(FOOD_DIET_MASK_R10,filters?.diet)&&Number.isInteger(filters.allergens)&&!!((product.flags&FOOD_DIET_MASK_R10[filters.diet])||(product.allergens&filters.allergens));
+}
+function foodCanonicalRestrictedR10(id,filters){
+ const m=foodCanonicalMaskR10(id);
+ return !!((m.flags&(FOOD_DIET_MASK_R10[filters?.diet]||0))||(m.allergens&(filters?.allergens||0)));
+}
+function canonicalRequestForbidsR10(manual,products,filters){
+ if(!Array.isArray(manual)||!Array.isArray(products)||!Object.hasOwn(FOOD_DIET_MASK_R10,filters?.diet)||!Number.isInteger(filters.allergens)||filters.allergens<0||filters.allergens>2047)return {ok:false,reason:'unknown_allergen'};
+ // Preserve every explicit user exclusion; omit only redundant policy IDs if the old hard cap requires it.
+ const original=[...new Set(manual)];if(original.length>40)return {ok:false,reason:'too_many_exclusions'};
+ const ids=[...FOOD_CITRUS_IDS_R10,'peanuts','gelatin'].filter(id=>products.some(p=>p?.id===id)&&!RacionStockIndex.archived.has(id)&&foodCanonicalRestrictedR10(id,filters));
+ let merged=[...new Set([...original,...ids])];
+ if(merged.length>40)merged=[...new Set([...original,...ids.filter(id=>!foodRawRestrictedR10(products.find(p=>p?.id===id),filters))])];
+ return merged.length<=40?{ok:true,ids:merged}:{ok:false,reason:'too_many_exclusions'};
+}
+function foodProductStateR10(id,product,filters){
+ if(typeof id!=='string'||!id||!Object.hasOwn(FOOD_DIET_MASK_R10,filters?.diet)||!Number.isInteger(filters.allergens)||filters.allergens<0||filters.allergens>2047||!Array.isArray(filters.forbid))return 'unverified';
+ if(filters.forbid.includes(id)||foodCanonicalRestrictedR10(id,filters))return 'unsafe';
+ if(!product||product.id!==id||!Number.isSafeInteger(product.flags)||product.flags<0||product.flags>2147483647||!Number.isSafeInteger(product.allergens)||product.allergens<0||product.allergens>2147483647)return 'unverified';
+ if(foodRawRestrictedR10(product,filters))return 'unsafe';
+ if(typeof RacionStockIndex==='undefined'||!RacionStockIndex.archived||RacionStockIndex.archived.has(id))return 'unverified';
+ return 'safe';
+}
+function weeklyFoodStateR10(plan,draft,products,filters,{strict=false}={}){
+ let state='safe';const mark=s=>{if(s==='unsafe'||s==='unverified'&&state!=='unsafe')state=s;};
+ let pm=new Map();if(Array.isArray(products)){for(const p of products){if(typeof p?.id!=='string'||!p.id||pm.has(p.id)){mark('unverified');continue;}pm.set(p.id,p);}}else mark('unverified');
+ const inspect=id=>mark(foodProductStateR10(id,pm.get(id),filters));
+ const amount=(id,g,required=false)=>{if(!Number.isFinite(g)||g<0){mark('unverified');if(foodCanonicalRestrictedR10(id,filters)||filters.forbid.includes(id))mark('unsafe');return;}if(g>0)inspect(id);else if(required)mark('unverified');};
+ const days=p=>{if(!Array.isArray(p?.days)){mark('unverified');return;}for(const d of p.days){if(!Array.isArray(d?.slots)){mark('unverified');continue;}for(const sl of d.slots){if(!sl){if(strict)mark('unverified');continue;}if(!Array.isArray(sl.dish?.ing)||!sl.dish.ing.length){mark('unverified');continue;}for(const g of sl.dish.ing){inspect(g?.id);if(!Number.isFinite(g?.g)||g.g<=0)mark('unverified');}}}};
+ days(plan);
+ if(draft){if(draft!==plan)days(draft);
+  if(!Array.isArray(draft.components)||!Array.isArray(draft.ledger)||!Array.isArray(draft.purchaseCalendar)||!draft.shopping||typeof draft.shopping!=='object'||Array.isArray(draft.shopping))mark('unverified');
+  if(Array.isArray(draft.components))for(const x of draft.components)amount(x?.id,x?.grams,true);
+  if(Array.isArray(draft.ledger))for(const x of draft.ledger){amount(x?.id,x?.plannedUse);amount(x?.id,x?.purchase);}
+  if(Array.isArray(draft.purchaseCalendar))for(const x of draft.purchaseCalendar){if(!Array.isArray(x?.days)){mark('unverified');continue;}for(const d of x.days)amount(x.id,d?.grams,true);}
+  if(draft.shopping&&typeof draft.shopping==='object'&&!Array.isArray(draft.shopping))for(const [id,x] of Object.entries(draft.shopping))amount(id,x?.amount);
+ }else if(strict)mark('unverified');
+ return state;
+}
+function activeFoodPlanStateR10(){
+ const plan=S.plan;if(!plan?.days?.some(d=>d?.slots?.some(Boolean)))return 'safe';
+ const st=S.settings,draft=currentWeekly(),weekly=!!(plan.weekRequestId||draft),selected=Array.isArray(st.allergens)?st.allergens:[],manual=Array.isArray(st.forbidden)?st.forbidden:[];
+ if(!weekly&&st.diet==='all'&&!selected.length&&!manual.length)return 'safe';
+ if(!Object.hasOwn(DIET_API,st.diet)||!Array.isArray(st.allergens)||!Array.isArray(st.forbidden)||selected.some(k=>!ALLERGENS.some(([id])=>id===k)))return 'unverified';
+ const filters={diet:DIET_API[st.diet],allergens:ALLERGENS.reduce((m,[k],i)=>m|(selected.includes(k)?1<<i:0),0),forbid:[]};
+ let products=null,unknown=false;try{const c=stockIdentityCatalog();if(c?.version===V71Settings.version&&Array.isArray(c.products))products=c.products;}catch{}
+ if(products){const exclusions=weeklyExclusionIds(manual,products);if(exclusions.ok)filters.forbid=exclusions.ids;else unknown=true;}else{unknown=true;filters.forbid=manual.filter(x=>typeof x==='string');}
+ let result;try{result=weeklyFoodStateR10(plan,draft,products,filters,{strict:false});}catch{return 'unverified';}
+ return result==='unsafe'?'unsafe':result==='unverified'||unknown||weekly&&!draft?'unverified':'safe';
+}
+const foodPlanBlockedR10=()=>activeFoodPlanStateR10()!=='safe';
+function foodPlanMessageR10(state=activeFoodPlanStateR10()){return state==='unsafe'?'Рацион содержит исключённый продукт. Соберите заново.':'Состав рациона не подтверждён. Обновите страницу.';}
+function renderFoodPlanBlockR10(state){
+ const v=$('#view');v.innerHTML=appbar('Рацион','Мой рацион')+'<section class="panel warn" role="alert"><p>'+esc(foodPlanMessageR10(state))+'</p><button class="btn primary wide" id="food-plan-recover-r10">'+(state==='unsafe'?'Собрать заново':'Обновить')+'</button></section>';
+ $('#food-plan-recover-r10').onclick=async()=>{if(autoRun||verifiedBusy)return;if(state!=='unsafe'){location.reload();return;}const expected=S.plan;try{const done=await verifiedMutation(()=>{if(S.plan!==expected||activeFoodPlanStateR10()!=='unsafe')return false;if(S.ownerTestResetBackup){const backups=S.foodSafetyPriorResetBackups;if(backups!==undefined&&!Array.isArray(backups))throw Error('Не удалось подтвердить предыдущую копию.');S.foodSafetyPriorResetBackups=[...(backups||[]),structuredClone(S.ownerTestResetBackup)];}return ownerClearCurrentRation(expected);});if(done){render();await weeklyCollect({forceRefresh:true});}}catch(e){toast(e.message);}};
+}
 function weeklyExclusionIds(values,products){
  const ids=[];
  for(const raw of values){
@@ -133,7 +194,7 @@ function weeklyFilters(){
  const raw=S.settings.onDemand||{},contract=settingsContract587({meals:S.plan?.meals||mealsCount(),forbidden:S.settings.forbidden||[],price:raw.price??null,difficulty:raw.difficulty??null,time:Object.fromEntries(['b','l','d','s'].map(k=>[k,raw.time?.[k]??null]))},S.people.map(macroSettingsTarget));if(!contract.ok)throw Error(settingsMessage587(contract));
  // Match catalog ID, exact product name, or exact normalized synonym; reject an
  // unresolved explicit exclusion instead of passing an invalid API field.
- const exclusions=weeklyExclusionIds(f.forbid,p);if(!exclusions.ok)throw Error(weekWizardError(exclusions));f.forbid=exclusions.ids;
+ const exclusions=weeklyExclusionIds(f.forbid,p);if(!exclusions.ok)throw Error(weekWizardError(exclusions));const hard=canonicalRequestForbidsR10(exclusions.ids,p,f);if(!hard.ok)throw Error(weekWizardError(hard));f.forbid=hard.ids;
  const macroTargets=S.people.map(macroSettingsTarget),targets=macroTargets.map(x=>x.kcal),meals=S.plan?.meals||mealsCount(),days=S.plan?.len||7;
  const result=V71Settings.prepare(f,targets,meals,days,S.settings.onDemand?.densityManual||'auto',macroTargets);
  if(!result.ok)throw Error(weekWizardError(result.detail));
@@ -425,6 +486,7 @@ async function weeklyCollect({forceRefresh=false}={}){
   const qualifyWeekly684=(reply,attemptCtx)=>{
     setWeeklyLocalProgress('Проверяем состав и распределяем блюда по дням…');
     const draft=receive528(reply,attemptCtx);
+    if(weeklyFoodStateR10(draft,draft,cat.products,attemptCtx.wire.payload.filters,{strict:true})!=='safe')throw new ApiError('weekly_candidate_unqualified','Не удалось подтвердить ограничения питания.',{detail:{reason:'authoritative_safety_failure'}});
     // Evaluate the final legacy app safety check on a temporary pure draft, before durable mutation.
     const original=S;
     try{
@@ -474,7 +536,7 @@ async function weeklyCollect({forceRefresh=false}={}){
   for(const l of archivedLots){if(l.g>1e-5)draft.warnings.push({id:l.id,grams:l.g,lotId:l.lotId,code:'archived_product',message:'Продукт в архиве: в каталоге нет блюд. Не списан, проверьте срок и расход вне рациона.'});}
   draft.compositionVersion=cat.version;draft.store=price.store;draft.priceChannel=price.channel;draft.profileSignature=m.weeklyProfileSignature(S);weeklyV513=v513;
   setWeeklyLocalProgress('План проверен. Сохраняем неделю…');
-  const committed=await verifiedMutation(()=>{checkCurrent();S=m.commitWeeklyForecast(S,draft,signature,ctx.wire.requestId);for(const d of S.plan.days)for(const sl of d.slots){rememberDish(sl.dish);}
+  const committed=await verifiedMutation(()=>{checkCurrent();if(weeklyFoodStateR10(draft,draft,cat.products,ctx.wire.payload.filters,{strict:true})!=='safe')throw new ApiError('weekly_candidate_unqualified','Не удалось подтвердить ограничения питания.',{detail:{reason:'authoritative_safety_failure'}});S=m.commitWeeklyForecast(S,draft,signature,ctx.wire.requestId);for(const d of S.plan.days)for(const sl of d.slots){rememberDish(sl.dish);}
    // Keep the existing site's safety checks, using authoritative family factors.
    auditPlanSafety();const unsafe=S.plan.days.flatMap(d=>d.slots).filter(sl=>sl.unsafe);
    if(unsafe.length)throw Error('Не удалось подтвердить действующие ограничения рациона. Предыдущий план и холодильник сохранены.');
@@ -529,6 +591,7 @@ function weeklyPurchaseEstimate(original,p,store,d,grams){
  return Number.isFinite(base)&&base>=0?{price:base,priceKnown:true,...(exact&&(!knownChannel||d.priceChannel!==currentChannel||currentExactPrice!==null&&Math.abs(currentExactPrice-base)>1e-8)?{planPrice:true}:{})}:{price:0,priceKnown:false};
 }
 function weeklyRemainingPurchaseTotals(store=activeShopStore(),purchaseRows=null){
+ if(foodPlanBlockedR10())return null;
  const d=currentWeekly();if(!d||!weeklyModules||d.safetyReview?.length||d.profileSignature!==weeklyModules.weeklyProfileSignature(S))return null;
  const bought=S.weeklyPurchased?.[d.requestId]||{},rows=[];let physicallyCovered=new Set();
  try{const source=Array.isArray(purchaseRows)?purchaseRows:weeklyPurchaseRows([],store);physicallyCovered=new Set(source.filter(row=>row.physicalCover===true).map(row=>row.i.id));}catch{}
@@ -581,6 +644,7 @@ function weeklyPurchasePhysicalContext(d,today,start){
  return {remainingUse,actual,storageBad,componentIds,pastUnconfirmedIds,coverageProof};
 }
 function weeklyPurchaseRows(days,store,shared=null){
+ if(foodPlanBlockedR10())return [];
  const d=currentWeekly();if(!d||d.safetyReview?.length||d.simulationOnly)return [];
  if(!weeklyModules||d.profileSignature!==weeklyModules.weeklyProfileSignature(S))return [];
  const bought=S.weeklyPurchased?.[d.requestId]||{},records=S.weeklyPurchasedPacks?.[d.requestId]||{},today=weekDayNumber(menuToday()),start=weekDayNumber(d.start),offset=today-start,rows=[];
@@ -629,7 +693,8 @@ function weeklyPurchaseRows(days,store,shared=null){
  }
  return rows.sort((a,b)=>a.name.localeCompare(b.name,'ru'));
 }
-function weeklyReceiveRows(rows,days){requireVerifiedMutation();
+function weeklyReceiveRows(rows,days){
+ if(foodPlanBlockedR10())throw Error(foodPlanMessageR10());requireVerifiedMutation();
  const d=currentWeekly();if(!d||d.safetyReview?.length||d.simulationOnly||activeShopStore()!==d.store||!weeklyModules||d.profileSignature!==weeklyModules.weeklyProfileSignature(S))throw Error('Сначала подтвердите корректный недельный план и магазин.');
  const old=structuredClone(S.fridge),before=structuredClone(S.weeklyPurchased||{}),beforePacks=structuredClone(S.weeklyPurchasedPacks||{}),previousUndo=S.weeklyPurchaseUndo,beforeDays=structuredClone(S.shop.bought);let trial=structuredClone(S.fridge);const purchases=structuredClone(before),packReceipts=structuredClone(beforePacks);purchases[d.requestId]??={};packReceipts[d.requestId]??={};let changed=false;
  for(const row of rows){if(row.buy<=1e-5)continue;const id=row.i.id,prev=purchases[d.requestId][id]||0,calendar=d.purchaseCalendar?.find(x=>x.id===id),q=d.ledger.find(x=>x.id===id);if(prev+row.buy>(d.shopping[id]?.amount||0)+1e-5)throw Error('Объём закупки изменился');let mixed=null;
@@ -642,18 +707,18 @@ function weeklyReceiveRows(rows,days){requireVerifiedMutation();
  S.fridge=trial;S.weeklyPurchased=purchases;S.weeklyPurchasedPacks=packReceipts;S.weeklyPurchaseUndo={fridge:old,purchased:before,purchasedPacks:beforePacks,boughtDays:beforeDays,newRevision:trial.revision,receiptId,at};syncFridgeHome();
  if(days)days.filter(i=>!localQualified(d)||dayDate(i)===menuToday()).forEach(i=>S.shop.bought[dayDate(i)]=true);if(save()===false){S.fridge=old;S.weeklyPurchased=before;S.weeklyPurchasedPacks=beforePacks;S.shop.bought=beforeDays;S.weeklyPurchaseUndo=previousUndo;syncFridgeHome();throw Error('Не удалось сохранить покупку');}return {receipt:{id:receiptId,at},duplicate:false};
 }
-function weeklyEarlyChoices(){const d=currentWeekly();if(!d?.earlyPurchaseVersion||d.safetyReview?.length||!earlyV517||!earlyPolicy||d.profileSignature!==weeklyModules.weeklyProfileSignature(S)||menuToday()!==d.start||S.plan.days.some(x=>x.slots.some(s=>s?.status)))return [];const received=S.weeklyPurchasedPacks?.[d.requestId]||{};return d.purchaseCalendar.flatMap(c=>{if(c.packMix?.length<2||!earlyPolicy.storagePolicy16[c.id]||!earlyV517.mixedPlanContext(d,c.id))return [];return c.days.filter(o=>o.day>0&&!received[o.lotId]).map(o=>({id:c.id,...o}));});}
+function weeklyEarlyChoices(){if(foodPlanBlockedR10())return [];const d=currentWeekly();if(!d?.earlyPurchaseVersion||d.safetyReview?.length||!earlyV517||!earlyPolicy||d.profileSignature!==weeklyModules.weeklyProfileSignature(S)||menuToday()!==d.start||S.plan.days.some(x=>x.slots.some(s=>s?.status)))return [];const received=S.weeklyPurchasedPacks?.[d.requestId]||{};return d.purchaseCalendar.flatMap(c=>{if(c.packMix?.length<2||!earlyPolicy.storagePolicy16[c.id]||!earlyV517.mixedPlanContext(d,c.id))return [];return c.days.filter(o=>o.day>0&&!received[o.lotId]).map(o=>({id:c.id,...o}));});}
 function weeklyEarlyButton(){const u=S.weeklyPurchaseUndo,undo=earlyUndoReceipt659(u?.receiptId)?`<p class="buyundo">Закрытая упаковка добавлена. <button id="weekly-early-undo" data-receipt-id="${esc(u.receiptId)}" class="linkbtn" type="button">Отменить</button></p>`:'';return (weeklyEarlyChoices().length?'<button id="weekly-early-buy" class="btn ghost wide" type="button">Подтвердить купленную заранее упаковку</button>':'')+undo;}
 function weeklyEarlySheet(){const choices=weeklyEarlyChoices();if(!choices.length)return toast('Нет упаковок, которые можно подтвердить заранее.');sheet('<h2>Покупка заранее</h2><p class="hint">Если вы уже купили закрытую упаковку на неделю, подтвердите её фактическую этикетку и хранение. Без этого сохраняются даты календаря.</p><div class="rows">'+choices.map((o,i)=>'<button class="row" data-early-pack="'+i+'"><span>'+esc(weeklyProduct(o.id)?.name||o.id)+' · '+esc(stockAmount(o.grams,weeklyProduct(o.id)))+' · открыть '+esc(addDays(currentWeekly().start,o.day))+'</span>'+ic('chev')+'</button>').join('')+'</div>',root=>root.querySelectorAll('[data-early-pack]').forEach(x=>x.onclick=()=>weeklyEarlyLabelSheet(choices[+x.dataset.earlyPack])));}
 function weeklyEarlyLabelSheet(o){const p=weeklyProduct(o.id),policy=earlyPolicy.storagePolicy16[o.id],form=policy.form,raw=form.startsWith('raw_'),canned=form==='commercial_sterilized_canned_seafood',herb=form==='whole_herb_bunch',forms={raw_unprocessed_poultry:'Сырое необработанное мясо птицы',raw_fresh_fish:'Сырая свежая рыба',whole_herb_bunch:'Целая свежая зелень, не нарезанная',commercial_sterilized_canned_seafood:'Промышленная стерилизованная консерва',commercial_plant_drink:'Промышленный растительный напиток',whole_unwashed_blueberries:'Целая немытая голубика',commercial_pasteurized_soft_cheese:'Промышленный мягкий сыр из пастеризованного молока',whole_cabbage:'Целая капуста',commercial_cream_cheese:'Промышленный сливочный сыр',whole_mango:'Целое манго',whole_sweet_pepper:'Целый сладкий перец',commercial_yogurt:'Промышленный йогурт',raw_offal:'Сырые субпродукты',raw_ground_meat:'Сырой фарш',raw_cleaned_seafood:'Сырые очищенные морепродукты'},check=(name,label)=>'<label class="field"><input type="checkbox" name="'+name+'" required> '+esc(label)+'</label>';
  sheet('<h2>'+esc(p.name)+' · '+esc(stockAmount(o.grams,p))+'</h2><p class="hint">Открыть по плану: '+esc(addDays(currentWeekly().start,o.day))+'. Указывайте только данные фактически купленной упаковки. Если нет этикетки или срок неясен, не подтверждайте покупку заранее.</p><form id="early-label-form" class="panel gap"><label>Годен до по этикетке<input type="date" name="labelThrough" required></label><label>Срок после вскрытия по этикетке, полных дней<input type="number" name="afterOpenDays" min="1" max="3650" required></label><label>Температура холодильника, °C<input type="number" name="temperatureC" min="0" max="4" step="0.1" required></label><label>Форма продукта<select name="form" required><option value="">Выберите по упаковке</option><option value="'+esc(form)+'">'+esc(forms[form]||form)+'</option></select></label>'+check('unopened','Упаковка заводская, целая и ещё не вскрыта')+check('labelChecked','Я проверил дату и срок после вскрытия на этикетке')+check('storageConfirmed','Условия хранения производителя соблюдены и будут соблюдаться')+check('continuouslyRefrigerated','Холодовая цепь соблюдена; температура не выше 4 °C')+check('notHomemade','Продукт не домашнего приготовления')+check('notChopped','Продукт остался в исходной заводской форме, без дополнительной нарезки или измельчения')+(herb?check('herbStorageConfirmed','Целую зелень храню в условиях, указанных производителем'):'')+(raw?check('freshAtPurchaseConfirmed','Продукт проверен свежим при покупке')+check('originalRawFormConfirmed','В упаковке именно сырой продукт, не готовое блюдо')+check('notPreviouslyThawed','Продукт ранее не размораживался'):'')+(canned?check('intactCanBeforeOpening','Консерва целая, без повреждений')+check('cleanCoveredStorage','После вскрытия буду хранить в чистой закрытой ёмкости'):'')+((raw||canned)?check('promptlyRefrigerated','Продукт сразу был помещён в холодильник; после вскрытия также обеспечу правильное охлаждение'):'')+'<button class="btn primary" type="submit">Подтвердить фактическую покупку</button></form>',root=>{const f=root.querySelector('#early-label-form');f.onsubmit=async e=>{e.preventDefault();try{const fd=new FormData(f),input={labelThrough:fd.get('labelThrough'),afterOpenDays:fd.get('afterOpenDays'),temperatureC:fd.get('temperatureC'),form:fd.get('form')};for(const k of ['unopened','labelChecked','storageConfirmed','continuouslyRefrigerated','notHomemade','notChopped','herbStorageConfirmed','freshAtPurchaseConfirmed','originalRawFormConfirmed','notPreviouslyThawed','intactCanBeforeOpening','cleanCoveredStorage','promptlyRefrigerated'])input[k]=fd.get(k)==='on';await verifiedMutation(()=>{weeklyConfirmEarlyPackage(o,input);return true;});closeSheet();render();toast('Закрытая упаковка в холодильнике. Откройте в запланированный день.');setTimeout(()=>{if(S.ui.tab==='shopping-list')render();},5000);}catch(error){toast(error.message);}};});}
-function weeklyConfirmEarlyPackage(o,input){requireVerifiedMutation();const d=currentWeekly();if(!d||!weeklyEarlyChoices().some(x=>x.lotId===o.lotId&&x.id===o.id)||activeShopStore()!==d.store)throw Error('Рацион или магазин изменились.');const old=structuredClone(S.fridge),before=structuredClone(S.weeklyPurchased||{}),beforePacks=structuredClone(S.weeklyPurchasedPacks||{}),beforeDays=structuredClone(S.shop.bought),prevUndo=S.weeklyPurchaseUndo,records=beforePacks[d.requestId]||{},bought=before[d.requestId]?.[o.id]||0,todayDay=weekDayNumber(menuToday()),cat=weeklyCatalog();const preview=earlyV517.previewEarlyAcquisition({draft:d,id:o.id,packageId:o.lotId,input,todayDay,fridge:old,records,alreadyBought:bought,app:earlyPolicy,catalog:cat,anyMealStatus:S.plan.days.some(x=>x.slots.some(s=>s?.status))});if(!preview.ok)throw Error(earlyV517.earlyPackageMessage(preview.reason));const product=weeklyProduct(o.id),original=d.shopping[o.id],price=original.cost*o.grams/original.amount,trial=structuredClone(old),row={i:product,key:RacionPantry.key(product),name:product.name,cat:product.cat,need:o.grams,available:0,used:0,missing:o.grams,buy:o.grams,count:1,pack:{size:o.grams,price},price,priceKnown:true,has:false,useStock:true};const rec=RacionPantry.receiveItem(trial,row,'weekly:'+d.requestId+':'+o.lotId);if(rec.duplicate||rec.receipt?.lines?.length!==1)throw Error('Покупка уже подтверждена или упаковка не соответствует плану.');const now=simStockNow(),at=Date.now(),out=earlyV517.persistVerifiedEarlyLot({fridge:old,catalog:cat,app:earlyPolicy,preview,receipt:rec.receipt,now});out.fridge.receipts=trial.receipts.map(r=>r.id===rec.receipt.id?(SIM?{...out.receipt,stageSynthetic:true,simulatedAcquisitionDay:SIM.date()}:out.receipt):r);out.fridge.packs=trial.packs;const next=structuredClone(before),nextPacks=structuredClone(beforePacks);next[d.requestId]??={};next[d.requestId][o.id]=bought+o.grams;if(next[d.requestId][o.id]>original.amount+1e-5)throw Error('Объём закупки изменился');nextPacks[d.requestId]=earlyV517.recordEarlyPurchase(records,preview,rec.receipt.id,out.actualLotId);S.fridge=out.fridge;S.weeklyPurchased=next;S.weeklyPurchasedPacks=nextPacks;S.weeklyPurchaseUndo={fridge:old,purchased:before,purchasedPacks:beforePacks,boughtDays:beforeDays,newRevision:out.fridge.revision,receiptId:rec.receipt.id,at,early:true};syncFridgeHome();if(save()===false){S.fridge=old;S.weeklyPurchased=before;S.weeklyPurchasedPacks=beforePacks;S.weeklyPurchaseUndo=prevUndo;S.shop.bought=beforeDays;syncFridgeHome();throw Error('Не удалось сохранить покупку');}}
+function weeklyConfirmEarlyPackage(o,input){requireVerifiedMutation();if(foodPlanBlockedR10())throw Error(foodPlanMessageR10());const d=currentWeekly();if(!d||!weeklyEarlyChoices().some(x=>x.lotId===o.lotId&&x.id===o.id)||activeShopStore()!==d.store)throw Error('Рацион или магазин изменились.');const old=structuredClone(S.fridge),before=structuredClone(S.weeklyPurchased||{}),beforePacks=structuredClone(S.weeklyPurchasedPacks||{}),beforeDays=structuredClone(S.shop.bought),prevUndo=S.weeklyPurchaseUndo,records=beforePacks[d.requestId]||{},bought=before[d.requestId]?.[o.id]||0,todayDay=weekDayNumber(menuToday()),cat=weeklyCatalog();const preview=earlyV517.previewEarlyAcquisition({draft:d,id:o.id,packageId:o.lotId,input,todayDay,fridge:old,records,alreadyBought:bought,app:earlyPolicy,catalog:cat,anyMealStatus:S.plan.days.some(x=>x.slots.some(s=>s?.status))});if(!preview.ok)throw Error(earlyV517.earlyPackageMessage(preview.reason));const product=weeklyProduct(o.id),original=d.shopping[o.id],price=original.cost*o.grams/original.amount,trial=structuredClone(old),row={i:product,key:RacionPantry.key(product),name:product.name,cat:product.cat,need:o.grams,available:0,used:0,missing:o.grams,buy:o.grams,count:1,pack:{size:o.grams,price},price,priceKnown:true,has:false,useStock:true};const rec=RacionPantry.receiveItem(trial,row,'weekly:'+d.requestId+':'+o.lotId);if(rec.duplicate||rec.receipt?.lines?.length!==1)throw Error('Покупка уже подтверждена или упаковка не соответствует плану.');const now=simStockNow(),at=Date.now(),out=earlyV517.persistVerifiedEarlyLot({fridge:old,catalog:cat,app:earlyPolicy,preview,receipt:rec.receipt,now});out.fridge.receipts=trial.receipts.map(r=>r.id===rec.receipt.id?(SIM?{...out.receipt,stageSynthetic:true,simulatedAcquisitionDay:SIM.date()}:out.receipt):r);out.fridge.packs=trial.packs;const next=structuredClone(before),nextPacks=structuredClone(beforePacks);next[d.requestId]??={};next[d.requestId][o.id]=bought+o.grams;if(next[d.requestId][o.id]>original.amount+1e-5)throw Error('Объём закупки изменился');nextPacks[d.requestId]=earlyV517.recordEarlyPurchase(records,preview,rec.receipt.id,out.actualLotId);S.fridge=out.fridge;S.weeklyPurchased=next;S.weeklyPurchasedPacks=nextPacks;S.weeklyPurchaseUndo={fridge:old,purchased:before,purchasedPacks:beforePacks,boughtDays:beforeDays,newRevision:out.fridge.revision,receiptId:rec.receipt.id,at,early:true};syncFridgeHome();if(save()===false){S.fridge=old;S.weeklyPurchased=before;S.weeklyPurchasedPacks=beforePacks;S.weeklyPurchaseUndo=prevUndo;S.shop.bought=beforeDays;syncFridgeHome();throw Error('Не удалось сохранить покупку');}}
 
 function weeklyUndoPurchase(expectedId){requireVerifiedMutation();
  const u=S.weeklyPurchaseUndo;if(!u||S.fridge.revision!==u.newRevision||expectedId&&u.receiptId!==expectedId)throw Error('Остатки изменились, проверьте холодильник.');
  S.fridge=u.fridge;S.weeklyPurchased=u.purchased;S.weeklyPurchasedPacks=u.purchasedPacks||{};if(u.boughtDays)S.shop.bought=u.boughtDays;delete S.weeklyPurchaseUndo;syncFridgeHome();save();
 }
-function weeklyMealStatus(day,slot,status){requireVerifiedMutation();
+function weeklyMealStatus(day,slot,status){requireVerifiedMutation();if(foodPlanBlockedR10()){toast(foodPlanMessageR10());return false;}
  const sl=S.plan.days[day].slots[slot],d=currentWeekly();if(!sl||!d||d.simulationOnly||sl.unsafe||!weeklyModules||d.profileSignature!==weeklyModules.weeklyProfileSignature(S)||!['eaten','skipped'].includes(status)||day>todayIdx()){toast('Рацион или остатки изменились. Проверьте согласованность недели.');return false;}
  const previous={fridge:structuredClone(S.fridge),confirmed:structuredClone(S.weeklyConfirmed||{}),analytics:structuredClone(S.analytics),status:sl.status,home:structuredClone(S.collect.home)};
  try{
@@ -1073,13 +1138,21 @@ const ALG_ING = {milk: ['cottage', 'yogurt', 'kefir', 'milk', 'cheese', 'sourcre
 const ALG_RX = {milk: /молок|творог|йогурт|кефир|сыр|сметан|сливк|сливочн/i, lactose: /молок|творог|йогурт|кефир|сметан|сливк/i, eggs: /яйц|яич/i, nuts: /орех|миндал|фундук|кешью|фисташ|пекан/i, peanut: /арахис/i,
   fish: /рыб|лосос|сёмг|семг|скумбр|треск|тунец|судак|минтай|сельд|форел|горбуш/i, seafood: /кревет|кальмар|мидии|краб|морепрод|гребеш/i, gluten: /пшен|мука|хлеб|макарон|паста|булгур|лаваш|манк|ячмен|ржан|овсян|кускус/i,
   soy: /соя|соев|тофу/i, sesame: /кунжут|тахин/i, citrus: /лимон|апельсин|мандарин|грейпфрут|лайм/i};
-const hasAllergen = (d, a) => Array.isArray(d.allergens) ? d.allergens.includes(a) || d.ing.some(i => (i.allergens || []).includes(a)) : d.ing.some(i => (ALG_ING[a] || []).includes(i.id) || ALG_RX[a].test(i.name));
+const hasAllergen = (d,a)=>{const index=ALLERGENS.findIndex(([id])=>id===a),bit=index<0?0:1<<index,match=v=>Array.isArray(v)?v.includes(a):Number.isInteger(v)&&!!(v&bit);if(d.ing.some(i=>foodCanonicalMaskR10(i.id).allergens&bit))return true;if(Array.isArray(d.allergens)||Number.isInteger(d.allergens))return match(d.allergens)||d.ing.some(i=>match(i.allergens));return d.ing.some(i=>(ALG_ING[a]||[]).includes(i.id)||ALG_RX[a]?.test(i.name));};
 const nameKey = s => String(s || '').toLowerCase().replace(/ё/g, 'е').replace(/[^а-яa-z0-9]/g, '');
 const isBanned = d => S.banned.ids.includes(d.id) || S.banned.names.includes(nameKey(d.name));
 const dishFlags = d => d.ing.map(i => i.flags || '').join('');
 function allowedByDiet(d) {
   if (hasRisky(d)) return false;
   const fl = dishFlags(d), diet = S.settings.diet, txt = d.ing.map(i => i.name).join(' ');
+  const st=S.settings;if(!Object.hasOwn(DIET_API,diet)||!Array.isArray(st.allergens)||!Array.isArray(st.forbidden)||st.allergens.some(k=>!ALLERGENS.some(([id])=>id===k)))return false;
+  if(diet!=='all'||st.allergens.length||st.forbidden.length){
+   try{const c=stockIdentityCatalog();if(c?.version!==V71Settings.version||!Array.isArray(c.products))return false;
+    const ex=weeklyExclusionIds(st.forbidden,c.products);if(!ex.ok)return false;
+    const filters={diet:DIET_API[diet],allergens:ALLERGENS.reduce((m,[k],i)=>m|(st.allergens.includes(k)?1<<i:0),0),forbid:ex.ids};
+    const products=new Map(c.products.map(p=>[p.id,p]));if(products.size!==c.products.length||!Array.isArray(d.ing)||!d.ing.length||d.ing.some(i=>!Number.isFinite(i?.g)||i.g<=0||foodProductStateR10(i.id,products.get(i.id),filters)!=='safe'))return false;
+   }catch{return false;}
+  }
   if (diet === 'veg' && (/[mf]/.test(fl) || /куриц|говяд|свин|индейк|рыб/i.test(txt))) return false;
   if (diet === 'vegan' && (/[mfdeh]/.test(fl) || /куриц|говяд|свин|индейк|рыб|молок|сыр|яйц|мёд/i.test(txt))) return false;
   if (diet === 'pesc' && (/m/.test(fl) || /куриц|говяд|свин|индейк/i.test(txt))) return false;
@@ -2220,6 +2293,7 @@ function render() {
   v.dataset.page = S.feed?.active ? 'feed' : !S.onboarded ? 'onboarding' : S.ui.tab;
   if (!S.onboarded || !S.people.length) { v.innerHTML = viewOnboard(); bindOnboard(); $('#nav').hidden = true; return; }
   $('#nav').hidden = false;
+  const foodStateR10=activeFoodPlanStateR10();if(foodStateR10!=='safe'&&!autoRun&&(S.feed?.active||['plan','stream','shop','shopping-list','prices','collect','analytics'].includes(S.ui.tab))){renderFoodPlanBlockR10(foodStateR10);return;}
   const feeding = !!(S.feed && S.feed.active); document.body.classList.toggle('feeding', feeding);
   if (feeding) { const old = $('#feedwrap');
     if (old) { const t = document.createElement('div'); t.innerHTML = viewFeed(); const nw = t.firstElementChild; ['.ftop', '.deck'].forEach(q => { const a = old.querySelector(q), b = nw.querySelector(q); if (a && b) { const promoted=q==='.deck'?preservePreparedCard(a,b):null;a.replaceWith(b);if(promoted&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches)promoted.animate([{transform:'translateY(11px)'},{transform:'translateY(0)'}],{duration:260,easing:'cubic-bezier(.2,.7,.25,1)'}); } }); }
@@ -2581,7 +2655,7 @@ function mealCard(day, i, m) {
    ${day<=todayIdx()?`<div class="meal-status-actions"><button data-meal-status="${day}:${i}:skipped" aria-pressed="${sl.status==='skipped'}">${ic('skip')}<span>Пропущено</span></button><button data-meal-status="${day}:${i}:eaten" aria-pressed="${sl.status==='eaten'}">${ic('take')}<span>Съедено</span></button></div>`:''}
   </article>`;
 }
-function bindMealStatus(root,after){root.querySelectorAll('[data-meal-status]').forEach(b=>b.onclick=async()=>{const [day,slot,status]=b.dataset.mealStatus.split(':');try{const ok=await verifiedMutation(()=>{const sl=S.plan?.days[+day]?.slots[+slot];if(!sl||sl.unsafe||+day>todayIdx()||!['eaten','skipped'].includes(status))return false;if(V578_COLLECTION&&sl.weekRequestId)return weeklyMealStatus(+day,+slot,status);sl.status=sl.status===status?null:status;return true;});if(ok){render();if(after)after();}}catch(e){toast(e.message);}});}
+function bindMealStatus(root,after){root.querySelectorAll('[data-meal-status]').forEach(b=>b.onclick=async()=>{const [day,slot,status]=b.dataset.mealStatus.split(':');try{const ok=await verifiedMutation(()=>{if(foodPlanBlockedR10())return false;const sl=S.plan?.days[+day]?.slots[+slot];if(!sl||sl.unsafe||+day>todayIdx()||!['eaten','skipped'].includes(status))return false;if(V578_COLLECTION&&sl.weekRequestId)return weeklyMealStatus(+day,+slot,status);sl.status=sl.status===status?null:status;return true;});if(ok){render();if(after)after();}}catch(e){toast(e.message);}});}
 function markPastMeal(date,slot,status){
  const H=S.lastWeek,i=H?Math.round((new Date(date+'T12:00:00')-new Date(H.start+'T12:00:00'))/864e5):-1,sl=H?.days[i]?.slots[+slot];
  if(!sl||sl.unsafe||date>=menuToday()||!['eaten','skipped'].includes(status))return; if(sl.weekRequestId){toast('Для закрытой недели исправляйте фактические остатки в холодильнике.');return;}
@@ -2620,6 +2694,7 @@ function portionSheet(day, i) {
   <ul class="ing">${S.people.map((p, k) => `<li><span>${esc(p.name)}</span><b>${r0(fs[k] / tot * 100)}% · ${r0(base.g * fs[k])} г · ${r0(base.kcal * fs[k])} ккал</b></li>`).join('')}</ul>`);
 }
 function mealPage(day, i) { // блюдо — отдельное полноэкранное окно
+  if(foodPlanBlockedR10()){toast(foodPlanMessageR10());return;}
   const sl = S.plan.days[day].slots[i]; if (!sl) return;
   const d = sl.dish, m = pattern()[i], ff = famFactor(d, i), n = nut(d, ff), ti = todayIdx();
   const dt = new Date(addDays(S.plan.start, day) + 'T12:00:00'), fs = slotFactor(d, i), tot = fs.reduce((a, b) => a + b, 0), base = nut(d);
@@ -2638,7 +2713,7 @@ function mealPage(day, i) { // блюдо — отдельное полноэк�
    ${S.people.length > 1 ? `<h4>Порции по людям</h4><ul class="ing">${S.people.map((p, k) => `<li><span>${esc(p.name)}</span><b>${r0(base.g * fs[k])} г · ${r0(base.kcal * fs[k])} ккал</b></li>`).join('')}</ul>` : ''}
    ${day <= ti ? `<div class="actions two"><button class="btn${sl.status === 'skipped' ? ' primary' : ' ghost'}" data-st="skipped">${ic('skip')} Пропущено</button><button class="btn${sl.status === 'eaten' ? ' primary' : ' ghost'}" data-st="eaten">${ic('take')} Съедено</button></div>` : ''}
    <button class="btn ghost wide" id="mp-replace"${sl.status||S.shop.bought[dayDate(day)]?' disabled':''}>Заменить блюдо</button>`, b => {
-    b.querySelectorAll('[data-st]').forEach(x => x.onclick = async () => {try{const ok=await verifiedMutation(()=>{const now=S.plan?.days[day]?.slots[i];if(!now||now!==sl||now.unsafe||day>todayIdx())return false;if(V578_COLLECTION&&now.weekRequestId)return weeklyMealStatus(day,i,x.dataset.st);now.status=now.status===x.dataset.st?null:x.dataset.st;return true;});if(ok){render();mealPage(day,i);}}catch(e){toast(e.message);}});
+    b.querySelectorAll('[data-st]').forEach(x => x.onclick = async () => {try{const ok=await verifiedMutation(()=>{if(foodPlanBlockedR10())return false;const now=S.plan?.days[day]?.slots[i];if(!now||now!==sl||now.unsafe||day>todayIdx())return false;if(V578_COLLECTION&&now.weekRequestId)return weeklyMealStatus(day,i,x.dataset.st);now.status=now.status===x.dataset.st?null:x.dataset.st;return true;});if(ok){render();mealPage(day,i);}}catch(e){toast(e.message);}});
     $('#mp-replace', b).onclick = () => replaceSlot(day, i);
   }, {full: true,navKey:'meal:'+day+':'+i,route:{type:'meal',day,slot:i}});
 }
@@ -3686,6 +3761,7 @@ function weeklyQuotePin660(row){
 }
 function weeklyQuoteSet660(rows){return JSON.stringify(rows.map(weeklyQuotePin660).filter(x=>x!==null).sort());}
 function confirmSinglePurchase(days,key,expectedQuote){
+ if(foodPlanBlockedR10())throw Error(foodPlanMessageR10());
  const row=shopList(days).find(x=>x.key===key);
  if(expectedQuote!==undefined&&weeklyQuotePin660(row)!==expectedQuote)throw weeklyQuoteChanged660();
  if(!row||row.has||!(row.buy>1e-5)||!S.shop.checked[key])return null;
@@ -3719,6 +3795,7 @@ function cancelSinglePurchase(id,expectedReceipt){
 }
 function purchaseSignature(rows,dates) { return S.plan.start+'|'+dates.join(',')+'|'+rows.map(r=>r.key+':'+r.need.toFixed(6)).join(';'); }
 function confirmShopping(days,expectedQuote) {
+  if(foodPlanBlockedR10())throw Error(foodPlanMessageR10());
   const dates=days.map(dayDate); if(!dates.length || dates.every(d=>S.shop.bought[d])) return null;
   const rows=shopList(days); if(expectedQuote!==undefined&&weeklyQuoteSet660(rows)!==expectedQuote)throw weeklyQuoteChanged660();if(!rows.some(x=>x.buy>1e-5))return null; const result=currentWeekly()?weeklyReceiveRows(rows,days):RacionPantry.purchase(S.fridge,rows,purchaseSignature(rows,dates),dates);if(!result)return null;
   const confirmedDates=localQualified(currentWeekly())?dates.filter(d=>d===menuToday()):dates;confirmedDates.forEach(d=>S.shop.bought[d]=true); S.shop.lastBought=confirmedDates; S.shop.receiptId=result.receipt.id; S.shop.checked={}; S.shop.range='all'; syncFridgeHome(); return result;
@@ -3877,7 +3954,7 @@ function fridgeInputProfile609(){
   const targets=S.people.map(macroSettingsTarget),contract=settingsContract587({meals,forbidden:st.forbidden||[],price:raw.price??null,difficulty:raw.difficulty??null,time:Object.fromEntries(['b','l','d','s'].map(k=>[k,raw.time?.[k]??null]))},targets);
   if(!contract.ok||targets.some(t=>!Number.isFinite(t.kcal)||t.kcal<1000||t.kcal>5000))return null;
   const filters=onDemandSettings();
-  const exclusions=weeklyExclusionIds(filters.forbid,catalog.products);if(!exclusions.ok)return null;filters.forbid=exclusions.ids;
+  const exclusions=weeklyExclusionIds(filters.forbid,catalog.products);if(!exclusions.ok)return null;const hard=canonicalRequestForbidsR10(exclusions.ids,catalog.products,filters);if(!hard.ok)return null;filters.forbid=hard.ids;
   // Density/price can only reduce the pool; the optimistic any density is a
   // safe upper even if automatic settings choose a different preference.
   filters.density='any';
@@ -3886,10 +3963,7 @@ function fridgeInputProfile609(){
   return {catalog,payload,key:JSON.stringify([catalog.version,payload])};
  }catch{return null;}
 }
-function fridgeInputCompatible609(product,filters){
- const masks={all:0,no_pork:32,pescatarian:1,no_fish:2,vegetarian:3,vegan:31,no_dairy:4,no_eggs:8};
- return !!product&&Number.isInteger(product.flags)&&Number.isInteger(product.allergens)&&Object.hasOwn(masks,filters?.diet)&&Number.isInteger(filters.allergens)&&Array.isArray(filters.forbid)&&!(product.flags&masks[filters.diet])&&!(product.allergens&filters.allergens)&&!filters.forbid.includes(product.id);
-}
+function fridgeInputCompatible609(product,filters){return foodProductStateR10(product?.id,product,filters)==='safe';}
 async function fridgeInputLimit609(p,contemplatedRaw,contemplatedUnit,confirmedPurchaseDay=null){
 
  try{
@@ -4370,9 +4444,9 @@ function weekWizardCheck(d,stage,macros=true){
  const contract=settingsContract587(d,ts,stage);if(!contract.ok)return contract;
  if(stage===5&&d.density!=='auto'&&(d.diet==='vegan'||(d.density==='light'&&V71Settings.densityFor(ts.map(t=>t.kcal),d.meals).maximum>(d.meals===3?1500:d.meals===4?1700:1950))))return {ok:false,reason:'density_incompatible'};
  const f={stove:true,oven:stage<2?true:d.oven,diet:stage<1?'all':DIET_API[d.diet]||'all',allergens:stage<1?0:ALLERGENS.reduce((m,[k],i)=>m|(d.allergens.includes(k)?1<<i:0),0),forbid:[],density:stage===5&&d.density!=='auto'?d.density:'any',price:stage<3?null:d.price,difficulty:stage<4?null:d.difficulty,time:stage<4?{b:null,l:null,d:null,s:null}:d.time,preference:d.preference,variant:0};
- if(stage>=1&&d.forbidden.length){
-  // Wizard and collector resolve the same exact canonical identity, even before a fetch.
-  const exclusions=weeklyExclusionIds(d.forbidden,weeklyExclusionProducts());if(!exclusions.ok)return exclusions;f.forbid=exclusions.ids;
+ if(stage>=1){
+  // Wizard and collector use the same canonical hard exclusions, even before a fetch.
+  const products=weeklyExclusionProducts(),exclusions=weeklyExclusionIds(d.forbidden,products);if(!exclusions.ok)return exclusions;const hard=canonicalRequestForbidsR10(exclusions.ids,products,f);if(!hard.ok)return hard;f.forbid=hard.ids;
  }
  const key=JSON.stringify([f,ts,d.meals,macros]);if(weekWizardMemo.has(key))return weekWizardMemo.get(key);const r=V71Settings.reserve(f,ts.map(t=>t.kcal),d.meals,7,macros?ts:null);if(weekWizardMemo.size>=96)weekWizardMemo.clear();weekWizardMemo.set(key,r);return r;
 }
