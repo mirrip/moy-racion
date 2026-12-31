@@ -984,6 +984,8 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 :root[data-theme="garden"] .dcard>.slots { background:linear-gradient(130deg,#e9ead6,#d4ddbf); }
 :root[data-theme="garden"] .dcard .slot { border-color:#b4bfa1; color:#3c5134; background:#f5f4e6; box-shadow:inset 0 1px 0 #fff; }
 :root[data-theme="garden"] .dcard .slot.on { background:var(--green-fill); color:#fffdf8; border-color:#48764b; }
+:root[data-theme="garden"] .dcard .slot.done:not(.on)::before { color:#315a41; }
+:root[data-theme="garden"] .dcard .slot.done.on::before { color:#fffdf8; }
 :root[data-theme="garden"] .dcard .facts { grid-template-columns:1fr; }
 :root[data-theme="garden"] .dcard .facts div { padding:7px 12px; }
 :root[data-theme="garden"] .dc-footer { background:radial-gradient(ellipse at 50% 100%,#d8dfbcaa,transparent),linear-gradient(140deg,#f8f4e5,#e9e6d0); box-shadow:inset 0 1px 0 #fff; }
@@ -1504,7 +1506,8 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 :root[data-theme="garden"] .shopping-progress.shopping-progress { margin:-12px 0 10px; padding:0; border:0; border-radius:0; background:transparent; box-shadow:none; }
 :root[data-theme="garden"] .shopping-progress.shopping-progress progress { height:4px; margin:0; }
 .person-editor { padding:20px 18px; border:1px solid #a7b48c; border-radius:28px 12px 30px 12px; background:var(--surface); }
-:root[data-theme="garden"] .person-editor { --fg:#163b29;--muted:#56644f;--surface:#fffdf8;--field-bg:#f2efdf;--line:#abb995;--color-focus:#836421; background:var(--paper-fill); color:var(--fg); box-shadow:var(--card-shadow); }
+:root[data-theme="garden"] .person-editor { --fg:#f4efe4;--muted:#a9c2b5;--surface:#112f26;--field-bg:#08291f;--line:#315145;--color-focus:#e5d09c; color-scheme:dark; background:#112f26; color:var(--fg); border-color:#315145; border-radius:16px; box-shadow:none; }
+:root[data-theme="garden"] .person-editor .person-life-link { background:#17382c; color:var(--fg); border-color:var(--line); border-radius:14px; }
 .person-life-link,.person-tile { display:flex; align-items:center; gap:12px; width:100%; min-width:0; padding:16px; border:1px solid var(--line); border-radius:24px 10px 28px 10px; background:var(--surface); color:var(--fg); text-align:left; }
 .person-life-link { margin:20px 0; }
 .person-life-link>span:nth-child(2),.person-tile>span:nth-child(2) { flex:1; min-width:0; display:grid; gap:3px; }
@@ -2318,16 +2321,16 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 :root[data-theme="garden"] #view[data-page="shopping-list"] .shop li button[data-check]{min-height:54px;padding:9px 13px;grid-template-columns:22px minmax(0,1fr) minmax(82px,auto) minmax(64px,auto);gap:10px}
 :root[data-theme="garden"] #view[data-page="shopping-list"] .shop .nm{grid-column:2;grid-row:1;font-size:.9375rem;color:var(--garden-ink)}
 :root[data-theme="garden"] #view[data-page="shopping-list"] .shop .am{grid-column:3;grid-row:1;text-align:right;font-size:.8125rem;color:var(--garden-muted)}
-:root[data-theme="garden"] #view[data-page="shopping-list"] .shop .pr{grid-column:4;grid-row:1;text-align:right;white-space:normal;color:var(--garden-gold)}
+:root[data-theme="garden"] #view[data-page="shopping-list"] .shop .pr{grid-column:4;grid-row:1;text-align:right;white-space:normal;min-width:0;overflow-wrap:anywhere;color:var(--garden-gold)}
 :root[data-theme="garden"] #view[data-page="shopping-list"] .shop li button[data-check]::before{grid-column:1;grid-row:1}
 :root[data-theme="garden"] #view[data-page="shopping-list"] .shop li button[data-check]:disabled .nm{color:#c1d0c6}
 :root[data-theme="garden"] #view[data-page="shopping-list"] .shop li button[data-check]:disabled .pr{color:#a7bba9}
 :root[data-theme="garden"] #view[data-page="fridge"] .stock-list{gap:10px;align-items:start;margin-top:12px}
 :root[data-theme="garden"] #view[data-page="fridge"] .stock-card.garden-stock{display:block;padding:0;border-radius:16px;border:1px solid var(--garden-line);background:var(--garden-panel);box-shadow:none;overflow:hidden}
-:root[data-theme="garden"] .garden-stock summary{min-height:78px;display:grid;grid-template-columns:minmax(0,1fr) max-content 22px;gap:11px;align-items:center;padding:13px 15px;cursor:pointer;list-style:none}
+:root[data-theme="garden"] .garden-stock summary{min-height:78px;display:grid;grid-template-columns:minmax(0,1fr) fit-content(45%) 22px;gap:11px;align-items:center;padding:13px 15px;cursor:pointer;list-style:none}
 :root[data-theme="garden"] .garden-stock summary::-webkit-details-marker{display:none}
 :root[data-theme="garden"] .garden-stock summary h3{margin:0 0 3px;font-size:15px;line-height:1.3;overflow-wrap:anywhere}
-:root[data-theme="garden"] .garden-stock summary b{font-size:19px;color:var(--garden-gold);text-align:right;white-space:nowrap;line-height:1.25}
+:root[data-theme="garden"] .garden-stock summary b{min-width:0;font-size:19px;color:var(--garden-gold);text-align:right;white-space:normal;overflow-wrap:anywhere;line-height:1.25}
 :root[data-theme="garden"] .garden-stock summary p{margin:3px 0 0;font-size:12px;color:var(--garden-muted)}
 :root[data-theme="garden"] .garden-stock summary p.garden-stock-review{color:#e5cda0;font-weight:650}
 :root[data-theme="garden"] .garden-stock .garden-stock-detail{border-top:1px solid var(--garden-line);padding:10px 12px}
@@ -2369,7 +2372,7 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
  :root[data-theme="garden"] .garden-stats{gap:8px;padding:12px 10px}
  :root[data-theme="garden"] .garden-stats>div+div{padding-left:7px}
  :root[data-theme="garden"] .garden-stats small{font-size:10px}
- :root[data-theme="garden"] #view[data-page="shopping-list"] .shop li button[data-check]{min-height:56px;grid-template-columns:21px minmax(0,1fr) auto;grid-template-rows:auto auto;gap:2px 9px}
+ :root[data-theme="garden"] #view[data-page="shopping-list"] .shop li button[data-check]{min-height:56px;grid-template-columns:21px minmax(0,1fr) fit-content(35%);grid-template-rows:auto auto;gap:2px 9px}
  :root[data-theme="garden"] #view[data-page="shopping-list"] .shop .am{grid-column:2;grid-row:2;text-align:left}
  :root[data-theme="garden"] #view[data-page="shopping-list"] .shop .pr{grid-column:3;grid-row:1/span 2}
  :root[data-theme="garden"] #view[data-page="shopping-list"] .shop li button[data-check]::before{grid-row:1/span 2}
@@ -2928,11 +2931,11 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 <script src="analytics.js?v=20261231-v697"></script>
 <script src="packaging-data.js?v=1797949990"></script>
 <script src="pantry.js?v=1797949990"></script>
-<script src="stock-index-v585.js?v=20261230-v682"></script>
+<script src="stock-index-v585.js?v=20261231-v698"></script>
 <script src="atelier.js?v=20261231-v693"></script>
 <script src="monthly-packs.js?v=1797949990"></script>
 <script src="dish-photos.js?v=1797949990"></script>
 <script src="pack-photos.js?v=1797949990"></script>
-<script type="module" src="main-idb-bootstrap-v579.mjs" data-racion-main-bootstrap data-state-key="moy-racion-v1" data-app-src="app.js?v=20261231-v697"></script>
+<script type="module" src="main-idb-bootstrap-v579.mjs" data-racion-main-bootstrap data-state-key="moy-racion-v1" data-app-src="app.js?v=20261231-v698"></script>
 </body>
 </html>

@@ -176,15 +176,16 @@ const RacionStockIndex = (() => {
     availabilitySource:'manual_usable_today'});
    return {fridge:client.attachWeeklyLedger(r.fridge,ledger,cat),unknownAdded:false};
   }
-  const ledger=client.readWeeklyPantry(r.fridge,cat,today);let changed=false;
-  for(let i=0;i<ledger.lots.length;i++){
-   const l=ledger.lots[i];
-   if(l.id!==p.id||l.verified===true||!(l.g>1e-5))continue;
-   ledger.lots[i]=client.estimatePurchaseLot(cat,p.id,l.g,acquiredDay,l.lotId);
-   if(ledger.lots[i].dateSource!=='no_auto_expiry')ledger.lots[i].dateSource='manual_purchase_confirmed';
-   changed=true;
-  }
-  return changed?{fridge:client.attachWeeklyLedger(r.fridge,ledger,cat),unknownAdded:false}:r;
+  // A fresh-purchase assertion applies only to the newly increased mass.
+  // Never re-date older unknown or already verified lots of the same product.
+  if(!r.unknownAdded)return r;
+  const ledger=client.readWeeklyPantry(r.fridge,cat,today);
+  const added=ledger.lots.filter(l=>l.id===p.id&&l.lotId==='manual:'+eventId&&l.verified!==true&&l.g>1e-5);
+  if(added.length!==1)throw Error('Не удалось подтвердить новую покупку');
+  const i=ledger.lots.indexOf(added[0]);
+  ledger.lots[i]=client.estimatePurchaseLot(cat,p.id,added[0].g,acquiredDay,added[0].lotId);
+  if(ledger.lots[i].dateSource!=='no_auto_expiry')ledger.lots[i].dateSource='manual_purchase_confirmed';
+  return {fridge:client.attachWeeklyLedger(r.fridge,ledger,cat),unknownAdded:false};
  }
  return Object.freeze({catalog,active,archived,byId,norm,identityNorm,exact,exactSelection,identify,noIdHistoryConflict650,compatible,search,canonicalize,reidentifyLegacy,removeUnresolvedStock651,correctKnownUnit651,putStock});
 })();
