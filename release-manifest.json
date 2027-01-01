@@ -1,9 +1,9 @@
 {
-  "atelier.js": "6dafefca783c30e8e21b19d477cebdc665fa76f444e7ad4106f916a1658c2368",
-  "sw.js": "34e18b9ee0d4fa9b9d435520ef764167840dfff6917befcb70702ee6a3174978",
+  "atelier.js": "5d2a8f48f2c161dafcb7ff97c9e3c7fd010c52300f3df7c9fe8a3e4fafe19b9b",
+  "sw.js": "9fc23d792b3f092b61bec48477c0f817d0dd9cff5b5727f2e24ba7e5e889102a",
   "select.mjs": "cee317abf19fc3ba434422f701581f2aacd37dba663a1aba8afb288ff6d205f0",
   "analytics.js": "a5f448257f5d6ca95ff8104883d710801a6e9d9bbdc44af0e7da25497f3d0eee",
-  "index.html": "088c3a9b9501eee0364588719569a747c81e0d1f0c9c49fc9df040e85f89a0d8",
+  "index.html": "b9cbe0947ec833f44aa5f38c75cb52179c9de356b0288762c421d35cc5033c58",
   "main-idb-v579.mjs": "85aeaf44cae7eb54760ed0362a25f1b24cce093e7572d6cff06df387ad17fe93",
   "micro-hints-v236.mjs": "ab0b7deffcccb954a0b83afedb27505eceaee59f0c9115b7d9d0533cc51d4fd8",
   "weekly-client-v493.mjs": "e14555de70690cf6462e1779a5249858a4c03bdd459c77fb3fa217273b126b10",
@@ -87,5 +87,5 @@
   "candidate-v699/general-v27-binder-r3/binder.mjs": "fecf67c7d788ea6ece479b1f426ec22cda2d494bd27888a88b24a6c4d1f76012",
   "candidate-v699/general-v27-binder-r3/family.mjs": "f6ee4b01210a6bf267b958ca8603858c88fe6a86fc8c9610b5e1f55d479cee95",
   "candidate-v699/general-v27-binder-r3/prefix.mjs": "5a59b67b7e68631277fdc9ba04e2fff803289ca1354a1ebc56568916808ccf9f",
-  "originalMainCommit": "2c58cee78cf2ad5313b7d3fd2697f3de055ada8a"
+  "originalMainCommit": "67f9079223e2b9331b1d294ec9e61d6d24d32308"
 }
