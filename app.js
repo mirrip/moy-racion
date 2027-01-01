@@ -950,15 +950,18 @@ function weeklyActualReceiptProducts705(d){
  return {ids,invalid,scopeInvalid};
 }
 function weeklyActualDeficits705(context,id,offset,len){
- if(!context.coverageProof||context.componentIds.has(id)||context.pastUnconfirmedIds.has(id)||!Array.isArray(context.shortages))return null;
+ if(!context.coverageProof||context.componentIds.has(id)||!Array.isArray(context.shortages))return null;
  const days=new Map();for(const x of context.shortages){if(x?.id!==id)continue;if(!Number.isInteger(x.day)||x.day<offset||x.day>=len||!Number.isFinite(x.grams)||x.grams<=0)return null;days.set(x.day,(days.get(x.day)||0)+x.grams);}
+ // Qn only projects current/future meals; unresolved past consumption cannot erase a known future shortfall.
+ // Do not infer past consumption or assert fully covered while a prior meal remains unresolved.
+ if(!days.size&&context.pastUnconfirmedIds.has(id))return null;
  return [...days.entries()].sort((a,b)=>a[0]-b[0]).map(([day,grams])=>({day,grams}));
 }
 function weeklyActualRows705(common,original,store,d,context,offset,receiptValid=true){
  const p=common.i,deficits=receiptValid?weeklyActualDeficits705(context,p.id,offset,d.len):null,key=RacionPantry.key(p)+'|actual:';
  if(deficits===null)return [{...common,key:key+'review',missing:0,buy:0,count:0,pack:null,price:0,priceKnown:false,has:false,purchaseState:'verify',physicalCover:false,purchaseLabel:'Проверьте остаток',amt:'—',actualReconciled:true,actualProjectionUnverified:true}];
  if(!deficits.length)return [{...common,key:key+'covered',missing:0,buy:0,count:0,pack:null,price:0,priceKnown:true,has:true,purchaseState:'covered',physicalCover:true,purchaseLabel:'Есть дома / учтено',amt:'—',actualReconciled:true,actualDeficitGrams:0}];
- return deficits.map(({day,grams})=>{const due=day===offset,buy=due?grams:0,price=weeklyPurchaseEstimate(original,p,store,d,buy),display=weeklyPurchaseEstimate(original,p,store,d,grams);return {...common,key:key+day,need:grams,missing:buy,buy,count:0,pack:null,...price,displayPrice:display.price,displayPriceKnown:display.priceKnown,displayPlanPrice:display.priceKnown,has:false,purchaseState:due?'today':'future',physicalCover:false,purchaseLabel:(due?'Нужно ещё ':'Позже · нужно ')+stockAmount(grams,p),amt:stockAmount(grams,p),actualReconciled:true,actualDeficitGrams:grams,actualDay:day};});
+ return deficits.map(({day,grams})=>{const due=day===offset,buy=due?grams:0,price=weeklyPurchaseEstimate(original,p,store,d,buy),display=weeklyPurchaseEstimate(original,p,store,d,grams);return {...common,key:key+day,need:grams,missing:buy,buy,count:0,pack:null,...price,displayPrice:display.price,displayPriceKnown:display.priceKnown,displayPlanPrice:display.priceKnown,has:false,purchaseState:due?'today':'future',physicalCover:false,purchaseLabel:(context.pastUnconfirmedIds.has(p.id)?(due?'Нужно не менее ':'Позже · нужно не менее '):(due?'Нужно ещё ':'Позже · нужно '))+stockAmount(grams,p)+(day===deficits[0].day&&context.pastUnconfirmedIds.has(p.id)?' · прошлые приёмы не отмечены':''),amt:stockAmount(grams,p),actualReconciled:true,actualDeficitGrams:grams,actualDay:day};});
 }
 function weeklyRemainingPurchaseTotals(store=activeShopStore(),purchaseRows=null){
  if(foodPlanBlockedR10())return null;

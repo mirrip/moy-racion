@@ -1,14 +1,14 @@
 {
   "atelier.js": "6dafefca783c30e8e21b19d477cebdc665fa76f444e7ad4106f916a1658c2368",
-  "sw.js": "06074077ee80e032a75d230618a00e74195e599a3c8685bc78659f9e66448035",
+  "sw.js": "87377afca2d9d4b5567ce7c7897dd2a0a70212a51e0667d74af0858180e56206",
   "select.mjs": "cee317abf19fc3ba434422f701581f2aacd37dba663a1aba8afb288ff6d205f0",
   "analytics.js": "a5f448257f5d6ca95ff8104883d710801a6e9d9bbdc44af0e7da25497f3d0eee",
-  "index.html": "7d70db097fea5011a5389fcb2aab5a52ece8d0e936e1e6c0124236be64d8b717",
+  "index.html": "f15f9196455fa9f2cd078efe7e5ce0102fc1c9a395832a35864571c2666eedae",
   "main-idb-v579.mjs": "85aeaf44cae7eb54760ed0362a25f1b24cce093e7572d6cff06df387ad17fe93",
   "micro-hints-v236.mjs": "ab0b7deffcccb954a0b83afedb27505eceaee59f0c9115b7d9d0533cc51d4fd8",
   "weekly-client-v493.mjs": "e14555de70690cf6462e1779a5249858a4c03bdd459c77fb3fa217273b126b10",
   "confirmed-micro-v236.mjs": "6cac9276cd84a4aded67e73bdaf52cb6592bbd5fbd84d6ed90dfb760f2355e07",
-  "app.js": "7a3e2397828fa2eb88ada4f03f9184c01885d4f2b2550a74531d741843d6f83e",
+  "app.js": "909f98866b98d0c429781a15b0946259e6f6b8ee7d5cd2624f47c894cb1e8416",
   "main-idb-bootstrap-v579.mjs": "728f5b464c540b2cdb14a7103cf268e11eb6f1c6f9728ceb3106fa7425468d00",
   "candidate-v533/placement-dp-v533.mjs": "8f08962f069996765f48a999ae8e6275a39b8b6064fd532d16a602f5ee448ba2",
   "candidate-v533/risk-placement-v533.mjs": "d4a7c259f265a5f5d1514873ee91751c607f6a8360368f263bf00098e6cbca42",
@@ -87,5 +87,5 @@
   "candidate-v699/general-v27-binder-r3/binder.mjs": "fecf67c7d788ea6ece479b1f426ec22cda2d494bd27888a88b24a6c4d1f76012",
   "candidate-v699/general-v27-binder-r3/family.mjs": "f6ee4b01210a6bf267b958ca8603858c88fe6a86fc8c9610b5e1f55d479cee95",
   "candidate-v699/general-v27-binder-r3/prefix.mjs": "5a59b67b7e68631277fdc9ba04e2fff803289ca1354a1ebc56568916808ccf9f",
-  "originalMainCommit": "b6f058f59f25f2de56fa29cbe804e30fdcbd4e3b"
+  "originalMainCommit": "f41044d2068964382a61be2265e062a24670c709"
 }
