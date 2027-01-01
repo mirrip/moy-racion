@@ -3215,7 +3215,8 @@ function analyticsReferenceDish689(state,plan,day,index,slot){
   const valid=v=>v===null||Number.isFinite(v)&&v>=0;
   const keyOf=(o,k)=>has(o,k)?k:k==='vd'&&has(o,'d')?'d':null;
   const referenceValue=k=>{const x=product?.nutrients;if(k==='vd'&&has(x,'vd')&&has(x,'d')&&x.vd!==x.d)return undefined;const pk=keyOf(x,k);return pk===null?undefined:x[pk];};
-  const exactReference=matching&&f.compositionVersion===V71Settings.version&&product&&sameName(g.name,product.name)&&sameName(product.name,active?.name)&&analyticsMicroVectorDegenerate711(prior,microKeys)&&[...microKeys].some(k=>{const v=referenceValue(k);return Number.isFinite(v)&&v>0;});
+  const exactIdentity=matching&&f.compositionVersion===V71Settings.version&&product&&sameName(g.name,product.name)&&sameName(product.name,active?.name);
+  const exactReference=exactIdentity&&analyticsMicroVectorDegenerate711(prior,microKeys)&&[...microKeys].some(k=>{const v=referenceValue(k);return Number.isFinite(v)&&v>0;});
   let n=null;const unverified=new Set(Array.isArray(g.unverifiedNutrients)?g.unverifiedNutrients:[]);
   for(const k of keys){
    const own=has(prior,k)?prior[k]:k==='vd'&&has(prior,'d')?prior.d:undefined;
@@ -3223,11 +3224,23 @@ function analyticsReferenceDish689(state,plan,day,index,slot){
    const pk=keyOf(product?.nutrients,k),candidate=pk===null?undefined:product.nutrients[pk];
    if(exactReference&&microKeys.has(k)){
     const refValue=referenceValue(k),replacement=valid(refValue)?refValue:null;
-    if(own!==replacement){if(!n)n={...prior};n[k]=replacement;if(Number.isFinite(replacement)&&replacement>0)repairedKeys.add(k);else if(own===0&&replacement===null)unknownRepairKeys.add(k);if(product.unverifiedNutrients?.includes(k)||product.unverifiedNutrients?.includes(pk))unverified.add(k);}
+    if(own!==replacement){if(!n)n={...prior};n[k]=replacement;if(k==='vd'&&has(prior,'d'))n.d=replacement;if(Number.isFinite(replacement)&&replacement>0)repairedKeys.add(k);else if(own===0&&replacement===null)unknownRepairKeys.add(k);if(product.unverifiedNutrients?.includes(k)||product.unverifiedNutrients?.includes(pk))unverified.add(k);}
     continue;
    }
+   // For a mixed current vector, recover only a genuinely missing/null micronutrient.
+   // Explicit zero, finite positive, conflicting aliases or conflicting bound reference
+   // remain untouched. This is a display-only estimate, not a strict value or a norm.
+   const bound=r?.nutrients;
+   const mixedAliasConflict=currentBound&&k==='vd'&&[prior,bound,product?.nutrients].some(x=>has(x,'vd')&&has(x,'d')&&x.vd!==x.d);
+   if(mixedAliasConflict)continue; // do not fall through to a conflicting legacy/source alias
+   if(exactIdentity&&microKeys.has(k)&&(own===null||own===undefined)){
+    const refValue=referenceValue(k),sourceKey=keyOf(bound,k),stored=sourceKey===null?undefined:bound[sourceKey];
+    if(Number.isFinite(refValue)&&refValue>0&&(stored===undefined||stored===null||stored===refValue)){
+     if(!n)n={...prior};n[k]=refValue;if(k==='vd'&&has(prior,'d'))n.d=refValue;repairedKeys.add(k);if(product.unverifiedNutrients?.includes(k)||product.unverifiedNutrients?.includes(pk))unverified.add(k);continue;
+    }
+   }
    // Old flattened zero/null values are not proof of absence. A current authoritative
-   // exact-ID reference may show a positive estimate, but never override a value
+   // exact-ID reference may show a positive estimate, but never override a known value
    // in a currently bound forecast or a previously known positive amount.
    const legacyReplacement=!currentBound&&legacyIdentity&&Number.isFinite(candidate)&&candidate>0&&
       (own===null||own===0);

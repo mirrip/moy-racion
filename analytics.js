@@ -130,8 +130,12 @@ const RacionAnalytics = (() => {
       for(const n of data.nutrients){
         const k=n.id;if(macroDisplayKeys612.has(k))continue;
         const old=rowDisplay612(p,k),next=refs[k];
-        const legacyZero=(allowLegacyZeros===true||allowLegacyZeros instanceof Set&&allowLegacyZeros.has(k))&&old[1]&&old[0]===0&&rowDisplay612({...q},k)[0]===0&&next?.[3]&&next[0]>0;
-        if((!old[1]||legacyZero)&&next?.[1]&&finite(next[0])&&next[0]>=0){ref[k]=[next[0],true,!!next[2],true];filled=true;}
+        const strictNow=rowDisplay612({...q},k);
+        const legacyZero=(allowLegacyZeros===true||allowLegacyZeros instanceof Set&&allowLegacyZeros.has(k))&&old[1]&&old[0]===0&&strictNow[0]===0&&next?.[3]&&next[0]>0;
+        // A proven mixed-vector repair can extend the exact same historical lower bound,
+        // but only with complete reference coverage; never replace a complete saved value.
+        const repairedPartial=allowLegacyZeros instanceof Set&&allowLegacyZeros.has(k)&&old[1]&&old[2]&&old[0]>0&&strictNow[1]&&strictNow[2]&&strictNow[0]===old[0]&&next?.[1]&&next[3]&&!next[2]&&finite(next[0])&&next[0]>old[0];
+        if((!old[1]||legacyZero||repairedPartial)&&next?.[1]&&finite(next[0])&&next[0]>=0){ref[k]=[next[0],true,!!next[2],true];filled=true;}
         else if(unknownRepairKeys instanceof Set&&unknownRepairKeys.has(k)&&old[1]&&old[0]===0&&rowDisplay612({...q},k)[0]===0&&next?.[3]&&(!next[1]||next[2]&&next[0]===0)){ref[k]=[0,false,true,true];filled=true;}
       }
       referenceRows612.set(row,ref);Object.defineProperty(people,id,{value:row,enumerable:true,writable:true,configurable:true});
