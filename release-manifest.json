@@ -1,14 +1,14 @@
 {
   "atelier.js": "5d2a8f48f2c161dafcb7ff97c9e3c7fd010c52300f3df7c9fe8a3e4fafe19b9b",
-  "sw.js": "9fc23d792b3f092b61bec48477c0f817d0dd9cff5b5727f2e24ba7e5e889102a",
+  "sw.js": "7f51a58142cd9c538d3d48fe8c4b2f077807b317cca7cb1cdc4312d244ac27fe",
   "select.mjs": "cee317abf19fc3ba434422f701581f2aacd37dba663a1aba8afb288ff6d205f0",
-  "analytics.js": "a5f448257f5d6ca95ff8104883d710801a6e9d9bbdc44af0e7da25497f3d0eee",
-  "index.html": "b9cbe0947ec833f44aa5f38c75cb52179c9de356b0288762c421d35cc5033c58",
+  "analytics.js": "4106ec90b93dfc28e2022b6796090b383fda321ccebdf32b42d1cfd55936bb86",
+  "index.html": "5f675b1de902cbc1620ab49479b2b1acdcbcdfd4698aa19e181349bd9571b0c6",
   "main-idb-v579.mjs": "85aeaf44cae7eb54760ed0362a25f1b24cce093e7572d6cff06df387ad17fe93",
   "micro-hints-v236.mjs": "ab0b7deffcccb954a0b83afedb27505eceaee59f0c9115b7d9d0533cc51d4fd8",
   "weekly-client-v493.mjs": "e14555de70690cf6462e1779a5249858a4c03bdd459c77fb3fa217273b126b10",
   "confirmed-micro-v236.mjs": "6cac9276cd84a4aded67e73bdaf52cb6592bbd5fbd84d6ed90dfb760f2355e07",
-  "app.js": "6b391b97198ae8907e0c3d8f58f5469f5231548278943defdcc2909f782b1abb",
+  "app.js": "45f0168aeafa993058b569991f98eeecfd45d5aeab2674e540a0e49ae0000388",
   "main-idb-bootstrap-v579.mjs": "728f5b464c540b2cdb14a7103cf268e11eb6f1c6f9728ceb3106fa7425468d00",
   "candidate-v533/placement-dp-v533.mjs": "8f08962f069996765f48a999ae8e6275a39b8b6064fd532d16a602f5ee448ba2",
   "candidate-v533/risk-placement-v533.mjs": "d4a7c259f265a5f5d1514873ee91751c607f6a8360368f263bf00098e6cbca42",
@@ -87,5 +87,5 @@
   "candidate-v699/general-v27-binder-r3/binder.mjs": "fecf67c7d788ea6ece479b1f426ec22cda2d494bd27888a88b24a6c4d1f76012",
   "candidate-v699/general-v27-binder-r3/family.mjs": "f6ee4b01210a6bf267b958ca8603858c88fe6a86fc8c9610b5e1f55d479cee95",
   "candidate-v699/general-v27-binder-r3/prefix.mjs": "5a59b67b7e68631277fdc9ba04e2fff803289ca1354a1ebc56568916808ccf9f",
-  "originalMainCommit": "67f9079223e2b9331b1d294ec9e61d6d24d32308"
+  "originalMainCommit": "aa24987552a34f61bf18a08b8410bbc7ecb7db7a"
 }

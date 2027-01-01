@@ -116,7 +116,7 @@ const RacionAnalytics = (() => {
     }
     return result;
   }
-  function overlayMissing612(previous,candidate,allowLegacyZeros=false){
+  function overlayMissing612(previous,candidate,allowLegacyZeros=false,unknownRepairKeys=null){
     if(previous?.date!==candidate?.date||previous?.meals!==candidate?.meals)return null;
     const ids=Object.keys(previous.people||{});
     if(!ids.length||ids.length!==Object.keys(candidate.people||{}).length)return null;
@@ -130,8 +130,9 @@ const RacionAnalytics = (() => {
       for(const n of data.nutrients){
         const k=n.id;if(macroDisplayKeys612.has(k))continue;
         const old=rowDisplay612(p,k),next=refs[k];
-        const legacyZero=allowLegacyZeros===true&&old[1]&&old[0]===0&&rowDisplay612({...q},k)[0]===0&&next?.[3]&&next[0]>0;
+        const legacyZero=(allowLegacyZeros===true||allowLegacyZeros instanceof Set&&allowLegacyZeros.has(k))&&old[1]&&old[0]===0&&rowDisplay612({...q},k)[0]===0&&next?.[3]&&next[0]>0;
         if((!old[1]||legacyZero)&&next?.[1]&&finite(next[0])&&next[0]>=0){ref[k]=[next[0],true,!!next[2],true];filled=true;}
+        else if(unknownRepairKeys instanceof Set&&unknownRepairKeys.has(k)&&old[1]&&old[0]===0&&rowDisplay612({...q},k)[0]===0&&next?.[3]&&(!next[1]||next[2]&&next[0]===0)){ref[k]=[0,false,true,true];filled=true;}
       }
       referenceRows612.set(row,ref);Object.defineProperty(people,id,{value:row,enumerable:true,writable:true,configurable:true});
     }

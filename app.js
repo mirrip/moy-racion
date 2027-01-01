@@ -2121,12 +2121,15 @@ function transportChoice(){
 function rememberTransport(mode){
  try{localStorage.setItem(TRANSPORT_KEY,JSON.stringify({mode,until:Date.now()+(mode==='relay'?12:24)*3600000}));}catch{}
 }
+// Private display-only read token; the remote endpoint still receives the normal access key/device.
+const analyticsReferenceRead711=Symbol('analytics-reference-read');
 const Server = {
   on: () => MINI_APP||!!S.settings.serverUrl,
   base: () => MINI_APP?DEFAULT_SERVER:S.settings.serverUrl.trim().replace(/\/$/, ''),
   relay: () => /^https:\/\/script\.google(usercontent)?\.com\/macros\//.test(Server.base()),
   async call(path, body, opts = {}) {
-    if(['/v1/weekly/plan','/v1/product-catalog'].includes(path)&&!weeklyCapabilityActive())throw new ApiError('weekly_feature_unavailable');
+    const analyticsRead=path==='/v1/product-catalog'&&opts.analyticsReference711===analyticsReferenceRead711&&opts.keyed!==false&&opts.get!==true&&!!body&&typeof body==='object'&&!Array.isArray(body)&&Object.keys(body).length===0&&hasAccessCredential();
+    if(['/v1/weekly/plan','/v1/product-catalog'].includes(path)&&!weeklyCapabilityActive()&&!analyticsRead)throw new ApiError('weekly_feature_unavailable');
     const keyed=opts.keyed!==false,t0=performance.now(),owner=S,identity=apiIdentity(),current=()=>S===owner&&apiIdentity()===identity;
     if(keyed&&MINI_APP&&!telegramSession)throw new ApiError('miniapp_session_expired','Откройте приложение заново из Telegram.');
     const req=keyed?Object.assign({},body||{},MINI_APP?{miniapp_session:telegramSession.token}:{key:S.settings.accessKey,device:deviceId()}):body;
@@ -2167,10 +2170,10 @@ const Server = {
       throw error;}
     if(!current())throw staleRequest();
     if(!opts.quiet)logApi(path, req, j, t0, res.status);
-    if(j?.ok===true&&res.ok===true){if(['/v1/key','/v1/product-catalog'].includes(path)&&usedMode&&(preferred||this.base()===OLD_SERVER))weeklyReadTransport={identity,mode:usedMode,at:Date.now()};return j;}
+    if(j?.ok===true&&res.ok===true){if(!analyticsRead&&['/v1/key','/v1/product-catalog'].includes(path)&&usedMode&&(preferred||this.base()===OLD_SERVER))weeklyReadTransport={identity,mode:usedMode,at:Date.now()};return j;}
     const code = (j?.ok===false && j.error) || 'server_error';
-    if (code === 'rate_limited' && path!=='/v1/weekly/plan' && !opts.retried) { await sleep(Math.min(10, +j.retry_after || 2) * 1000); if(!current())throw staleRequest();return this.call(path, body, Object.assign({}, opts, {retried: true})); }
-    if (code === 'server_error' && (res.status >= 500 || this.relay()) && safe && !opts.retried) return this.call(path, body, Object.assign({}, opts, {retried: true})); // разовый сбой сети между Cloudflare и сервером
+    if (code === 'rate_limited' && path!=='/v1/weekly/plan' && !opts.retried&&!analyticsRead) { await sleep(Math.min(10, +j.retry_after || 2) * 1000); if(!current())throw staleRequest();return this.call(path, body, Object.assign({}, opts, {retried: true})); }
+    if (code === 'server_error' && (res.status >= 500 || this.relay()) && safe && !opts.retried&&!analyticsRead) return this.call(path, body, Object.assign({}, opts, {retried: true})); // разовый сбой сети между Cloudflare и сервером
     if(KEY_ERRORS.includes(code)){weeklyCapability=null;weeklyReadTransport=null;}
     if (KEY_ERRORS.includes(code)) S.access = Object.assign({}, S.access || {}, {error: code, until: j.until || (S.access && S.access.until), checkedAt: Date.now()});
     if(MINI_APP&&['miniapp_session_expired','miniapp_paid_required','expired','blocked'].includes(code)){telegramGate=code;telegramSession=null;}
@@ -3146,6 +3149,12 @@ const MACRO_KEYS_525=['kcal','p','f','c'],validInterval525=x=>!!x&&MACRO_KEYS_52
 function menuDayIntervals525(day,personIds){if(!Array.isArray(day?.slots)||!Array.isArray(personIds)||!personIds.length)return null;const slots=day.slots.filter(s=>s&&!s.unsafe&&s.status!=='skipped');if(!slots.length)return null;const result=Object.fromEntries(personIds.map(id=>[id,{min:Object.fromEntries(MACRO_KEYS_525.map(k=>[k,0])),max:Object.fromEntries(MACRO_KEYS_525.map(k=>[k,0]))}]));for(const s of slots){let ids;try{ids=JSON.parse(s.dish.weeklyFactors.profile).people.map(p=>p.id);}catch{return null;}if(!Array.isArray(s.macroIntervals525)||ids.length!==s.macroIntervals525.length||new Set(ids).size!==ids.length)return null;for(const id of personIds){const x=s.macroIntervals525[ids.indexOf(id)];if(!validInterval525(x))return null;for(const k of MACRO_KEYS_525){result[id].min[k]+=x.min[k];result[id].max[k]+=x.max[k];}}}return result;}
 function periodMacroIntervals525(menu,dates,selected){let covered=0,min=Object.fromEntries(MACRO_KEYS_525.map(k=>[k,0])),max={...min};for(const date of dates){const d=menu[date],ids=selected==='all'?Object.keys(d?.people||{}).filter(id=>d.people[id].filled!==0):[selected];if(!ids.length||ids.some(id=>!validInterval525(d?.macroIntervals525?.[id])))continue;covered++;for(const id of ids)for(const k of MACRO_KEYS_525){min[k]+=d.macroIntervals525[id].min[k];max[k]+=d.macroIntervals525[id].max[k];}}return {covered,total:dates.length,min,max};}
 
+// Only a wholly empty micronutrient dictionary can be repaired from the exact current reference.
+function analyticsMicroVectorDegenerate711(dict,keys){
+ if(dict!=null&&(typeof dict!=='object'||Array.isArray(dict)))return false;
+ if(dict&&Object.hasOwn(dict,'vd')&&Object.hasOwn(dict,'d')&&dict.vd!==dict.d)return false;
+ return [...keys].every(k=>{const v=dict&&Object.hasOwn(dict,k)?dict[k]:k==='vd'&&dict&&Object.hasOwn(dict,'d')?dict.d:undefined;return v===undefined||v===null||v===0;});
+}
 function analyticsReferenceDish689(state,plan,day,index,slot){
  const d=day?.slots?.[slot]?.dish,sl=day?.slots?.[slot],f=state.weeklyForecast;
  if(!d||!Array.isArray(d.ing)||!d.ing.length||plan!==state.plan||!Number.isInteger(index)||!Number.isInteger(slot)||plan.days?.[index]!==day)return d;
@@ -3155,7 +3164,7 @@ function analyticsReferenceDish689(state,plan,day,index,slot){
  const matching=typeof req==='string'&&!!req&&f?.requestId===req&&f.start===plan.start&&f.physicalQualified===true&&f.meals===plan.meals&&f.len===plan.len&&sl.weekRequestId===req&&ref?.weekRequestId===req&&d.weeklyFactors?.id===req&&d.weeklyFactors?.slot===slot&&typeof f.profileSignature==='string'&&!!f.profileSignature&&d.weeklyFactors?.profile===f.profileSignature&&Array.isArray(d.weeklyFactors?.values)&&Array.isArray(sl.plannedFactors)&&Array.isArray(ref.plannedFactors)&&d.weeklyFactors.values.length===sl.plannedFactors.length&&sl.plannedFactors.length===ref.plannedFactors.length&&sl.plannedFactors.length>0&&sl.plannedFactors.every((v,j)=>Number.isFinite(v)&&v>0&&v===ref.plannedFactors[j]&&v===d.weeklyFactors.values[j])&&typeof d.id==='string'&&!!d.id&&rd?.id===d.id&&Array.isArray(rd.ing)&&rd.ing.length===d.ing.length&&d.ing.every((g,j)=>rd.ing[j]?.id===g.id&&rd.ing[j].g===g.g);
  const cat=analyticsDisplayCatalog696(state,plan),byId=new Map(),duplicate=new Set(),activeIds=new Map(RacionStockIndex.active.map(p=>[p.id,p]));
  if(cat?.version===V71Settings.version&&Array.isArray(cat.products))for(const p of cat.products){if(byId.has(p?.id))duplicate.add(p.id);else byId.set(p?.id,p);}
- const keys=RacionAnalytics.data.nutrients.map(n=>n.id).filter(k=>k!=='met_cys'&&k!=='phe_tyr');
+ const keys=RacionAnalytics.data.nutrients.map(n=>n.id).filter(k=>k!=='met_cys'&&k!=='phe_tyr'),microKeys=new Set(RacionAnalytics.data.nutrients.filter(n=>n.group==='vitamin'||n.group==='mineral').map(n=>n.id)),repairedKeys=new Set(),unknownRepairKeys=new Set();
  let changed=false;
  const ing=d.ing.map((g,j)=>{
   const prior=g.nutrients||{},p=byId.get(g.id),r=activeIds.has(g.id)&&(!p||!Object.hasOwn(p,'status')||p.status==='ok')&&matching&&f.compositionVersion===V71Settings.version?rd.ing[j]:null;
@@ -3168,11 +3177,18 @@ function analyticsReferenceDish689(state,plan,day,index,slot){
   const has=(o,k)=>dict(o)&&Object.hasOwn(o,k);
   const valid=v=>v===null||Number.isFinite(v)&&v>=0;
   const keyOf=(o,k)=>has(o,k)?k:k==='vd'&&has(o,'d')?'d':null;
+  const referenceValue=k=>{const x=product?.nutrients;if(k==='vd'&&has(x,'vd')&&has(x,'d')&&x.vd!==x.d)return undefined;const pk=keyOf(x,k);return pk===null?undefined:x[pk];};
+  const exactReference=matching&&f.compositionVersion===V71Settings.version&&product&&sameName(g.name,product.name)&&sameName(product.name,active?.name)&&analyticsMicroVectorDegenerate711(prior,microKeys)&&[...microKeys].some(k=>{const v=referenceValue(k);return Number.isFinite(v)&&v>0;});
   let n=null;const unverified=new Set(Array.isArray(g.unverifiedNutrients)?g.unverifiedNutrients:[]);
   for(const k of keys){
    const own=has(prior,k)?prior[k]:k==='vd'&&has(prior,'d')?prior.d:undefined;
    const currentBound=matching&&f.compositionVersion===V71Settings.version;
    const pk=keyOf(product?.nutrients,k),candidate=pk===null?undefined:product.nutrients[pk];
+   if(exactReference&&microKeys.has(k)){
+    const refValue=referenceValue(k),replacement=valid(refValue)?refValue:null;
+    if(own!==replacement){if(!n)n={...prior};n[k]=replacement;if(Number.isFinite(replacement)&&replacement>0)repairedKeys.add(k);else if(own===0&&replacement===null)unknownRepairKeys.add(k);if(product.unverifiedNutrients?.includes(k)||product.unverifiedNutrients?.includes(pk))unverified.add(k);}
+    continue;
+   }
    // Old flattened zero/null values are not proof of absence. A current authoritative
    // exact-ID reference may show a positive estimate, but never override a value
    // in a currently bound forecast or a previously known positive amount.
@@ -3189,7 +3205,7 @@ function analyticsReferenceDish689(state,plan,day,index,slot){
   if(!n)return g;changed=true;return {...g,nutrients:n,unverifiedNutrients:[...unverified]};
  });
  if(!changed)return d;
- return {...d,ing:ing.map(g=>g.nutrients==null?{...g,nutrients:{}}:g),nutrientsFromProducts:true};
+ return {...d,ing:ing.map(g=>g.nutrients==null?{...g,nutrients:{}}:g),nutrientsFromProducts:true,analyticsMicroRepair711:[...repairedKeys],analyticsMicroUnknownRepair711:[...unknownRepairKeys]};
 }
 function analyticsSnapshot(plan, day, i, current, previous=null,historyAddons=null,displayOnly=false) {
   const pat = PATTERNS[plan.meals];
@@ -3238,9 +3254,10 @@ function analyticsActivePastReference693(plan,day,i,date,previous){
   }
   if(!day.slots.some(sl=>sl&&!sl.unsafe&&sl.status!=='skipped'))return null;
   const candidate=analyticsSnapshot(plan,day,i,true,previous,null,true);
+  const repairedKeys=new Set(),unknownRepairKeys=new Set();if(f?.compositionVersion===V71Settings.version)for(const [j,sl] of day.slots.entries())if(sl&&!sl.unsafe&&sl.status!=='skipped'){const ref=analyticsReferenceDish689(S,plan,day,i,j);if(ref!==sl.dish){for(const k of ref?.analyticsMicroRepair711||[])repairedKeys.add(k);for(const k of ref?.analyticsMicroUnknownRepair711||[])unknownRepairKeys.add(k);}}
   // A past open menu is not confirmed consumption. Keep strict historical values,
   // targets and flags intact; supplement only missing amounts as current-plan estimates.
-  return typeof RacionAnalytics.overlayMissing612==='function'?RacionAnalytics.overlayMissing612(previous,candidate,!(f&&f.compositionVersion===V71Settings.version)):null;
+  return typeof RacionAnalytics.overlayMissing612==='function'?RacionAnalytics.overlayMissing612(previous,candidate,!(f&&f.compositionVersion===V71Settings.version)?true:repairedKeys,unknownRepairKeys):null;
  }catch{return null;}
 }
 function analyticsMenuDays() {
@@ -3511,19 +3528,21 @@ function analyticsPartialReference696(c,microOnly=false,prior=false){
    const key=Object.hasOwn(n,k)?k:k==='vd'&&Object.hasOwn(n,'d')?'d':null;
    if(key===null)continue;const v=n[key];
    if(v!==null&&(!Number.isFinite(v)||v<0))continue;
-   nutrients[k]=v;if(micros.has(k))hasMicro=true;
+   nutrients[k]=v;if(micros.has(k)&&Number.isFinite(v)&&v>0)hasMicro=true;
   }
-  if(Object.keys(nutrients).length)productRows.push({id:p.id,name:p.name,status:'ok',nutrients,unverifiedNutrients:Array.isArray(p.unverifiedNutrients)?[...new Set(p.unverifiedNutrients.map(k=>k==='d'?'vd':k).filter(k=>Object.hasOwn(nutrients,k)))]:[]});
+  if(Object.keys(nutrients).length&&(!microOnly||Object.values(nutrients).some(v=>Number.isFinite(v)&&v>0)))productRows.push({id:p.id,name:p.name,status:'ok',nutrients,unverifiedNutrients:Array.isArray(p.unverifiedNutrients)?[...new Set(p.unverifiedNutrients.map(k=>k==='d'?'vd':k).filter(k=>Object.hasOwn(nutrients,k)))]:[]});
  }
  return productRows.length&&(!microOnly||hasMicro)?{version:c.version,products:productRows}:null;
 }
 function analyticsMergeReference696(previous,next){
  const fresh=analyticsPartialReference696(next,true);
  if(!fresh)return null;
- const base=analyticsPartialReference696(previous,false,true),byId=new Map((base?.products||[]).map(p=>[p.id,p]));
+ const base=analyticsPartialReference696(previous,false,true),byId=new Map((base?.products||[]).map(p=>[p.id,p])),microKeys=new Set(RacionAnalytics.data.nutrients.filter(n=>n.group==='vitamin'||n.group==='mineral').map(n=>n.id));
  for(const row of fresh.products){
   const old=byId.get(row.id);
-  byId.set(row.id,old?{...row,nutrients:{...old.nutrients,...row.nutrients},unverifiedNutrients:[...new Set([...old.unverifiedNutrients,...row.unverifiedNutrients])]}:row);
+  // Partial fresh values must not turn old empty placeholders into known individual zeros.
+  const keepOld=old&&analyticsMicroVectorDegenerate711(old.nutrients,microKeys)?{nutrients:Object.fromEntries(Object.entries(old.nutrients).filter(([k])=>!microKeys.has(k)&&k!=='d')),unverifiedNutrients:old.unverifiedNutrients.filter(k=>!microKeys.has(k)&&k!=='d')}:old;
+  byId.set(row.id,keepOld?{...row,nutrients:{...keepOld.nutrients,...row.nutrients},unverifiedNutrients:[...new Set([...keepOld.unverifiedNutrients,...row.unverifiedNutrients])]}:row);
  }
  return {version:fresh.version,products:[...byId.values()]};
 }
@@ -3532,11 +3551,12 @@ function analyticsCatalogReady693(c){
  const byId=new Map(),keys=RacionAnalytics.data.nutrients.filter(n=>n.group==='vitamin'||n.group==='mineral').map(n=>n.id);
  for(const p of c.products){if(typeof p?.id!=='string'||!p.id||byId.has(p.id))return false;byId.set(p.id,p);}
  const nameNorm=x=>typeof x==='string'?x.trim().toLocaleLowerCase('ru-RU'):'';
+ const positiveMicro=new Set();
  return keys.length>0&&RacionStockIndex.active.every(({id,name})=>{
   const p=byId.get(id),n=p?.nutrients,canonical=nameNorm(name);
-  if(!p||!(p.status==='ok'||!Object.hasOwn(p,'status')&&!!canonical&&nameNorm(p.name)===canonical)||!n||typeof n!=='object'||Array.isArray(n))return false;
-  return keys.every(k=>{const key=Object.hasOwn(n,k)?k:k==='vd'&&Object.hasOwn(n,'d')?'d':null;return key!==null&&(n[key]===null||Number.isFinite(n[key])&&n[key]>=0);});
- });
+  if(!p||!canonical||nameNorm(p.name)!==canonical||Object.hasOwn(p,'status')&&p.status!=='ok'||!n||typeof n!=='object'||Array.isArray(n)||Object.hasOwn(n,'vd')&&Object.hasOwn(n,'d')&&n.vd!==n.d)return false;
+  return keys.every(k=>{const key=Object.hasOwn(n,k)?k:k==='vd'&&Object.hasOwn(n,'d')?'d':null;if(key!==null&&Number.isFinite(n[key])&&n[key]>0)positiveMicro.add(k);return key!==null&&(n[key]===null||Number.isFinite(n[key])&&n[key]>=0);});
+ })&&keys.every(k=>positiveMicro.has(k));
 }
 function analyticsCatalogHydrate693(){
  if(typeof navigator==='object'&&navigator.onLine===false)return;
@@ -3552,14 +3572,10 @@ function analyticsCatalogHydrate693(){
  const previous=owner.productCatalog;
  let task;
  task=(async()=>{
-  if(!weeklyCapabilityActive()){
-   const j=await Server.call('/v1/key',{}, {quiet:true});
-   if(!current()||!weeklyCapabilityMatches(j))return false;
-   weeklyCapability={identity,version:j.weekly_catalog_version};
-  }
   if(!current()||analyticsCatalogReady693(S.productCatalog))return false;
-  // Request the full authenticated reference, not unchanged against a deficient local copy.
-  const j=await Server.call('/v1/product-catalog',{}, {timeout:10000,quiet:true});
+  // The key-authenticated catalog endpoint may be available even when weekly solve is not.
+  // This read does not grant weekly capability or replace the operational catalog.
+  const j=await Server.call('/v1/product-catalog',{}, {timeout:10000,quiet:true,analyticsReference711:analyticsReferenceRead711});
   if(!current()||verifiedBusy||S.productCatalog!==previous)return false;
   const catalog={version:j.version,products:j.products};
   if(!analyticsCatalogReady693(catalog)){
@@ -3568,11 +3584,10 @@ function analyticsCatalogHydrate693(){
    analyticsCatalogDisplay696={owner,identity,plan,base:previous,catalog:partial};
    return true;
   }
-  const applied=await verifiedMutation(()=>{
-   if(!current()||S.productCatalog!==previous)throw staleRequest();
-   S.productCatalog=catalog;return true;
-  });
-  return applied===true;
+  const reference=analyticsMergeReference696(previous,catalog);
+  if(!reference)return false;
+  analyticsCatalogDisplay696={owner,identity,plan,base:previous,catalog:reference};
+  return true;
  })().catch(error=>{
   if(attempt.count===1&&current()&&S.productCatalog===previous&&analyticsTransientRead697.has(error))attempt.retryable=true;
   return false;
