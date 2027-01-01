@@ -3090,10 +3090,9 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 :root #view[data-page="analytics"] .analytics-no-norm720{
  position:absolute;right:9px;top:10px;z-index:3;white-space:nowrap;color:#f0bb83;font:550 10px/1.2 var(--body);
 }
-:root #view[data-page="analytics"] .analytics-chart-frame671[data-chart-mode720="raw"]{
- --analytics-axis671:5px;
-}
-:root #view[data-page="analytics"] .analytics-chart-frame671[data-chart-mode720="raw"]>.analytics-chart-grid671{display:none;}
+/* V725 raw charts share the same plot guides and geometry as normalized charts.
+   The unlabeled horizontal guides indicate relative visual height only. */
+:root #view[data-page="analytics"] .analytics-chart-frame671[data-chart-mode720="raw"]>.analytics-chart-grid671 .analytics-grid-line671>span{display:none;}
 :root:is([data-theme],:not([data-theme])) #view[data-page="analytics"] .analytics-dynamics664 .analytics-week-point664[data-trend-color720="green"]>.trend-track>i{
  background:linear-gradient(180deg,#b3e1b4,#62b484 48%,#367d5b);
 }
@@ -3727,10 +3726,10 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 <script src="packaging-data.js?v=1797949990"></script>
 <script src="pantry.js?v=1797949990"></script>
 <script src="stock-index-v585.js?v=20270101-v710"></script>
-<script src="atelier.js?v=20270102-v724"></script>
+<script src="atelier.js?v=20270102-v725"></script>
 <script src="monthly-packs.js?v=1797949990"></script>
 <script src="dish-photos.js?v=1797949990"></script>
 <script src="pack-photos.js?v=1797949990"></script>
-<script type="module" src="main-idb-bootstrap-v579.mjs?v=20261231-v701" data-racion-main-bootstrap data-state-key="moy-racion-v1" data-app-src="app.js?v=20270102-v724"></script>
+<script type="module" src="main-idb-bootstrap-v579.mjs?v=20261231-v701" data-racion-main-bootstrap data-state-key="moy-racion-v1" data-app-src="app.js?v=20270102-v725"></script>
 </body>
 </html>
