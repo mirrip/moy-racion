@@ -138,7 +138,7 @@ globalThis.RacionAtelier=(()=>{
   const valid=items.filter(x=>Number.isFinite(x.value)&&x.value>0),sum=valid.reduce((n,x)=>n+x.value,0);
   if(!valid.length||!Number.isFinite(sum)||sum<=0)return '';
   const denominator=Number.isFinite(total)&&total>=sum?total:sum,closed=sum===denominator,turn=2*Math.PI;
-  const ro=49,ri=39,r=44,seam=1.4/r,round=1.05;
+  const ro=49,ri=39,r=44,seam=1.4/r,round=2.4;
   const attr=x=>'class="analytics-ring-sector722" data-ring-tone722="'+esc(x.key)+'" data-ring-share722="'+(100*x.value/denominator)+'"';
   if(valid.length===1&&closed){const x=valid[0];return '<circle '+attr(x)+' cx="50" cy="50" r="44" fill="none" stroke="'+esc(x.color)+'" stroke-width="10"/>';}
   const spans=valid.map(x=>turn*x.value/denominator);
@@ -151,7 +151,7 @@ globalThis.RacionAtelier=(()=>{
    const prev=i?spans[i-1]:closed?spans.at(-1):0,next=i+1<spans.length?spans[i+1]:closed?spans[0]:0;
    const start=before+gap(prev,span)/2,end=offset-gap(span,next)/2,width=end-start;
    if(!(width>0))return '';
-   const corner=Math.min(round,.22*ri*width),outer=corner/ro,inner=corner/ri;
+   const corner=Math.min(round,.27*ri*width),outer=corner/ro,inner=corner/ri;
    const path='M '+xy(ro,start+outer)+' A 49 49 0 '+(width-2*outer>Math.PI?1:0)+' 1 '+xy(ro,end-outer)
     +' Q '+xy(ro,end)+' '+xy(ro-corner,end)+' L '+xy(ri+corner,end)+' Q '+xy(ri,end)+' '+xy(ri,end-inner)
     +' A 39 39 0 '+(width-2*inner>Math.PI?1:0)+' 0 '+xy(ri,start+inner)+' Q '+xy(ri,start)+' '+xy(ri+corner,start)
@@ -239,16 +239,16 @@ globalThis.RacionAtelier=(()=>{
   };
   const grid671='<div class="analytics-chart-grid671" aria-hidden="true">'+[90,75,50,25,15].map(p=>'<div class="analytics-grid-line671" style="--analytics-grid-top671:'+(100-p)+'%"><span>'+p+'%</span><span>'+p+'%</span></div>').join('')+'</div>';
   const trend=function(scope,label){
- const choices=dynamicsOptions720(scope),state=dynamics720?.[scope],expanded=state?.open===true,selectedId=choices.some(x=>x.id===state?.id)?state.id:'all',series=dynamicsSeries720(visible,scope,selectedId),raw=series.raw;
+ const choices=dynamicsOptions720(scope),state=dynamics720?.[scope],selectedId=choices.some(x=>x.id===state?.id)?state.id:'all',series=dynamicsSeries720(visible,scope,selectedId),raw=series.raw;
  const bars=visible.map(({start:date,end:last},i)=>{
   const progress=series.rows[i],p=progress.p,description=`${date} — ${last}: ${progress.text}`;
-  return `<button class="trend-column analytics-week-point664" type="button" data-trend-date="${esc(date)}" data-dynamics-open720="${esc(scope)}" data-trend-state="${p==null?'unknown':p===0?'zero':'rated'}" data-trend-color720="${progress.color}" aria-label="${esc(description)}" title="${esc(description)}"><span class="trend-track" aria-hidden="true"><i style="height:${p==null?0:Math.min(100,Math.max(0,p))}%"></i></span><span class="analytics-trend-date671" aria-hidden="true">${esc(dateLabel671(date,last))}</span></button>`;
+  return `<div class="trend-column analytics-week-point664" role="img" tabindex="0" data-trend-date="${esc(date)}" data-dynamics-open720="${esc(scope)}" data-trend-state="${p==null?'unknown':p===0?'zero':'rated'}" data-trend-color720="${progress.color}" aria-label="${esc(description)}" title="${esc(description)}"><span class="trend-track" aria-hidden="true"><i style="height:${p==null?0:Math.min(100,Math.max(0,p))}%"></i></span><span class="analytics-trend-date671" aria-hidden="true">${esc(dateLabel671(date,last))}</span></div>`;
  }).join('');
  const referenceTrend=scope==='micro'&&series.rows.some(x=>x.p!=null&&x.approx),panel='analytics-dynamics-options720-'+scope;
  const pageSize=scope==='micro'?12:choices.length,pageCount=Math.ceil(choices.length/pageSize),buttons=choices.map(({id,label,n})=>`<button type="button" class="analytics-dynamic-choice720" data-dynamics-filter720="${esc(scope+':'+id)}" data-nutrient-kind720="${esc(n?.group||scope)}" data-nutrient-id720="${esc(id)}" aria-pressed="${id===selectedId}">${n?componentArt(n,'analytics-choice-art720'):art(scope==='macro'?'macro':'vitamin','analytics-choice-art720')}<span class="analytics-choice-label720">${esc(label)}</span></button>`);
  const pages=Array.from({length:pageCount},(_,i)=>`<div class="analytics-choice-page722" data-dynamics-choice-page722="${i}">${buttons.slice(i*pageSize,(i+1)*pageSize).join('')}</div>`).join('');
  const dots=pageCount>1?`<div class="analytics-choice-dots722" aria-label="Страницы показателей">${Array.from({length:pageCount},(_,i)=>`<button type="button" class="analytics-choice-dot722" data-dynamics-page722="${i}" aria-label="Страница ${i+1} из ${pageCount}"${i===0?' aria-current="true"':''}></button>`).join('')}</div>`:'';
- return `<section class="insight-card analytics-dynamics664" data-dynamics-scope720="${esc(scope)}"><h3><button type="button" class="analytics-chart-toggle720" data-dynamics-toggle720="${esc(scope)}" aria-expanded="${expanded}" aria-controls="${panel}">${label}${referenceTrend?' ≈':''}</button></h3><span class="analytics-no-norm720" title="Нет доступной нормы для показанных периодов" aria-label="Нет доступной нормы для показанных периодов"${raw&&visible.length?'':' hidden'}>Нет нормы</span><div class="analytics-chart-frame671" data-unit-days="${span}" data-chart-mode720="${series.mode}">${grid671.replace('aria-hidden="true"','aria-hidden="true"'+(raw?' hidden':''))}<div class="insight-trend" aria-label="${label}: ${raw?'значения состава меню':series.mode==='upper'?'доля верхней границы по составу меню':'доля нижних ориентиров по составу меню'} за ${span} дн.">${bars||'<p class="hint">Пока нет данных рациона.</p>'}</div></div><output class="analytics-bar-value720" data-dynamics-value720="${esc(scope)}" aria-live="polite" hidden></output><div class="analytics-dynamic-choices720" id="${panel}" data-expanded722="${expanded}"${expanded?'':' inert'}><div class="analytics-choice-inner722"><div class="analytics-choice-pages722" data-dynamics-pages722>${pages}</div>${dots}</div></div></section>`;
+ return `<section class="insight-card analytics-dynamics664" data-dynamics-scope720="${esc(scope)}"><h3><span class="analytics-chart-title722">${label}${referenceTrend?' ≈':''}</span></h3><span class="analytics-no-norm720" title="Нет доступной нормы для показанных периодов" aria-label="Нет доступной нормы для показанных периодов"${raw&&visible.length?'':' hidden'}>Нет нормы</span><div class="analytics-chart-frame671" data-unit-days="${span}" data-chart-mode720="${series.mode}">${grid671.replace('aria-hidden="true"','aria-hidden="true"'+(raw?' hidden':''))}<div class="insight-trend" aria-label="${label}: ${raw?'значения состава меню':series.mode==='upper'?'доля верхней границы по составу меню':'доля нижних ориентиров по составу меню'} за ${span} дн.">${bars||'<p class="hint">Пока нет данных рациона.</p>'}</div></div><div class="analytics-dynamic-choices720" id="${panel}" data-expanded722="true"><div class="analytics-choice-inner722"><div class="analytics-choice-pages722" data-dynamics-pages722>${pages}</div>${dots}</div></div></section>`;
 };
   return `<div class="analytics-overview664 analytics-rings664">${scopes.map(([s,l])=>ring(s,l)).join('')}</div>${scopes.map(([s,l])=>trend(s,l)).join('')}`;
  }

@@ -2675,8 +2675,8 @@ function syncAnalyticsDetailNav721(scope){
   const inner=nav.querySelector('div'),detail=['macro','micro'].includes(scope);if(!inner)return;
   if(!detail){if(nav.classList.contains('analytics-detail-nav721')){nav.classList.remove('analytics-detail-nav721');inner.replaceChildren(...analyticsDetailNavNormal721);delete nav.dataset.analyticsDetailScope721;analyticsDetailNavOwner721=null;resetBottomNavScroll();}return;}
   if(analyticsDetailNavOwner721===S&&nav.dataset.analyticsDetailScope721===scope&&nav.classList.contains('analytics-detail-nav721')){inner.querySelectorAll('[data-analytics-detail-nav721]').forEach(b=>b.disabled=!!autoRun);return;}
-  const owner=S,labels={back:'Назад',macro:'Макро',micro:'Микро'},other=scope==='macro'?'micro':'macro';
-  const buttons=['back',scope,other].map(choice=>{const b=document.createElement('button');b.type='button';b.className='tab analytics-detail-tab721';b.dataset.analyticsDetailNav721=choice;b.setAttribute('aria-label',choice==='back'?'Назад к аналитике':labels[choice]);b.setAttribute('aria-current',choice===scope?'page':'false');b.disabled=!!autoRun;const label=document.createElement('span');label.className='tab-label';label.textContent=labels[choice];b.append(label);b.onclick=()=>{if(S===owner&&nav.contains(b)&&nav.dataset.analyticsDetailScope721===scope)actionAnalyticsDetailNav721(choice);};return b;});
+  const owner=S,labels={back:'Назад',macro:'Макро',micro:'Микро'};
+  const buttons=['back','macro','micro'].map(choice=>{const b=document.createElement('button');b.type='button';b.className='tab analytics-detail-tab721';b.dataset.analyticsDetailNav721=choice;b.setAttribute('aria-label',choice==='back'?'Назад к аналитике':labels[choice]);b.setAttribute('aria-current',choice===scope?'page':'false');b.disabled=!!autoRun;const label=document.createElement('span');label.className='tab-label';label.textContent=labels[choice];b.append(label);b.onclick=()=>{if(S===owner&&nav.contains(b)&&nav.dataset.analyticsDetailScope721===scope)actionAnalyticsDetailNav721(choice);};return b;});
   analyticsDetailNavOwner721=owner;nav.classList.add('analytics-detail-nav721');nav.dataset.analyticsDetailScope721=scope;inner.replaceChildren(...buttons);resetBottomNavScroll();
 }
 function render() {
@@ -3498,32 +3498,34 @@ function nutrientIdentity(n,compact720=false) {
   return `<div class="nutrient-identity"><span class="component-symbol" aria-hidden="true">${RacionAtelier.componentMark(n,symbol)}</span><div class="component-name"><small>${groups[n.group] || 'Компонент'}</small><h4>${esc(n.name)}</h4></div></div>`;
 }
 function analyticsRingSources721(n,checked){
- const keys=n.id==='met_cys'?['met','cys']:n.id==='phe_tyr'?['phe','tyr']:[n.id];
- return (checked?.products||[]).flatMap(p=>{
-  const rows=keys.map(k=>p.nutrients[k]);
-  if(keys.some(k=>p.unverifiedNutrients.includes(k))||rows.some(v=>!Number.isFinite(v)||v<0))return [];
-  const value=rows.reduce((v,x)=>v+x,0);return value>0?[{name:p.name,value,id:p.id}]:[];
- }).sort((a,b)=>b.value-a.value||a.id.localeCompare(b.id)).filter((p,i,all)=>all.findIndex(q=>q.name===p.name)===i).slice(0,5).map(p=>p.name);
+ const keys=n.id==='met_cys'?['met','cys']:n.id==='phe_tyr'?['phe','tyr']:[n.id],best=new Map();
+ for(const p of checked?.products||[]){
+  let value=0,valid=true;
+  for(const k of keys){const v=p.nutrients[k];if(p.unverifiedNutrients.includes(k)||!Number.isFinite(v)||v<0){valid=false;break;}value+=v;}
+  if(!valid||value<=0)continue;
+  const prior=best.get(p.name);if(!prior||value>prior.value||value===prior.value&&p.id.localeCompare(prior.id)<0)best.set(p.name,{name:p.name,value,id:p.id});
+ }
+ return [...best.values()].sort((a,b)=>b.value-a.value||a.id.localeCompare(b.id)).slice(0,5).map(p=>p.name);
 }
-function analyticsRingExplanation721(n,catalog){
+function analyticsRingExplanation721(n,catalog,scope){
  const specific={kcal:'Энергетическая ценность продуктов рациона.',p:'Белки состоят из аминокислот и служат строительным материалом для тканей.',f:'Жиры дают энергию и входят в состав клеточных мембран.',c:'Усвояемые углеводы — один из источников энергии.',fib:'Клетчатка — пищевые волокна, часть растительных продуктов.',water:'Количество воды в продуктах и блюдах рациона.',sugars:'Общее количество сахаров, включая естественно содержащиеся в продуктах.',sugar_add:'Сахар, добавленный в продукт или при приготовлении.',starch:'Крахмал — сложный углевод, состоящий из цепочек глюкозы.',salt:'Соль содержит натрий и хлорид.'};
  const byGroup={vitamin:'Витамин или связанное с ним вещество в составе пищи.',mineral:'Минеральный компонент пищи.',amino:'Аминокислоты — составные части белков.',fat:'Компонент жиров, содержащихся в пище.',carb:'Компонент углеводов в составе продуктов.',other:'Компонент состава продуктов рациона.'};
- const examples=analyticsRingSources721(n,catalog);
+ const examples=scope==='micro'?analyticsRingSources721(n,catalog):[];
  return '<div class="analytics-ring-row-explanation721"><p>'+esc(specific[n.id]||byGroup[n.group]||'Показатель состава продуктов рациона.')+'</p>'+(examples.length?'<p class="analytics-ring-row-sources721">Примеры продуктов: '+esc(examples.join(', '))+'.</p>':'')+'</div>';
 }
 function analyticsRingRows720(a,scope,filter='all',catalog){
- const unit={g:'г',mg:'мг',mcg:'мкг',kcal:'ккал'},fmt=n=>new Intl.NumberFormat('ru-RU',{maximumFractionDigits:n<1&&n>0?3:1}).format(n),rated=['low','normal','high'];
  if(!['macro','micro'].includes(scope))return '';
- const checked=analyticsPartialReference696(catalog,false,true);
+ const unit={g:'г',mg:'мг',mcg:'мкг',kcal:'ккал'},fmtSmall=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:3}),fmtLarge=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:1}),fmt=n=>(n<1&&n>0?fmtSmall:fmtLarge).format(n),rated=['low','normal','high'];
+ const checked=scope==='micro'?analyticsPartialReference696(catalog,false,true):null;
  const entries=RacionAnalytics.data.nutrients.filter(n=>RacionAtelier.inScope(n,scope)).map(n=>({n,r:RacionAtelier.ringRating717(a,n),display:analyticsText612(a,n.id,unit[n.unit]||n.unit)})).filter(({r,display})=>scope==='macro'||filter==='all'||(display.text!=='—'&&rated.includes(r.state)&&r.state===filter));
  return '<div class="analytics-ring-rows720">'+entries.map(({n,r,display})=>{
   const u=unit[n.unit]||n.unit,state=display.text!=='—'&&rated.includes(r.state)?r.state:'unrated',minimum=r.min==null?'—':'От '+fmt(r.min)+' '+u,maximum=r.max==null?'—':'До '+fmt(r.max)+' '+u;
-  return `<details class="analytics-ring-row720 state-${state}"><summary class="analytics-ring-row-summary721"><div class="analytics-ring-row-head720">${nutrientIdentity(n,true)}<b class="analytics-ring-row-value720">${esc(display.text)}</b></div><div class="analytics-ring-row-meter720"><div class="nutrient-band" role="img" aria-label="${esc(n.name+': '+minimum+', '+maximum)}"><span class="range-zone range-low${r.min==null?' unavailable':''}"></span><span class="range-zone range-normal${r.min==null&&r.max==null?' unavailable':''}"></span><span class="range-zone range-high${r.max==null?' unavailable':''}"></span>${state==='unrated'||r.position==null?'':`<i class="range-marker" style="left:${r.position}%" aria-hidden="true"></i>`}</div><div class="range-bounds analytics-ring-row-bounds720"><span>${esc(minimum)}</span><span>${esc(maximum)}</span></div></div></summary>${analyticsRingExplanation721(n,checked)}</details>`;
+  return `<details class="analytics-ring-row720 state-${state}"><summary class="analytics-ring-row-summary721"><div class="analytics-ring-row-head720">${nutrientIdentity(n,true)}<b class="analytics-ring-row-value720">${esc(display.text)}</b></div><div class="analytics-ring-row-meter720"><div class="nutrient-band" role="img" aria-label="${esc(n.name+': '+minimum+', '+maximum)}"><span class="range-zone range-low${r.min==null?' unavailable':''}"></span><span class="range-zone range-normal${r.min==null&&r.max==null?' unavailable':''}"></span><span class="range-zone range-high${r.max==null?' unavailable':''}"></span>${state==='unrated'||r.position==null?'':`<i class="range-marker" style="left:${r.position}%" aria-hidden="true"></i>`}</div><div class="range-bounds analytics-ring-row-bounds720"><span>${esc(minimum)}</span><span>${esc(maximum)}</span></div></div></summary>${analyticsRingExplanation721(n,checked,scope)}</details>`;
  }).join('')+'</div>';
 }
 let analyticsScroll667=null;
-let analyticsDynamicsOwner720=null,analyticsDynamics720={macro:{open:false,id:'all'},micro:{open:false,id:'all'}};
-function analyticsDynamicsState720(){if(analyticsDynamicsOwner720!==S){analyticsDynamicsOwner720=S;analyticsDynamics720={macro:{open:false,id:'all'},micro:{open:false,id:'all'}};}return analyticsDynamics720;}
+let analyticsDynamicsOwner720=null,analyticsDynamics720={macro:{open:true,id:'all'},micro:{open:true,id:'all'}};
+function analyticsDynamicsState720(){if(analyticsDynamicsOwner720!==S){analyticsDynamicsOwner720=S;analyticsDynamics720={macro:{open:true,id:'all'},micro:{open:true,id:'all'}};}return analyticsDynamics720;}
 function analyticsUnits670(dates,menu,selected,unitDays,weekAnchors){
  const valid=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x+'T00:00:00Z'))&&new Date(x+'T00:00:00Z').toISOString().slice(0,10)===x;
  const ds=[...new Set(dates)].filter(d=>valid(d)&&menu[d]).sort();
@@ -3715,7 +3717,7 @@ function viewAnalytics() {
   syncAnalytics();
   const ringScope720=S.ui.set==='analytics-micro'?'micro':S.ui.set==='analytics-macro'?'macro':null;
   analyticsRingSession721(ringScope720);
-  const ringCatalog721=ringScope720?analyticsDisplayCatalog696(S,S.plan):null;
+  const ringCatalog721=ringScope720==='micro'?analyticsDisplayCatalog696(S,S.plan):null;
   const now = menuToday(), period = ['day', 'week', 'month'].includes(S.ui.analyticsPeriod) ? S.ui.analyticsPeriod : 'week', unitDays=period==='day'?1:period==='week'?7:30;
   const menu = analyticsMenuDays();
   const people = {}; Object.values(menu).forEach(d => Object.entries(d.people || {}).forEach(([id, p]) => people[id] = p.name));
@@ -3801,31 +3803,32 @@ ${dayReference?'':`      <div class="nutrient-band" role="img" aria-label="${esc
   const currentDynamics722=chart=>$('#view')===dynamicView720&&dynamicView720.contains(chart)&&dynamicState720===analyticsDynamicsState720();
   for(const scope of ['macro','micro']){
    const chart=dynamicView720.querySelector('[data-dynamics-scope720="'+scope+'"]');if(!chart)continue;
-   const state=dynamicState720[scope],toggle=chart.querySelector('[data-dynamics-toggle720]'),panel=chart.querySelector('.analytics-dynamic-choices720'),trend=chart.querySelector('.insight-trend'),frame=chart.querySelector('.analytics-chart-frame671'),grid=chart.querySelector('.analytics-chart-grid671'),badge=chart.querySelector('.analytics-no-norm720'),value=chart.querySelector('[data-dynamics-value720]'),pager=chart.querySelector('[data-dynamics-pages722]');
+   const state=dynamicState720[scope],heading=chart.querySelector('.analytics-chart-title722'),panel=chart.querySelector('.analytics-dynamic-choices720'),trend=chart.querySelector('.insight-trend'),frame=chart.querySelector('.analytics-chart-frame671'),grid=chart.querySelector('.analytics-chart-grid671'),badge=chart.querySelector('.analytics-no-norm720'),pager=chart.querySelector('[data-dynamics-pages722]');
    const bars=[...chart.querySelectorAll('[data-dynamics-open720]')],choices=[...panel.querySelectorAll('[data-dynamics-filter720]')],pages=[...pager.querySelectorAll('[data-dynamics-choice-page722]')],dots=[...panel.querySelectorAll('[data-dynamics-page722]')],label=scope==='macro'?'Макро':'Микро';
+   // Immutable render snapshot; local filter changes reuse the existing bars and lazily cache repeat selections.
+   const byId722=new Map(choices.map(b=>[b.dataset.dynamicsFilter720.split(':')[1],b])),seriesCache722=new Map(),barTracks722=bars.map(b=>b.querySelector('.trend-track i')),aligned722=bars.length===weeks.length&&bars.every((b,i)=>Boolean(barTracks722[i])&&b.dataset.trendDate===weeks[i].start);
+   const getSeries722=id=>{if(!seriesCache722.has(id))seriesCache722.set(id,RacionAtelier.dynamicsSeries720(weeks,scope,id));return seriesCache722.get(id);};
+   let lastDot722=-1;
    const pageOffset722=page=>pager.scrollLeft+page.getBoundingClientRect().left-pager.getBoundingClientRect().left;
-   const showDot722=i=>dots.forEach((d,j)=>{if(j===i)d.setAttribute('aria-current','true');else d.removeAttribute('aria-current');});
-   const syncDot722=()=>{if(!currentDynamics722(chart)||!dots.length)return;const x=pager.scrollLeft;let i=0,distance=Infinity;pages.forEach((p,j)=>{const d=Math.abs(pageOffset722(p)-x);if(d<distance){distance=d;i=j;}});showDot722(i);};
+   const showDot722=i=>{if(lastDot722===i)return;lastDot722=i;dots.forEach((d,j)=>{if(j===i)d.setAttribute('aria-current','true');else d.removeAttribute('aria-current');});};
+   const syncDot722=()=>{if(!currentDynamics722(chart)||!dots.length)return;const left=pager.getBoundingClientRect().left;let i=0,distance=Infinity;pages.forEach((p,j)=>{const d=Math.abs(p.getBoundingClientRect().left-left);if(d<distance){distance=d;i=j;}});showDot722(i);};
    const gotoPage722=(i,animate=false)=>{if(!currentDynamics722(chart)||!pages[i])return;const left=pageOffset722(pages[i]),smooth=animate&&!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;pager.scrollTo({left,behavior:smooth?'smooth':'auto'});if(!smooth)showDot722(i);};
-   const expand722=open=>{if(!currentDynamics722(chart))return;state.open=open;panel.dataset.expanded722=String(open);panel.inert=!open;toggle.setAttribute('aria-expanded',String(open));if(!open&&panel.contains(document.activeElement))toggle.focus({preventScroll:true});if(open&&!panel.dataset.initialPage722){const i=choices.findIndex(b=>b.dataset.dynamicsFilter720===scope+':'+state.id);panel.dataset.initialPage722='true';if(i>=0)gotoPage722(Math.floor(i/(scope==='micro'?12:choices.length)));}};
-   const reveal722=b=>{if(!currentDynamics722(chart))return;value.textContent=b.getAttribute('aria-label')||'';value.hidden=!value.textContent;};
    const select722=id=>{
-    if(!currentDynamics722(chart)||!RacionAtelier.dynamicsOptions720(scope).some(x=>x.id===id))return;
-    if(id===state.id)return;
-    const series=RacionAtelier.dynamicsSeries720(weeks,scope,id);if(series.rows.length!==bars.length)return;
-    state.id=id;const raw=series.raw,approx=scope==='micro'&&series.rows.some(x=>x.p!=null&&x.approx);
-    toggle.textContent=label+(approx?' ≈':'');frame.dataset.chartMode720=series.mode;grid.hidden=raw;badge.hidden=!raw||!bars.length;
-    trend.setAttribute('aria-label',label+': '+(raw?'значения состава меню':series.mode==='upper'?'доля верхней границы по составу меню':'доля нижних ориентиров по составу меню')+' за '+unitDays+' дн.');
-    bars.forEach((b,i)=>{const progress=series.rows[i],p=progress.p,description=weeks[i].start+' — '+weeks[i].end+': '+progress.text;b.dataset.trendState=p==null?'unknown':p===0?'zero':'rated';b.dataset.trendColor720=progress.color;b.setAttribute('aria-label',description);b.title=description;b.querySelector('.trend-track i').style.height=(p==null?0:Math.min(100,Math.max(0,p)))+'%';});
-    choices.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.dynamicsFilter720===scope+':'+id)));
-    value.textContent='';value.hidden=true;
+    if(!currentDynamics722(chart)||!aligned722||!byId722.has(id)||id===state.id)return;
+    const series=getSeries722(id);if(series.rows.length!==bars.length)return;
+    const previous=state.id;state.id=id;const raw=series.raw,approx=scope==='micro'&&series.rows.some(x=>x.p!=null&&x.approx),title=label+(approx?' ≈':'');
+    if(heading.textContent!==title)heading.textContent=title;
+    if(frame.dataset.chartMode720!==series.mode)frame.dataset.chartMode720=series.mode;
+    if(grid.hidden!==raw)grid.hidden=raw;const noBadge=!raw||!bars.length;if(badge.hidden!==noBadge)badge.hidden=noBadge;
+    const meaning=label+': '+(raw?'значения состава меню':series.mode==='upper'?'доля верхней границы по составу меню':'доля нижних ориентиров по составу меню')+' за '+unitDays+' дн.';
+    if(trend.getAttribute('aria-label')!==meaning)trend.setAttribute('aria-label',meaning);
+    bars.forEach((b,i)=>{const progress=series.rows[i],p=progress.p,description=weeks[i].start+' — '+weeks[i].end+': '+progress.text,kind=p==null?'unknown':p===0?'zero':'rated',height=(p==null?0:Math.min(100,Math.max(0,p)))+'%';if(b.dataset.trendState!==kind)b.dataset.trendState=kind;if(b.dataset.trendColor720!==progress.color)b.dataset.trendColor720=progress.color;if(b.getAttribute('aria-label')!==description)b.setAttribute('aria-label',description);if(b.title!==description)b.title=description;if(barTracks722[i].style.height!==height)barTracks722[i].style.height=height;});
+    byId722.get(previous)?.setAttribute('aria-pressed','false');byId722.get(id).setAttribute('aria-pressed','true');
    };
-   toggle.onclick=()=>expand722(!state.open);
-   bars.forEach(b=>{b.onfocus=()=>reveal722(b);b.onclick=()=>{if(!currentDynamics722(chart))return;if(!state.open)expand722(true);reveal722(b);};});
-   choices.forEach(b=>b.onclick=()=>{if(!currentDynamics722(chart)||!state.open)return;const [kind,id]=b.dataset.dynamicsFilter720.split(':');if(kind===scope)select722(id);});
+   choices.forEach(b=>b.onclick=()=>{if(!currentDynamics722(chart))return;const [kind,id]=b.dataset.dynamicsFilter720.split(':');if(kind===scope)select722(id);});
    pager.onscroll=syncDot722;
    dots.forEach((d,i)=>d.onclick=()=>gotoPage722(i,true));
-   if(state.open)expand722(true);
+   const initialChoice722=choices.findIndex(b=>b.dataset.dynamicsFilter720===scope+':'+state.id);if(initialChoice722>=0&&pages.length>1)gotoPage722(Math.floor(initialChoice722/12));
   }
   const trends=[...$('#view').querySelectorAll('.analytics-dynamics664 .insight-trend')];
   $('#view').dataset.analyticsScrollKey667=scrollKey;

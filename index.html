@@ -3369,6 +3369,125 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
  :root #view[data-page="analytics"] details.analytics-ring-row720::details-content{transition:none!important;}
 }
 
+
+/* V722: velvet jewel palette, uniform detail scales, thick retargetable plot bars. */
+/* Typed colors allow stable DOM bars to interpolate their gradient as the selected nutrient changes.
+   Older CSS engines keep the exact final colors and still interpolate height. */
+@property --r722-bar-top{syntax:"<color>";inherits:false;initial-value:#57be8b;}
+@property --r722-bar-mid{syntax:"<color>";inherits:false;initial-value:#13774d;}
+@property --r722-bar-base{syntax:"<color>";inherits:false;initial-value:#07422c;}
+@property --r722-bar-edge{syntax:"<color>";inherits:false;initial-value:#c8a667;}
+:root #view[data-page="analytics"]{
+ --a720-green:#13774d;--a720-orange:#b86f1c;--a720-red:#ad2448;
+ --jewel-emerald:#13774d;--jewel-emerald-light:#57be8b;--jewel-emerald-dark:#07422c;
+ --jewel-amber:#b86f1c;--jewel-amber-light:#efbd69;--jewel-amber-dark:#704013;
+ --jewel-ruby:#ad2448;--jewel-ruby-light:#e2728a;--jewel-ruby-dark:#53152e;
+ --jewel-slate:#4d6071;--jewel-slate-light:#8ca1b4;--jewel-slate-dark:#283744;
+ --jewel-gold-edge722:#d8b576;
+}
+/* Velvet on the actual sector geometry; .35 viewBox outline doesn't close the measured gaps. */
+:root #view[data-page="analytics"] path.analytics-ring-sector722{
+ stroke-width:.35;stroke-linejoin:round;stroke-opacity:.72;
+}
+:root #view[data-page="analytics"] path.analytics-ring-sector722:is([data-ring-tone722="normal"],[data-ring-tone722="score"]){
+ stroke:var(--jewel-gold-edge722);stroke-opacity:.85;
+}
+/* Crisp hairline edges for a full emerald ring only; no extra per-sector filter,
+   no SVG ID, no gap closure on the rounded partial arcs. */
+:root #view[data-page="analytics"] :is(.analytics-svg-ring668,.analytics-score-ring720):has(circle.analytics-ring-sector722:is([data-ring-tone722="normal"],[data-ring-tone722="score"]))::before{
+ content:"";display:block;position:absolute;inset:0;z-index:1;border-radius:50%;pointer-events:none;
+ background:radial-gradient(circle closest-side,transparent 77.3%,#d8b576ad 77.8%,#d8b5768a 78.1%,transparent 78.7%,transparent 97.1%,#d8b576ce 97.6%,#d8b576ad 98%,transparent 98.6%);
+}
+:root #view[data-page="analytics"] :is(.analytics-svg-ring668,.analytics-score-ring720)::after{
+ background:linear-gradient(145deg,#e5ffd067,transparent 46%,#c2ffdb1c 75%,#e5c78939);
+ opacity:.29;mix-blend-mode:screen;
+}
+/* Ten existing date slots stay intact. A 14px bar is 1.75× the previous 8px; no height scaling. */
+:root #view[data-page="analytics"] .analytics-dynamics664 .analytics-week-point664>.trend-track{
+ width:14px;min-width:14px;max-width:14px;
+}
+:root:is([data-theme],:not([data-theme])) #view[data-page="analytics"] .analytics-dynamics664 .analytics-week-point664>.trend-track>i{
+ width:14px;min-width:14px;max-width:14px;border-radius:4px 4px 0 0;
+ background:linear-gradient(180deg,var(--r722-bar-top),var(--r722-bar-mid) 25%,var(--r722-bar-base) 100%);
+ box-shadow:inset 0 0 0 .65px var(--r722-bar-edge),inset 1px 0 0 #f6f7df1c,inset -1px 0 0 #031e1850;
+ transition:height 260ms cubic-bezier(.2,.8,.2,1),--r722-bar-top 230ms ease,--r722-bar-mid 230ms ease,--r722-bar-base 230ms ease,--r722-bar-edge 230ms ease!important;
+}
+:root:is([data-theme],:not([data-theme])) #view[data-page="analytics"] .analytics-dynamics664 .analytics-week-point664[data-trend-color720="green"]>.trend-track>i{
+ --r722-bar-top:#57be8b;--r722-bar-mid:#13774d;--r722-bar-base:#07422c;--r722-bar-edge:#c8a667;
+ background:linear-gradient(180deg,var(--r722-bar-top),var(--r722-bar-mid) 25%,var(--r722-bar-base));box-shadow:inset 0 0 0 .65px var(--r722-bar-edge),inset 1px 0 0 #f6f7df1c,inset -1px 0 0 #031e1850;
+}
+:root:is([data-theme],:not([data-theme])) #view[data-page="analytics"] .analytics-dynamics664 .analytics-week-point664[data-trend-color720="orange"]>.trend-track>i{
+ --r722-bar-top:#efbd69;--r722-bar-mid:#b86f1c;--r722-bar-base:#704013;--r722-bar-edge:#d6a757;
+ background:linear-gradient(180deg,var(--r722-bar-top),var(--r722-bar-mid) 25%,var(--r722-bar-base));box-shadow:inset 0 0 0 .65px var(--r722-bar-edge),inset 1px 0 0 #fff0c71c,inset -1px 0 0 #38200950;
+}
+:root:is([data-theme],:not([data-theme])) #view[data-page="analytics"] .analytics-dynamics664 .analytics-week-point664[data-trend-color720="red"]>.trend-track>i{
+ --r722-bar-top:#e2728a;--r722-bar-mid:#ad2448;--r722-bar-base:#53152e;--r722-bar-edge:#d46b83;
+ background:linear-gradient(180deg,var(--r722-bar-top),var(--r722-bar-mid) 25%,var(--r722-bar-base));box-shadow:inset 0 0 0 .65px var(--r722-bar-edge),inset 1px 0 0 #ffdee51c,inset -1px 0 0 #34091b50;
+}
+:root:is([data-theme],:not([data-theme])) #view[data-page="analytics"] .analytics-dynamics664 .analytics-week-point664[data-trend-color720="gray"]>.trend-track>i{
+ --r722-bar-top:#8ca1b4;--r722-bar-mid:#4d6071;--r722-bar-base:#283744;--r722-bar-edge:#7f91a1;
+ background:linear-gradient(180deg,var(--r722-bar-top),var(--r722-bar-mid) 25%,var(--r722-bar-base));box-shadow:inset 0 0 0 .65px var(--r722-bar-edge),inset 1px 0 0 #e1ecff1c,inset -1px 0 0 #14212d50;
+}
+:root #view[data-page="analytics"] .analytics-dynamics664 .analytics-week-point664[data-trend-state="unknown"]>.trend-track::after{
+ width:8px;left:50%;transform:translateX(-50%);
+}
+:root #view[data-page="analytics"] .analytics-week-point664[data-trend-state="zero"]>.trend-track::before{
+ /* Zero remains a thin baseline tick, not an invented non-zero bar. */
+ height:2px;
+}
+:root #view[data-page="analytics"] .analytics-dynamics664 .analytics-week-point664[role="img"]{cursor:default;}
+/* Headline is a label, not a toggler; both nutrient selectors remain open. */
+:root #view[data-page="analytics"] .analytics-dynamics664{padding-top:31px;}
+:root #view[data-page="analytics"] .analytics-chart-title722{
+ display:block;min-width:88px;padding:7px 10px 8px;line-height:1.15;
+ font:650 12px/1.15 var(--body);color:var(--a720-ink);text-align:center;white-space:nowrap;cursor:default;
+}
+:root #view[data-page="analytics"] .analytics-dynamic-choices720{
+ grid-template-rows:1fr;opacity:1;pointer-events:auto;transition:none;
+}
+/* Exact same available width and scale tracks on every detail nutrient row. */
+:root #view[data-page="analytics"] .analytics-ring-rows720{width:100%;grid-template-columns:minmax(0,1fr);}
+:root #view[data-page="analytics"] .analytics-ring-row720{width:100%;min-width:0;box-sizing:border-box;}
+:root #view[data-page="analytics"] .analytics-ring-row-summary721{
+ display:grid;grid-template-columns:minmax(0,1fr);justify-items:stretch;align-items:stretch;width:100%;min-width:0;box-sizing:border-box;
+}
+:root #view[data-page="analytics"] .analytics-ring-row-meter720{
+ display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;
+}
+:root #view[data-page="analytics"] .analytics-ring-row-meter720 .nutrient-band{
+ width:100%;min-width:0;max-width:100%;box-sizing:border-box;
+ display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;gap:3px;
+}
+:root #view[data-page="analytics"] .analytics-ring-row-bounds720{
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%;min-width:0;box-sizing:border-box;
+}
+:root #view[data-page="analytics"] .analytics-ring-row-bounds720>span{
+ min-width:0;overflow-wrap:anywhere;
+}
+:root #view[data-page="analytics"] .analytics-ring-row-bounds720>span:last-child{text-align:right;}
+/* Restrained dark glass in every theme, including light/system-light; existing blur is reused. */
+:root #nav.analytics-detail-nav721{
+ background:rgba(9,41,31,.85);background-image:linear-gradient(145deg,#154b36b8,#081f18b8);border-color:#b9a87559;
+ box-shadow:inset 0 1px 0 #f7ddb326,0 12px 30px -9px #0007;
+}
+:root #nav.analytics-detail-nav721 .analytics-detail-tab721[aria-current="page"]{
+ background:linear-gradient(145deg,#255d43,#103a2c);color:#eaf3e9;
+ box-shadow:inset 0 0 0 .7px #d4ae6e9c,inset 0 1px 0 #f7dba43c;
+}
+/* 84→76px mobile, 86→78px desktop: detail nav about 10% shorter. Its fixed route/hidden transform stay intact. */
+:root #app:has(>#view[data-page="analytics"] .analytics-ring-page720){padding-bottom:calc(124px + env(safe-area-inset-bottom,0px));}
+@media(max-width:859px){
+ :root #nav.analytics-detail-nav721 .analytics-detail-tab721{min-height:66px;}
+}
+@media(min-width:860px){
+ :root #nav.analytics-detail-nav721 .analytics-detail-tab721{min-height:64px;}
+}
+@media(prefers-reduced-motion:reduce){
+ :root:is([data-theme],:not([data-theme])) #view[data-page="analytics"] .analytics-dynamics664 .analytics-week-point664>.trend-track>i{
+  transition:none!important;animation:none!important;
+ }
+}
+
 </style>
 </head><body>
 <a class="skip-link" href="#view">К содержимому</a>
@@ -3382,10 +3501,10 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 <script src="packaging-data.js?v=1797949990"></script>
 <script src="pantry.js?v=1797949990"></script>
 <script src="stock-index-v585.js?v=20270101-v710"></script>
-<script src="atelier.js?v=20270101-v721"></script>
+<script src="atelier.js?v=20270102-v722"></script>
 <script src="monthly-packs.js?v=1797949990"></script>
 <script src="dish-photos.js?v=1797949990"></script>
 <script src="pack-photos.js?v=1797949990"></script>
-<script type="module" src="main-idb-bootstrap-v579.mjs?v=20261231-v701" data-racion-main-bootstrap data-state-key="moy-racion-v1" data-app-src="app.js?v=20270101-v721"></script>
+<script type="module" src="main-idb-bootstrap-v579.mjs?v=20261231-v701" data-racion-main-bootstrap data-state-key="moy-racion-v1" data-app-src="app.js?v=20270102-v722"></script>
 </body>
 </html>
