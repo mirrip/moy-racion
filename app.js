@@ -4146,6 +4146,7 @@ function weeklyActualInput705(row,value,unit,countRaw){
  const raw=String(value??'').trim().replace(',','.'),countText=String(countRaw??'').trim();if(!/^\d+(?:\.\d{1,6})?$/.test(raw)||countText!==''&&!/^\d{1,4}$/.test(countText))throw Error('Укажите фактическое количество.');
  const count=countText===''?0:Number(countText),allowed=row.i.unit==='ml'?['ml','l']:row.i.unit==='pcs'?['pcs','g','kg']:['g','kg'];if(!allowed.includes(unit)||unit==='pcs'&&!Number.isInteger(Number(raw)))throw Error('Проверьте единицу и количество.');
  const grams=RacionPantry.toBase(raw,unit,row.i);if(!Number.isFinite(grams)||grams<=1e-5||grams>1000000||!Number.isSafeInteger(count)||count<0||count>1000)throw Error('Проверьте фактическое количество и упаковки.');
+ if(unit==='pcs'&&count>0&&Number(raw)%count!==0)throw Error('Количество штук должно делиться на число одинаковых упаковок.');
  const size=count>0?grams/count:null;if(size!==null&&(!Number.isFinite(size)||size<=1e-5||Math.abs(size*count-grams)>1e-5))throw Error('Укажите количество одинаковых упаковок.');
  const expectedCount=row.pack?.size>0?Math.round(row.buy/row.pack.size):0;
  return {grams,count,size,exact:!row.actualReconciled&&Math.abs(grams-row.buy)<=1e-5&&count===expectedCount&&(count===0||Math.abs(size-row.pack.size)<=1e-5)};
