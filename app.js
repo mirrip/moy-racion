@@ -2478,7 +2478,7 @@ function applyPrices(ids, cost) {
 
 
 /* ---------- Unified app history: root, screens, selection and dialogs ---------- */
-let navReady=false,navRestoring=false,navIndex=0,navPendingRoot=false,navQueued=null,navInitialOverlays=[],navRestoreId=null;
+let navReady=false,navRestoring=false,navIndex=0,navPendingRoot=false,navQueued=null,navInitialOverlays=[],navRestoreId=null,navShoppingRestored706=false;
 let navSheetIds=[];const navSheets=new Map();let navSerial=0;
 const navRoot=()=>({tab:'plan',set:null,personId:null,personReturn:null,lifeReturn:null,fridgeReturn:null,prevTab:'plan',day:0,feedId:null,overlays:[]});
 function navSnapshot(){return {tab:S.ui.tab,set:S.ui.set||null,personId:S.ui.personId||null,personReturn:S.ui.personReturn||null,lifeReturn:S.ui.lifeReturn||null,fridgeReturn:S.ui.fridgeReturn||null,prevTab:S.ui.prevTab||'plan',day:S.ui.day||0,feedId:S.feed?.active?S.feed.navId:null,overlays:navSheetIds.map(id=>({id,route:navSheets.get(id)?.opts.route||null}))};}
@@ -2487,7 +2487,7 @@ const navSignature=r=>navBase(r)+'|'+(r.overlays||[]).map(x=>x.id).join(',');
 const navIsRoot=r=>r.tab==='plan'&&!r.set&&!r.feedId&&!(r.overlays||[]).length;
 function navUrl(r){let hash=r.feedId?r.tab+'/selection':r.tab+(r.set?'/'+r.set:'')+((r.set==='person'||r.set==='life-person')&&r.personId?'/'+encodeURIComponent(r.personId):'');const top=r.overlays?.at(-1);if(top)hash+=top.route?.type==='meal'?'/meal/'+top.route.day+'/'+top.route.slot:'/dialog/'+top.id;return '#'+hash;}
 function navSaveScroll(){const current=history.state?.racionNav;if(current){const sc=$('#scroller');history.replaceState({...history.state,racionNav:{...current,scroll:sc?.scrollTop||0}},'');}const top=navSheets.get(navSheetIds.at(-1));if(top)top.scroll=$('#sheet-body')?.scrollTop||0;}
-function navRecord(route,replace=false){if(!navReady||navRestoring)return;if(navPendingRoot){navQueued=route;return;}if(!replace)navSaveScroll();const same=history.state?.racionNav&&navSignature(history.state.racionNav.route)===navSignature(route);if(!replace&&!same)navIndex++;history[replace||same?'replaceState':'pushState']({racionNav:{v:1,index:navIndex,route,scroll:replace||same?history.state?.racionNav?.scroll||0:0}},'',navUrl(route));}
+function navRecord(route,replace=false){if(!navReady||navRestoring)return;if(navPendingRoot){navQueued=route;return;}if(!replace)navSaveScroll();const same=history.state?.racionNav&&navSignature(history.state.racionNav.route)===navSignature(route);if(!replace&&!same)navIndex++;const prior=history.state?.racionNav,shoppingBack=route.tab==='shopping-list'?(prior?.route?.tab==='shopping-list'?prior?.shoppingBack:['more','shop'].includes(prior?.route?.tab)?prior.route.tab:null):null;if(route.tab!=='shopping-list')navShoppingRestored706=false;history[replace||same?'replaceState':'pushState']({racionNav:{v:1,index:navIndex,route,scroll:replace||same?prior?.scroll||0:0,...(['more','shop'].includes(shoppingBack)?{shoppingBack}:{})}},'',navUrl(route));}
 function navParents(target){const root=navRoot(),list=[root],add=r=>{if(navSignature(list.at(-1))!==navSignature(r))list.push(r);};const screen=tab=>({...root,tab});
  if(!['plan','analytics','more'].includes(target.tab))add(screen('more'));
  if(target.tab==='settings'&&target.set==='weekly-selection'){add(screen('collect'));}else if(target.tab==='settings'){add(screen('settings'));if(target.set==='person'||target.set==='life-person'){
@@ -2501,7 +2501,7 @@ function navParents(target){const root=navRoot(),list=[root],add=r=>{if(navSigna
 function navInit(){if(navReady||typeof history==='undefined'||!S.onboarded||!S.people.length)return;
  if(S.feed?.active&&!S.feed.navId)S.feed.navId='feed_'+crypto.randomUUID();
  let desired=navSnapshot(),stored=history.state?.racionNav;navReady=true;
- if(stored?.v===1){navIndex=stored.index;if(navBase(stored.route)===navBase(desired)){navInitialOverlays=stored.route.overlays||[];history.replaceState({racionNav:{...stored,route:{...desired,overlays:navInitialOverlays}}},'',navUrl({...desired,overlays:navInitialOverlays}));}else if(navIndex===0&&!navIsRoot(desired))navRecord(desired);else navRecord(desired,true);return;}
+ if(stored?.v===1){navIndex=stored.index;navShoppingRestored706=desired.tab==='shopping-list';if(navBase(stored.route)===navBase(desired)){navInitialOverlays=stored.route.overlays||[];history.replaceState({racionNav:{...stored,route:{...desired,overlays:navInitialOverlays}}},'',navUrl({...desired,overlays:navInitialOverlays}));}else if(navIndex===0&&!navIsRoot(desired))navRecord(desired);else navRecord(desired,true);return;}
  const hash=location.hash.slice(1).split('/');if(['plan','stream','shop','analytics','collect','settings','fridge','prices','shopping-list','more'].includes(hash[0])){
   let personId=desired.personId,malformed=false;try{if(hash[2])personId=decodeURIComponent(hash[2]);}catch{malformed=true;}
   // A broken copied/deep URL must not stop bootstrap or leave a storage owner
@@ -2519,7 +2519,7 @@ function navSync(){if(typeof history==='undefined')return true;if(!navReady){nav
  if(!previous||navSignature(previous)!==navSignature(current))navRecord(current);else navRecord(current,true);return true;
 }
 function navGoRoot(){if(!navReady){S.ui.tab='plan';S.ui.set=null;if(S.feed)S.feed.active=false;save();render();return;}if(navIndex>0){if(!navPendingRoot){navPendingRoot=true;navQueued=null;history.go(-navIndex);}return;}navApply({index:0,route:navRoot(),scroll:0});}
-function appBack(){if(!navReady){if(!$('#sheet').hidden){closeSheet();return;}S.ui.set=null;S.ui.tab='plan';if(S.feed)S.feed.active=false;save();render();return;}if(navIndex>0){history.back();return;}navGoRoot();}
+function appBack(){if(!navReady){if(!$('#sheet').hidden){closeSheet();return;}S.ui.set=null;S.ui.tab='plan';if(S.feed)S.feed.active=false;save();render();return;}if(navShoppingRestored706&&S.ui.tab==='shopping-list'&&!navSheetIds.length&&!navInitialOverlays.length&&$('#sheet')?.hidden!==false){navShoppingRestored706=false;const parent=history.state?.racionNav?.shoppingBack;navApply({index:navIndex,route:{...navRoot(),tab:parent==='more'?'more':'shop'},scroll:0});return;}if(navIndex>0){history.back();return;}navGoRoot();}
 function navOpenSheet(html,onMount,opts){if(!navReady)return;let id=navRestoreId;const top=navSheets.get(navSheetIds.at(-1));const same=opts.navKey&&top?.opts.navKey===opts.navKey;if(!id)id=same?navSheetIds.at(-1):'s'+(++navSerial)+'_'+Date.now().toString(36);const opener=top&&same?top.opener:document.activeElement;
  navSheets.set(id,{html,onMount,opts,opener,scroll:same?top.scroll:0});if(navRestoring)return;
  if(!same)navSheetIds.push(id);navRecord(navSnapshot(),!!same);
