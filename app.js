@@ -4219,6 +4219,21 @@ function weeklyActualInput705(row,value,unit,countRaw){
  const expectedCount=row.pack?.size>0?Math.round(row.buy/row.pack.size):0;
  return {grams,count,size,exact:!row.actualReconciled&&Math.abs(grams-row.buy)<=1e-5&&count===expectedCount&&(count===0||Math.abs(size-row.pack.size)<=1e-5)};
 }
+function weeklyActualUnitChange719(row,value,previousUnit,nextUnit,countRaw){
+ const unchanged={unit:previousUnit,value:String(value)};
+ const allowed=row?.i?.unit==='ml'?['ml','l']:row?.i?.unit==='pcs'?['pcs','g','kg']:['g','kg'];
+ if(!row?.i||!allowed.includes(previousUnit)||!allowed.includes(nextUnit))return unchanged;
+ if(unchanged.value.trim()==='')return {unit:nextUnit,value:unchanged.value};
+ let before;
+ try{before=weeklyActualInput705(row,value,previousUnit,countRaw);}catch{return unchanged;}
+ try{
+  const factor=RacionPantry.toBase(1,nextUnit,row.i);
+  if(!Number.isFinite(factor)||factor<=0)return unchanged;
+  const amount=before.grams/factor,converted=String(nextUnit==='pcs'?Math.round(amount):Math.round(amount*1e6)/1e6);
+  const after=weeklyActualInput705(row,converted,nextUnit,countRaw);
+  return after.grams===before.grams?{unit:nextUnit,value:converted}:unchanged;
+ }catch{return unchanged;}
+}
 function weeklyActualReceive705(days,key,expectedQuote,input,expectedRevision){
  requireVerifiedMutation();if(foodPlanBlockedR10())throw Error(foodPlanMessageR10());const d=currentWeekly(),row=shopList(days).find(x=>x.key===key);
  if(!d||!localQualified(d)||d.safetyReview?.length||activeShopStore()!==d.store||!weeklyModules||d.profileSignature!==weeklyModules.weeklyProfileSignature(S)||S.fridge.revision!==expectedRevision||!row||row.has||!(row.buy>1e-5)||row.purchaseState!=='today'||!S.shop.checked[key]||weeklyQuotePin660(row)!==expectedQuote)throw weeklyQuoteChanged660();
@@ -4885,7 +4900,7 @@ function viewShoppingList() {
   v.querySelectorAll('[data-shop-channel]').forEach(b=>b.onclick=()=>{S.priceSources.channel=b.dataset.shopChannel;save();render();});
   v.querySelectorAll('[data-check]').forEach(b=>b.onclick=()=>{const k=b.dataset.check,x=list.find(q=>q.key===k);if(!x||x.purchaseState&&!(x.buy>1e-5))return;S.shop.checked[k]=!S.shop.checked[k];if(!S.shop.checked[k]&&currentWeekly())weeklyActualDraftStore705().delete(k);save();render();});
   const actualInput705=key=>{const el=[...v.querySelectorAll('[data-actual-key705]')].find(x=>x.dataset.actualKey705===key);return el?{value:el.querySelector('[data-actual-value705]').value,unit:el.querySelector('[data-actual-unit705]').value,count:el.querySelector('[data-actual-count705]')?.value??'',countTouched:el.dataset.countTouched705==='true'}:null;};
-  v.querySelectorAll('[data-actual-key705]').forEach(el=>{const key=el.dataset.actualKey705,row=list.find(x=>x.key===key),p=row?.i,u=el.querySelector('[data-actual-unit705]'),input=el.querySelector('[data-actual-value705]'),count=el.querySelector('[data-actual-count705]'),remember=()=>{const drafts=weeklyActualDraftStore705();if(drafts.size<256||drafts.has(key))drafts.set(key,actualInput705(key));},syncCount=()=>{if(!count||el.dataset.countTouched705==='true')return;let same=false;try{same=Math.abs(RacionPantry.toBase(input.value,u.value,p)-row.buy)<=1e-5;}catch{}count.value=same&&row.pack?.size>0?String(Math.round(row.buy/row.pack.size)):'';};input.oninput=()=>{syncCount();remember();};if(count)count.oninput=()=>{el.dataset.countTouched705='true';remember();};u.onchange=()=>{try{const grams=RacionPantry.toBase(input.value,u.dataset.prevUnit705,p),factor=RacionPantry.toBase(1,u.value,p);if(!Number.isFinite(grams)||!Number.isFinite(factor)||factor<=0)throw Error('unit');const amount=grams/factor;input.value=u.value==='pcs'&&!Number.isInteger(amount)?'':String(Math.round(amount*1e6)/1e6);}catch{input.value='';}u.dataset.prevUnit705=u.value;syncCount();remember();};});
+  v.querySelectorAll('[data-actual-key705]').forEach(el=>{const key=el.dataset.actualKey705,row=list.find(x=>x.key===key),p=row?.i,u=el.querySelector('[data-actual-unit705]'),input=el.querySelector('[data-actual-value705]'),count=el.querySelector('[data-actual-count705]'),remember=()=>{const drafts=weeklyActualDraftStore705();if(drafts.size<256||drafts.has(key))drafts.set(key,actualInput705(key));},syncCount=()=>{if(!count||el.dataset.countTouched705==='true')return;let same=false;try{same=Math.abs(RacionPantry.toBase(input.value,u.value,p)-row.buy)<=1e-5;}catch{}count.value=same&&row.pack?.size>0?String(Math.round(row.buy/row.pack.size)):'';};input.oninput=()=>{syncCount();remember();};if(count)count.oninput=()=>{el.dataset.countTouched705='true';remember();};u.onchange=()=>{const converted=weeklyActualUnitChange719(row,input.value,u.dataset.prevUnit705,u.value,count?.value??'');u.value=converted.unit;input.value=converted.value;u.dataset.prevUnit705=u.value;remember();};});
   v.querySelectorAll('[data-item-buy]').forEach(b=>b.onclick=async()=>{try{const key=b.dataset.itemBuy,input=quotedWeekly?actualInput705(key):null;if(quotedWeekly&&!input)throw Error('Укажите фактическое количество.');if(await verifiedMutation(()=>{checkQuotedSource();return quotedWeekly?weeklyActualReceive705(sel,key,quotedRows?.get(key),input,quotedRevision):confirmSinglePurchase(sel,key,quotedRows?.get(key));})){if(quotedWeekly)weeklyActualDraftStore705().delete(key);render();setTimeout(refreshShoppingUndo705,5000);}}catch(error){quoteError(error);}});
   bindWeeklyActualUndo705();
   v.querySelectorAll('[data-item-undo]').forEach(b=>b.onclick=async()=>{try{await verifiedMutation(()=>{cancelSinglePurchase(b.dataset.itemUndo,b.dataset.itemUndoReceipt);return true;});render();}catch(error){toast(error.message);}});
