@@ -3537,8 +3537,8 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
  font:650 1em/1 var(--body);letter-spacing:-.055em;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--score723-ink);text-shadow:none;
 }
 :root #view[data-page="analytics"] .analytics-score-center720 .analytics-score-outof723{
- position:absolute;left:50%;top:calc(50% + var(--score723-denominator-offset));transform:translateX(-50%);
- width:max-content;max-width:76%;margin:0;padding:0;color:var(--score723-muted);text-shadow:none;
+ display:block;flex:0 0 auto;position:static;inset:auto;transform:none;
+ width:max-content;max-width:none;margin:0;padding:0;color:var(--score723-muted);text-shadow:none;
  font:500 clamp(8px,2.4vw,10px)/1.1 var(--body);letter-spacing:0;white-space:nowrap;
 }
 /* Dedicated score explanation: same open detail rhythm, large ring and no extra boxed cards. */
@@ -3591,21 +3591,33 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 
 
 /* V724 restrained jewel glints, mathematically centered numerals and open score detail. */
-/* Digits are the measured center. Percent and approximation marks never affect their width. */
-:root #view[data-page="analytics"] :is(.analytics-ring-center665,.analytics-score-center720){
- position:absolute;inset:0;display:grid;place-items:center;place-content:center;
- margin:0;padding:0;width:auto;height:auto;pointer-events:none;text-align:center;line-height:1;
+/* V726: center the complete visible text group in the exact SVG box, not individual digits. */
+:root:is([data-theme],:not([data-theme])) #view[data-page="analytics"] :is(.analytics-ring-card670,.analytics-ring-detail720) .analytics-svg-ring668>.analytics-ring-center665,
+:root:is([data-theme],:not([data-theme])) #view[data-page="analytics"] :is(.analytics-score720,.analytics-score-page723) .analytics-score-ring720>.analytics-score-center720{
+ position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;
+ margin:0;padding:0;width:auto;height:auto;min-width:0;min-height:0;max-width:none;max-height:none;box-sizing:border-box;
+ border:0;background:none;box-shadow:none;transform:none;pointer-events:none;text-align:center;line-height:1;
 }
+:root:is([data-theme],:not([data-theme])) #view[data-page="analytics"] :is(.analytics-score720,.analytics-score-page723) .analytics-score-ring720>.analytics-score-center720{gap:3px;}
 :root:is([data-theme],:not([data-theme])) #view[data-page="analytics"] :is(.analytics-ring-card670,.analytics-ring-detail720,.analytics-score720,.analytics-score-page723) :is(.analytics-ring-center665,.analytics-score-center720)>b.analytics-ring-number724{
- display:block;position:relative;width:max-content;max-width:none;margin:0;padding:0;line-height:1;
- font-variant-numeric:tabular-nums;letter-spacing:0;white-space:nowrap;transform:none;
+ display:inline-flex;flex:0 0 auto;align-items:center;justify-content:center;gap:.09em;position:static;inset:auto;width:max-content;max-width:none;
+ margin:0;padding:0;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:0;white-space:nowrap;transform:none;
+}
+:root:is([data-theme],:not([data-theme])) #view[data-page="analytics"] .analytics-ring-card670 .analytics-ring-center665>b.analytics-ring-number724{
+ font-size:clamp(23px,7vw,31px);
+}
+:root:is([data-theme],:not([data-theme])) #view[data-page="analytics"] .analytics-ring-detail720 .analytics-ring-center665>b.analytics-ring-number724{
+ font-size:clamp(30px,10.4vw,47px);
+}
+:root:is([data-theme],:not([data-theme])) #view[data-page="analytics"] :is(.analytics-score720,.analytics-score-page723) .analytics-score-center720>b.analytics-ring-number724{
+ font-size:var(--score723-number);
 }
 :root #view[data-page="analytics"] .analytics-ring-number724>:is(.analytics-ring-prefix724,.analytics-ring-suffix724){
- position:absolute;top:50%;transform:translateY(-46%);margin:0;padding:0;width:max-content;min-width:0;
+ display:block;flex:0 0 auto;position:static;inset:auto;transform:none;margin:0;padding:0;width:max-content;min-width:0;max-width:none;
  font:500 .43em/1 var(--body);letter-spacing:0;white-space:nowrap;color:inherit;
 }
-:root #view[data-page="analytics"] .analytics-ring-number724>.analytics-ring-prefix724{right:calc(100% + 2px);left:auto;}
-:root #view[data-page="analytics"] .analytics-ring-number724>.analytics-ring-suffix724{left:calc(100% + 2px);right:auto;}
+:root #view[data-page="analytics"] .analytics-ring-number724>.analytics-ring-prefix724{order:-1;}
+:root #view[data-page="analytics"] .analytics-ring-number724>.analytics-ring-suffix724{order:1;}
 /* Color-specific rim stays on true SVG sectors; one subtle static specular shape covers ring band only. */
 :root #view[data-page="analytics"] :is(.analytics-svg-ring668,.analytics-score-ring720)::after{
  background:radial-gradient(ellipse at 29% 7%,#fff8dd7d 0%,#dfffdb25 13%,transparent 31%),
@@ -3726,7 +3738,7 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 <script src="packaging-data.js?v=1797949990"></script>
 <script src="pantry.js?v=1797949990"></script>
 <script src="stock-index-v585.js?v=20270101-v710"></script>
-<script src="atelier.js?v=20270102-v725"></script>
+<script src="atelier.js?v=20270102-v726"></script>
 <script src="monthly-packs.js?v=1797949990"></script>
 <script src="dish-photos.js?v=1797949990"></script>
 <script src="pack-photos.js?v=1797949990"></script>

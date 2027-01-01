@@ -167,7 +167,7 @@ globalThis.RacionAtelier=(()=>{
  function analyticsRingCountTitle722(c){return ' · в диапазоне: '+c.normal+', ниже: '+c.low+', выше: '+c.high;}
  function analyticsRingCenter724(c,scope){
   const value=c.percent==null?'—':c.percent,estimate=c.percent!=null&&scope==='micro'&&c.estimated;
-  return `<span class="analytics-ring-center665" aria-hidden="true"><b class="analytics-ring-number724">${value}${estimate?'<small class="analytics-ring-prefix724">≈</small>':''}${c.percent==null?'':'<small class="analytics-ring-suffix724">%</small>'}</b></span>`;
+  return `<span class="analytics-ring-center665" aria-hidden="true"><b class="analytics-ring-number724">${estimate?'<small class="analytics-ring-prefix724">≈</small>':''}${value}${c.percent==null?'':'<small class="analytics-ring-suffix724">%</small>'}</b></span>`;
  }
  function analyticsRingDetail665(a,scope,filter='all'){
   if(scope!=='macro'&&scope!=='micro')return '';

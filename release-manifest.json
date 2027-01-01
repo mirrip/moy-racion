@@ -1,9 +1,9 @@
 {
-  "atelier.js": "938370f080a0dac7c6deae77b76b676b37d5380dbea2cfc5dec5d32908be0434",
-  "sw.js": "5fdb7b8aa13ece2b624920159ad61f464acba01d32f262705422d8c26f520257",
+  "atelier.js": "9a6136fbd8b1149a9bbffe19fcd63622484b3bdbf0537f10ef7629b5b5551b60",
+  "sw.js": "a0ef22c9696d374c2f46f443aad574f0553b1bce20c4ffded37d6d6bd74cf049",
   "select.mjs": "cee317abf19fc3ba434422f701581f2aacd37dba663a1aba8afb288ff6d205f0",
   "analytics.js": "00c060cf539feea9bea0f0af8881999e33999168f9dbc27d4f51c27556f742cd",
-  "index.html": "2587a6b14be833609147d1973991dc222dd400f4790314081bfbe2d2b39f4ed0",
+  "index.html": "c945a1d77b7031a149668c379ebf2b919063d22c8f1c82c812805ec68c34faad",
   "main-idb-v579.mjs": "85aeaf44cae7eb54760ed0362a25f1b24cce093e7572d6cff06df387ad17fe93",
   "micro-hints-v236.mjs": "ab0b7deffcccb954a0b83afedb27505eceaee59f0c9115b7d9d0533cc51d4fd8",
   "weekly-client-v493.mjs": "e14555de70690cf6462e1779a5249858a4c03bdd459c77fb3fa217273b126b10",
