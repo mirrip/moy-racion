@@ -3387,7 +3387,7 @@ function analyticsWeekAnchors667(menu,state=S,today=menuToday()){
   const x=raw[date];if(x&&!reject.has(x.start)){out[date]={start:x.start,anchored:true};fallbackStart=null;}
   else {
    const ambiguous=!!x;
-   if(!fallbackStart||!prev||date!==addDays(prev,1)||date>addDays(fallbackStart,6)||ambiguous||grouped.has(date))fallbackStart=date;
+   if(!fallbackStart||!prev||date>addDays(fallbackStart,6)||ambiguous||grouped.has(date))fallbackStart=date;
    out[date]={start:fallbackStart,anchored:false};if(ambiguous)fallbackStart=null;
   }prev=date;
  }
@@ -3752,7 +3752,7 @@ function viewCollect(){
  const rolloverFailed=!busy&&weeklyRolloverDue()&&weeklyRolloverBlocked===weeklyRolloverFingerprint();
  const failed=rolloverFailed||(!busy&&S.weeklyLastConnection?.failed===true&&!!S.ui.autoResult);
  const rolloverNotice=rolloverFailed?'Не удалось закрыть предыдущую неделю. Рацион и остатки сохранены.':'';
- $('#view').innerHTML=appbar('Ваша неделя','Подбор по вашим предпочтениям')+'<div class="collect-summary"><span><b>7 дней</b><small>'+pat.length+' приёмов в день</small></span><span class="collect-filled"><b>'+filled+' / '+(7*pat.length)+'</b><small>блюд собрано</small></span></div>'+(med?'<div class="warn box">При отмеченном состоянии здоровья автоматический подбор не подходит.</div>':'')+'<section class="collect-setup"><div class="panel collect-main"><h3>'+(weeklyBudget()>0?Math.round(weeklyBudget())+' ₽':'Без ограничения')+' · '+pat.length+' приёма в день</h3><button class="btn ghost wide" id="c-pack-settings">Настройки подбора</button></div><div class="collect-actions"><button class="btn primary wide big" id="c-auto" '+((busy||med)?'disabled':'')+'>'+ (failed?'Повторить сбор':'Собрать неделю')+'</button></div></section>'+rationCostNotice()+(busy?'<div class="auto-progress" role="status"><span class="auto-progress-text">'+esc(S.ui.autoProgress||'Подбираем блюда…')+'</span><button class="linkbtn" id="c-auto-stop">Остановить</button></div>':'')+(rolloverNotice?'<p class="hint auto-result" role="alert">'+esc(rolloverNotice)+'</p>':S.ui.autoResult?'<p class="hint auto-result" role="'+(failed?'alert':'status')+'">'+esc(S.ui.autoResult.replace(/^Недельный рацион собран\. Покупки рассчитаны по холодильнику\. Данные о части микроэлементов неполные; показатели расчётные\.$/,'Недельный рацион собран. Покупки рассчитаны по холодильнику.'))+'</p>':'');
+ $('#view').innerHTML=appbar('Ваша неделя','Подбор по вашим предпочтениям')+'<div class="collect-summary"><span><b>7 дней</b><small>'+pat.length+' приёмов в день</small></span><span class="collect-filled"><b>'+filled+' / '+(7*pat.length)+'</b><small>блюд собрано</small></span></div>'+(med?'<div class="warn box">При отмеченном состоянии здоровья автоматический подбор не подходит.</div>':'')+'<section class="collect-setup"><div class="panel collect-main"><h3>'+(weeklyBudget()>0?Math.round(weeklyBudget())+' ₽':'Без ограничения')+' · '+pat.length+' приёма в день</h3><button class="btn ghost wide" id="c-pack-settings">'+(weeklyProfileLocked648()?'Посмотреть настройки':'Настройки подбора')+'</button></div><div class="collect-actions"><button class="btn primary wide big" id="c-auto" '+((busy||med)?'disabled':'')+'>'+ (failed?'Повторить сбор':'Собрать неделю')+'</button></div></section>'+rationCostNotice()+(busy?'<div class="auto-progress" role="status"><span class="auto-progress-text">'+esc(S.ui.autoProgress||'Подбираем блюда…')+'</span><button class="linkbtn" id="c-auto-stop">Остановить</button></div>':'')+(rolloverNotice?'<p class="hint auto-result" role="alert">'+esc(rolloverNotice)+'</p>':S.ui.autoResult?'<p class="hint auto-result" role="'+(failed?'alert':'status')+'">'+esc(S.ui.autoResult.replace(/^Недельный рацион собран\. Покупки рассчитаны по холодильнику\. Данные о части микроэлементов неполные; показатели расчётные\.$/,'Недельный рацион собран. Покупки рассчитаны по холодильнику.'))+'</p>':'');
  $('#c-pack-settings').disabled=busy;$('#c-pack-settings').onclick=weekWizardStart;$('#c-auto').onclick=autoCollect;
  if(!rolloverFailed&&!busy&&S.weeklyLastConnection?.failed&&S.weeklyLastConnection.diagnostic&&S.ui.autoResult){
   const btn=document.createElement('button');btn.className='linkbtn';btn.textContent='Скопировать сведения для поддержки';btn.id='c-diagnostic';
@@ -4930,7 +4930,7 @@ function weekDraft(mealsOverride){
  const st=S.settings,q=st.onDemand||{};
  return {step:0, reached:0, meals:mealsOverride??mealsCount(),diet:st.diet,allergens:[...(st.allergens||[])],forbidden:[...(st.forbidden||[])],oven:(st.equipment||[]).includes('oven'),preference:compatiblePreference(st.diet,st.allergens,st.foodPreference||'balanced'),preferenceReset:!preferenceAllowed(st.diet,st.allergens,st.foodPreference||'balanced'),legacyPrice:q.price===60,budget:Math.round(weeklyBudget()),price:q.price===60?100:q.price??null,difficulty:q.difficulty??null,time:Object.fromEntries(Object.keys(ON_MEALS).map(k=>[k,q.time?.[k]??null])),density:['light','medium','dense','auto'].includes(q.densityManual)?q.densityManual:'auto'};
 }
-function weekWizardStart(){weekSettingsDraft=weekDraft();openSettingsPage('weekly-selection');}
+function weekWizardStart(){weekSettingsDraft=weeklyProfileLocked648()?null:weekDraft();openSettingsPage('weekly-selection');}
 // V640: optimistic consumed-ration budget lower bound. Passing is not a feasibility claim.
 function provenWeeklyBudgetFloor640(catalog,prices,targets,identityCatalog=RacionStockIndex.catalog){
  const finite=Number.isFinite,rows=catalog?.products,identity=identityCatalog?.products;
@@ -4992,7 +4992,15 @@ function weekWizardError(a){
  if(a.reason==='proven_macro_capacity')return 'При выбранных условиях недостаточно '+({kcal:'калорий',p:'белка',f:'жиров',c:'углеводов'}[a.nutrient]||'питательных веществ')+' для всей семьи. Увеличьте число приёмов, время или предел цены.';
  return 'При этих ограничениях нет достаточного выбора. Проверьте предыдущий шаг.';
 }
+function activeWeekSettingsSummary717(){
+ const st=S.settings,q=st.onDemand||{},meals=S.plan?.meals,roles=meals===3?['b','l','d']:['b','l','d','s'],label=(options,value)=>options.find(x=>Object.is(x[0],value))?.[1]||'—',list=x=>Array.isArray(x)?x:[],budget=weeklyBudget();
+ const allergy=list(st.allergens).map(k=>ALLERGENS.find(x=>Object.is(x[0],k))?.[1]||'Неизвестное ограничение').join(' · ')||'Нет';
+ const excluded=list(st.forbidden).filter(x=>typeof x==='string').join(' · ')||'Нет';
+ const rows=[['Семья, человек',String(S.people.length)],['Приёмов пищи текущего рациона',[3,4,5].includes(meals)?String(meals):'—'],['Тип питания',label(WEEK_DIETS,st.diet)],['Вкусовой приоритет',label([['balanced','Разнообразно'],['meat','Мясо'],['fish','Рыба'],['plant','Растительное']],st.foodPreference)],['Аллергии',allergy],['Исключённые продукты',excluded],['Духовка',list(st.equipment).includes('oven')?'Есть':'Нет'],['Бюджет на неделю',Number.isFinite(budget)&&budget>=0?(budget===0?'Без ограничения':Math.round(budget)+' ₽'):'—'],['Цена порции',q.price===60?'До 60 ₽ (прежний предел)':label(WEEK_PRICES,q.price??null)],...roles.map(k=>[ON_MEALS[k],label(WEEK_TIMES,q.time?.[k]??null)]),['Сложность',label(WEEK_DIFFICULTY,q.difficulty??null)],['Плотность',label([['auto','Автоматически'],['light','Лёгкие'],['medium','Средние'],['dense','Сытные']],q.densityManual??'auto')]];
+ return appbar('Настройки подбора','Сохранённые настройки',{back:true})+'<section class="panel"><p class="hint" role="status">Текущий рацион и покупки сохранены. Изменения настроек доступны после завершения недели.</p><ul class="ing">'+rows.map(([k,v])=>'<li><span>'+esc(k)+'</span><b>'+esc(v)+'</b></li>').join('')+'</ul></section>';
+}
 function weekWizardView(){
+ if(weeklyProfileLocked648()){weekSettingsDraft=null;$('#view').innerHTML=activeWeekSettingsSummary717();return;}
  const d=weekSettingsDraft??=weekDraft(),v=$('#view'),step=d.step,base=weekWizardCheck(d,step);
  if(['family_size_limit','child_preview_unavailable'].includes(base.reason)){v.innerHTML=appbar('Настройки подбора','Недельный сбор',{back:true})+'<div class="panel"><p class="warn box" role="status">'+esc(weekWizardError(base))+'</p></div>';return;}
  const ts=S.people.map(p=>personTargets(p).E);
@@ -5039,7 +5047,7 @@ function viewSettings() {
   if (!pg||pg==='family') {
     const me = S.people[0], t = personTargets(me);
     v.innerHTML = `${appbar(pg==='family'?'Семья':'Настройки', 'Профиль и приложение', {back: true})}
-    <div class="settings-people">${S.people.map((p,i)=>{const t=personTargets(p);return `<button class="profile" data-person="${esc(p.id)}"><span class="mono">${esc(p.name.slice(0,1).toUpperCase())}</span><span><b>${esc(p.name)}</b><small>${i===0?'Владелец':'Участник'} · ${r0(t.E)} ккал в день</small></span>${ic('chev')}</button>`}).join('')}</div>${S.people.length<8?'<button class="btn ghost wide" id="st-add-root">Добавить человека</button>':'<p class="hint">Недельный подбор — до 8 человек.</p>'}
+    <div class="settings-people">${S.people.map((p,i)=>{const t=personTargets(p);return `<button class="profile" data-person="${esc(p.id)}"><span class="mono">${esc(p.name.slice(0,1).toUpperCase())}</span><span><b>${esc(p.name)}</b><small>${i===0?'Владелец':'Участник'} · ${r0(t.E)} ккал в день</small></span>${ic('chev')}</button>`}).join('')}</div>${S.people.length<8?'<button class="btn ghost wide" id="st-add-root"'+(weeklyProfileLocked648()?' disabled':'')+'>Добавить человека</button>':'<p class="hint">Недельный подбор — до 8 человек.</p>'}${weeklyProfileLocked648()?'<p class="hint">Изменения состава семьи доступны после завершения недели.</p>':''}
     ${pg==='family'?'':`<nav class="rows">${SET_PAGES.map(([k, t, s]) => `<button class="row" data-set="${k}"><span class="medal">${ic(SET_IC[k])}</span><span><b>${t}</b><small>${s}</small></span>${ic('chev', 'sm')}</button>`).join('')}</nav>
     <p class="hint center">Мой рацион · версия 0.43.78</p>`}`;
     v.querySelectorAll('[data-set]').forEach(b => b.onclick = () => { openSettingsPage(b.dataset.set); });
@@ -5494,7 +5502,7 @@ function planShapeChanged() {
   else { if (S.plan && !S.plan.days.some(d => d.slots.some(Boolean))) S.plan = null; save(); render(); }
 }
 function openSettingsPage(page,extra={}) {
-  if(page==='weekly-selection'&&S.ui.set!=='weekly-selection'&&!weekSettingsDraft)weekSettingsDraft=weekDraft();
+  if(page==='weekly-selection'&&S.ui.set!=='weekly-selection'&&!weekSettingsDraft&&!weeklyProfileLocked648())weekSettingsDraft=weekDraft();
   S.ui.tab='settings';S.ui.set=page;Object.assign(S.ui,extra);save();render();focusSettingsHeading();
 }
 function focusSettingsHeading(){const heading=$('#view .appbar h1');if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});}}

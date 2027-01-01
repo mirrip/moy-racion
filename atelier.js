@@ -96,7 +96,7 @@ globalThis.RacionAtelier=(()=>{
    if(menu&&!menu[date])continue;
    const a=Object.hasOwn(weekAnchors,date)?weekAnchors[date]:null;let start,anchored;
    if(a&&iso(a.start)&&date>=a.start&&date<=plus(a.start,6)){start=a.start;anchored=a.anchored===true;fallback=null;}
-   else{if(!fallback||!prev||date!==plus(prev,1)||date>plus(fallback,6))fallback=date;start=fallback;anchored=false;}
+   else{if(!fallback||!prev||date>plus(fallback,6))fallback=date;start=fallback;anchored=false;}
    const prior=groups.get(start);
    if(prior&&prior.anchored!==anchored){start=date;anchored=false;}
    if(!groups.has(start))groups.set(start,{days:[],anchored});groups.get(start).days.push(date);prev=date;
