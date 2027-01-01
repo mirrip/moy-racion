@@ -102,7 +102,8 @@ const RacionStockIndex = (() => {
    f.items.splice(index,1);
    if(!owners.length&&Array.isArray(f.weeklyLots?.lots))f.weeklyLots.lots=f.weeklyLots.lots.filter(l=>l.id!==known.id);
   }else{
-   if(noIdHistoryConflict650(fridge,old,null)||old.id&&fridge.items.some((q,j)=>j!==index&&q.id===old.id)&&fridge.weeklyLots?.lots?.some(l=>l.id===old.id))throw Error('Старый остаток связан с неподтверждённой историей. Уточните его отдельно.');
+   const ledger=fridge.weeklyLots,receiptOnlyDelete=ledger?.v===1&&Array.isArray(ledger.lots)&&ledger.lots.length===0&&Array.isArray(ledger.eventIds);
+   if(noIdHistoryConflict650(fridge,old,null)&&!receiptOnlyDelete||old.id&&fridge.items.some((q,j)=>j!==index&&q.id===old.id)&&fridge.weeklyLots?.lots?.some(l=>l.id===old.id))throw Error('Старый остаток связан с неподтверждённой историей. Уточните его отдельно.');
    f.items.splice(index,1);if(old.id&&!f.items.some(q=>q.id===old.id)&&Array.isArray(f.weeklyLots?.lots))f.weeklyLots.lots=f.weeklyLots.lots.filter(l=>l.id!==old.id);
   }
   f.revision=(f.revision||0)+1;return f;

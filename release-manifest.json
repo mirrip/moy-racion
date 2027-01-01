@@ -1,9 +1,9 @@
 {
   "atelier.js": "6dafefca783c30e8e21b19d477cebdc665fa76f444e7ad4106f916a1658c2368",
-  "sw.js": "fdb4239536ff8812aea71429d03937b6fcd5735d157ff157a3ec11c456fd9fab",
+  "sw.js": "34e18b9ee0d4fa9b9d435520ef764167840dfff6917befcb70702ee6a3174978",
   "select.mjs": "cee317abf19fc3ba434422f701581f2aacd37dba663a1aba8afb288ff6d205f0",
   "analytics.js": "a5f448257f5d6ca95ff8104883d710801a6e9d9bbdc44af0e7da25497f3d0eee",
-  "index.html": "6734cb7a4970c22714da1a3be6dbe1b19525dac1ad544f907108a44df1d92506",
+  "index.html": "088c3a9b9501eee0364588719569a747c81e0d1f0c9c49fc9df040e85f89a0d8",
   "main-idb-v579.mjs": "85aeaf44cae7eb54760ed0362a25f1b24cce093e7572d6cff06df387ad17fe93",
   "micro-hints-v236.mjs": "ab0b7deffcccb954a0b83afedb27505eceaee59f0c9115b7d9d0533cc51d4fd8",
   "weekly-client-v493.mjs": "e14555de70690cf6462e1779a5249858a4c03bdd459c77fb3fa217273b126b10",
@@ -60,7 +60,7 @@
   "nutrition-data.js": "81805b3de15b5f5e0660c1ffc2857fe846f2e8c92dffcc0c71a231d923f30f46",
   "pantry.js": "382b73b732bd8211da6171be3b3e12878af37c75e56409d57be16b5030913dc3",
   "packaging-data.js": "a91a8d56c1a849a3635f651fc3dd0175d4aaeec65f836deddf9d4fb86eae77a0",
-  "stock-index-v585.js": "32f78303c2bd6b64d30615028ef87e60164cb76010b1a2f79dab36ed2900152d",
+  "stock-index-v585.js": "2c404d1dc09913203bf69bdcc24c45787b45a498f4dfced6eacf7f72238eaa31",
   "manifest.webmanifest": "09f043180ee279feb4dd9defee7c41f5c20d3b35b25b94a45d818259408cc389",
   "icon.svg": "680e28ff122be22a0d492c64bd26b2ae4629ed2b00b61b37e46a7c335593070a",
   "fonts/cormorant-cyrillic.woff2": "017fab69b4be8ffc08ca312823327989ade6dc3d948f0afa125e12ec2e5e7ca1",
@@ -87,5 +87,5 @@
   "candidate-v699/general-v27-binder-r3/binder.mjs": "fecf67c7d788ea6ece479b1f426ec22cda2d494bd27888a88b24a6c4d1f76012",
   "candidate-v699/general-v27-binder-r3/family.mjs": "f6ee4b01210a6bf267b958ca8603858c88fe6a86fc8c9610b5e1f55d479cee95",
   "candidate-v699/general-v27-binder-r3/prefix.mjs": "5a59b67b7e68631277fdc9ba04e2fff803289ca1354a1ebc56568916808ccf9f",
-  "originalMainCommit": "70fa5a194442db15c5f8568d9f2b262084979918"
+  "originalMainCommit": "2c58cee78cf2ad5313b7d3fd2697f3de055ada8a"
 }
