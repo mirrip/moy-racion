@@ -2525,7 +2525,7 @@ function navInit(){if(navReady||typeof history==='undefined'||!S.onboarded||!S.p
  }
  const path=navParents(desired);navIndex=0;history.replaceState({racionNav:{v:1,index:0,route:path[0],scroll:0}},'',navUrl(path[0]));for(const route of path.slice(1))navRecord(route);
 }
-function navHideSheet(){resetBottomNavScroll();const el=$('#sheet');if(el)el.hidden=true;document.body.classList.remove('sheeted');const sc=$('#scroller'),nav=$('#nav');if(sc)sc.inert=false;if(nav)nav.inert=false;closeSheet.after=null;sheet.returnFocus=null;}
+function navHideSheet(){resetBottomNavScroll();const el=$('#sheet');if(el)el.hidden=true;document.body.classList.remove('sheeted');const sc=$('#scroller'),nav=$('#nav');if(sc)sc.inert=false;if(nav)nav.inert=false;closeSheet.after=null;sheet.returnFocus=null;resetBottomNavScroll.run?.measure?.();}
 function navSync(){if(typeof history==='undefined')return true;if(!navReady){navInit();if(!navReady)return true;}if(navRestoring||navInitialOverlays.length)return true;
  const previous=history.state?.racionNav?.route;let current=navSnapshot();
  if(previous&&navBase(previous)!==navBase(current)&&navSheetIds.length){navSheetIds=[];navHideSheet();current=navSnapshot();}
@@ -2588,6 +2588,7 @@ const closeSheet = () => {
   const after = closeSheet.after, opener = sheet.returnFocus;
   closeSheet.after = null; sheet.returnFocus = null; $('#sheet').hidden = true; document.body.classList.remove('sheeted');
   $('#scroller').inert = false; $('#nav').inert = false;
+  resetBottomNavScroll.run?.measure?.();
   if (opener?.isConnected) opener.focus({preventScroll: true});
   if (after) after();
 };
@@ -2686,8 +2687,23 @@ function syncAnalyticsDetailNav721(scope){
   const buttons=['back','macro','micro'].map(choice=>{const b=document.createElement('button');b.type='button';b.className='tab analytics-detail-tab721';b.dataset.analyticsDetailNav721=choice;b.setAttribute('aria-label',choice==='back'?'Назад к аналитике':labels[choice]);b.setAttribute('aria-current',choice===scope?'page':'false');b.disabled=!!autoRun;const label=document.createElement('span');label.className='tab-label';label.textContent=labels[choice];b.append(label);b.onclick=()=>{if(S===owner&&nav.contains(b)&&nav.dataset.analyticsDetailScope721===scope)actionAnalyticsDetailNav721(choice);};return b;});
   analyticsDetailNavOwner721=owner;nav.classList.add('analytics-detail-nav721');nav.dataset.analyticsDetailScope721=scope;inner.replaceChildren(...buttons);resetBottomNavScroll();
 }
+function syncAnalyticsNavigation724(scope,score=false){
+  const nav=$('#nav');if(!nav||!analyticsDetailNavNormal721)return;
+  const inner=nav.querySelector('div');if(!inner)return;
+  if(!score){
+    if(nav.classList.contains('analytics-score-nav724')){nav.classList.remove('analytics-score-nav724');analyticsScoreNavOwner724=null;inner.replaceChildren(...analyticsDetailNavNormal721);resetBottomNavScroll();}
+    syncAnalyticsDetailNav721(scope);return;
+  }
+  syncAnalyticsDetailNav721(null);
+  if(analyticsScoreNavOwner724===S&&nav.classList.contains('analytics-score-nav724')){inner.querySelectorAll('[data-analytics-score-nav724]').forEach(b=>b.disabled=!!autoRun);return;}
+  const owner=S,b=document.createElement('button');b.type='button';b.className='tab analytics-score-tab724';b.dataset.analyticsScoreNav724='back';b.setAttribute('aria-label','К аналитике');b.disabled=!!autoRun;
+  const label=document.createElement('span');label.className='tab-label';label.textContent='К аналитике';b.append(label);
+  b.onclick=()=>{if(S===owner&&nav.contains(b)&&nav.classList.contains('analytics-score-nav724')&&!nav.hidden&&!nav.inert)backAnalyticsScore723();};
+  analyticsScoreNavOwner724=owner;nav.classList.add('analytics-score-nav724');inner.replaceChildren(b);resetBottomNavScroll();
+}
 function render() {
   if(verifiedBusy)return;
+  resetBottomNavScroll.run?.setEndOnly?.(null);
   if(S.ui.tab!=='analytics'||!['analytics-macro','analytics-micro'].includes(S.ui.set)||S.feed?.active)analyticsRingSession721(null);
   if(S.ui.tab!=='fridge')fridgeFreshMode698=null;
   if(S.ui.tab!=='plan'&&!autoRun)weeklyReadyPulseTicket=null;const pendingFreezer665=$('#freezer-pending665');if(pendingFreezer665)pendingFreezer665.innerHTML=S.ui.tab==='fridge'?freezerAdvicePendingMarkup665():'';
@@ -2697,28 +2713,38 @@ function render() {
   if(MINI_APP&&telegramSession&&Date.parse(telegramSession.expires_at)<=Date.now()){telegramSession=null;telegramGate='miniapp_session_expired';}
   if(MINI_APP&&!telegramSession){
     const waiting=telegramGate==='loading',paid=telegramGate==='miniapp_paid_required'||telegramGate==='expired';
-    syncAnalyticsDetailNav721(null);$('#nav').hidden=true;$('#view').innerHTML=`<section class="onb"><h1 class="gt">Мой рацион</h1><p class="lead">${waiting?'Проверяем подписку Telegram…':paid?'Для входа нужен действующий оплаченный доступ.':'Откройте приложение из Telegram-бота, чтобы подтвердить вход.'}</p>${waiting?'':`<a class="btn primary wide" href="https://t.me/Moy_racionnbot" rel="noopener">Открыть бота</a>`}</section>`;return;
+    syncAnalyticsNavigation724(null);$('#nav').hidden=true;$('#view').innerHTML=`<section class="onb"><h1 class="gt">Мой рацион</h1><p class="lead">${waiting?'Проверяем подписку Telegram…':paid?'Для входа нужен действующий оплаченный доступ.':'Откройте приложение из Telegram-бота, чтобы подтвердить вход.'}</p>${waiting?'':`<a class="btn primary wide" href="https://t.me/Moy_racionnbot" rel="noopener">Открыть бота</a>`}</section>`;return;
   }
   applyTheme(); if(rollWeek()===false)return;
   const vk = (S.feed && S.feed.active) ? 'feed' : S.ui.tab + (S.ui.set || ''); const changed = vk !== lastView; if(changed||autoRun)resetBottomNavScroll(); if (changed) { if(vk==='analytics')S.ui.analyticsTrendOffset=0; const sc = $('#scroller'); if (sc) sc.scrollTop = 0; window.scrollTo(0, 0); lastView = vk; }
   const primaryTab=['plan','analytics'].includes(S.ui.tab)?S.ui.tab:'more';
-  document.querySelectorAll('.tab:not(.analytics-detail-tab721)').forEach(b => { b.setAttribute('aria-current', b.dataset.tab === primaryTab ? 'page' : 'false'); b.disabled = !!autoRun; });
+  document.querySelectorAll('.tab:not(.analytics-detail-tab721):not(.analytics-score-tab724)').forEach(b => { b.setAttribute('aria-current', b.dataset.tab === primaryTab ? 'page' : 'false'); b.disabled = !!autoRun; });
   const v = $('#view');
   v.dataset.page = S.feed?.active ? 'feed' : !S.onboarded ? 'onboarding' : S.ui.tab;
-  if (!S.onboarded || !S.people.length) { syncAnalyticsDetailNav721(null);v.innerHTML = viewOnboard(); bindOnboard(); $('#nav').hidden = true; return; }
+  if (!S.onboarded || !S.people.length) { syncAnalyticsNavigation724(null);v.innerHTML = viewOnboard(); bindOnboard(); $('#nav').hidden = true; return; }
   $('#nav').hidden = false;
-  const foodStateR10=activeFoodPlanStateR10();if(foodStateR10!=='safe'&&!autoRun&&(S.feed?.active||['plan','stream','shop','shopping-list','prices','collect','analytics'].includes(S.ui.tab))){syncAnalyticsDetailNav721(null);renderFoodPlanBlockR10(foodStateR10);return;}
+  const foodStateR10=activeFoodPlanStateR10();if(foodStateR10!=='safe'&&!autoRun&&(S.feed?.active||['plan','stream','shop','shopping-list','prices','collect','analytics'].includes(S.ui.tab))){syncAnalyticsNavigation724(null);renderFoodPlanBlockR10(foodStateR10);return;}
   const feeding = !!(S.feed && S.feed.active); document.body.classList.toggle('feeding', feeding);
-  syncAnalyticsDetailNav721(!feeding&&foodStateR10==='safe'?analyticsDetailNavScope721():null);
-  if(!$('#nav').classList.contains('analytics-detail-nav721'))analyticsDetailNavNormal721.forEach(b=>{b.setAttribute('aria-current',b.dataset.tab===primaryTab?'page':'false');b.disabled=!!autoRun;});
+  const safeAnalyticsNav724=!feeding&&foodStateR10==='safe';
+  syncAnalyticsNavigation724(safeAnalyticsNav724?analyticsDetailNavScope721():null,safeAnalyticsNav724&&S.ui.tab==='analytics'&&S.ui.set==='analytics-score');
+  if(!$('#nav').classList.contains('analytics-detail-nav721')&&!$('#nav').classList.contains('analytics-score-nav724'))analyticsDetailNavNormal721.forEach(b=>{b.setAttribute('aria-current',b.dataset.tab===primaryTab?'page':'false');b.disabled=!!autoRun;});
   if (feeding) { const old = $('#feedwrap');
     if (old) { const t = document.createElement('div'); t.innerHTML = viewFeed(); const nw = t.firstElementChild; ['.ftop', '.deck'].forEach(q => { const a = old.querySelector(q), b = nw.querySelector(q); if (a && b) { const promoted=q==='.deck'?preservePreparedCard(a,b):null;a.replaceWith(b);if(promoted&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches)promoted.animate([{transform:'translateY(11px)'},{transform:'translateY(0)'}],{duration:260,easing:'cubic-bezier(.2,.7,.25,1)'}); } }); }
     else v.innerHTML = viewFeed();
     bindFeed(); $('#nav').hidden = true; return; }
-  if (['settings','fridge','prices','shopping-list'].includes(S.ui.tab)) $('#nav').hidden = true;
+  const endOnlyNav724=['settings','fridge','prices','shopping-list'].includes(S.ui.tab);
+  const endOnlyOwner724=S,endOnlyTab724=S.ui.tab,endOnlySet724=S.ui.set;
+  if(endOnlyNav724)$('#nav').hidden=true;
   document.body.classList.remove('empty-stream');
   ({plan: viewPlan, stream: viewStream, analytics: viewAnalytics, collect: viewCollect, shop: viewShop, 'shopping-list':viewShoppingList, fridge: viewFridge, prices: viewPrices, settings: viewSettings, more: viewMore}[S.ui.tab] || viewPlan)();
   bindSurfaceLight();
+  if(endOnlyNav724&&S===endOnlyOwner724&&S.ui.tab===endOnlyTab724&&S.ui.set===endOnlySet724&&foodStateR10==='safe'&&!autoRun&&!verifiedBusy){
+   const owner724=endOnlyOwner724,tab724=endOnlyTab724,set724=endOnlySet724;
+   const selector724='input:not([type="hidden"]):not([type="button"]):not([type="submit"]),textarea,select',value724=el=>el.type==='checkbox'||el.type==='radio'?String(el.checked):el.type==='file'?String(el.files?.length||0):el.multiple&&el.selectedOptions?JSON.stringify(Array.from(el.selectedOptions,o=>o.value)):el.value;
+   const fields724=new Map(Array.from(v.querySelectorAll(selector724),el=>[el,value724(el)]));
+   const dirty724=()=>{const focus=document.activeElement,editing=focus&&v.contains(focus)&&(['INPUT','TEXTAREA','SELECT'].includes(focus.tagName)||focus.isContentEditable);return !!weekSettingsDraft||editing||v.querySelector('#fridge-editor')?.hidden===false||Array.from(v.querySelectorAll('#wcard input[data-w]')).some(el=>el.value!==el.defaultValue)||Array.from(v.querySelectorAll(selector724)).some(el=>!el.disabled&&!el.readOnly&&!el.closest('[hidden]')&&(!fields724.has(el)||fields724.get(el)!==value724(el)));};
+   resetBottomNavScroll.run?.setEndOnly?.(reveal=>S===owner724&&S.ui.tab===tab724&&S.ui.set===set724&&S.onboarded&&S.people.length>0&&!S.feed?.active&&(!MINI_APP||!!telegramSession&&Date.parse(telegramSession.expires_at)>Date.now())&&(!reveal||!dirty724()&&activeFoodPlanStateR10()==='safe'));
+  }
 }
 
 /* ---------- Ещё: existing public sections, no changes to collection or user data ---------- */
@@ -3720,7 +3746,7 @@ function analyticsScoreRing723({score,name},interactive=false){
   const tag=interactive?'button':'div',attrs=interactive?'type="button" data-analytics-score723':'role="img"';
   return `<${tag} class="analytics-score-ring720" ${attrs} aria-label="${esc(name+(interactive?'. Подробнее об оценке':''))}">
     <svg class="analytics-score-svg720" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><circle class="analytics-score-track720" cx="50" cy="50" r="44" fill="none" stroke="#778178" stroke-width="10" stroke-opacity="${score===null?1:.22}"/>${score===null?'':RacionAtelier.analyticsRingSegments722([{key:'score',value:score,color:'#3d986a'},{key:'rest',value:100-score,color:'#778178'}])}</svg>
-    <span class="analytics-score-center720" aria-hidden="true"><b>${score===null?'—':score}</b><small class="analytics-score-outof723">из 100</small></span></${tag}>`;
+    <span class="analytics-score-center720" aria-hidden="true"><b class="analytics-ring-number724">${score===null?'—':score}</b><small class="analytics-score-outof723">из 100</small></span></${tag}>`;
 }
 function analyticsScoreReportButton723(){return '<button type="button" class="btn analytics-score-request720" id="a-reports" aria-label="Заказать разбор — сервис пока не подключён">Заказать разбор</button>';}
 function analyticsScore720(a){
@@ -3751,8 +3777,7 @@ function analyticsScoreDetail723(a,recent,menu,selected,today){
  const duration=!coverage.ready?`<aside class="analytics-score-duration723"><h3>${data.score===null?'Пока нет оценки':'Предварительная оценка'}</h3><p>Дней меню с сопоставимыми данными в этой сводке: ${coverage.days} из 30. Лучше дождаться хотя бы 30 дней меню с данными; можно выбрать более длинный период. Для этой истории учитываются только даты по сегодня.</p></aside>`:data.score===null?'<aside class="analytics-score-duration723"><h3>Пока нет оценки</h3><p>В этой сводке нет сопоставимых показателей для оценки.</p></aside>':'';
  return `<section class="analytics-score-page723"><h2 class="analytics-score-title723">Оценка рациона</h2><div class="analytics-score-detail-top723">${analyticsScoreRing723(data)}</div>${duration}
   <section class="analytics-score-explanation723"><h3>Что означает оценка</h3><p>Доля сопоставимых показателей меню, которые попадают в диапазон за последние 10 выбранных периодов или меньший доступный срок. Учитывается состав собранного меню, включая запланированные дни, а не фактическое потребление. Оценка не является оценкой здоровья.</p></section>
-  <section class="analytics-score-explanation723"><h3>Зачем нужен разбор</h3><p>Когда сервис будет подключён, разбор поможет увидеть, какие показатели меню чаще выходят за ориентиры, на что обратить внимание и какие подходящие продукты использовать из запасов или докупить, чтобы постепенно улучшать баланс рациона. Это общие рекомендации по составу меню, а не диагностика или прогноз самочувствия.</p><p>Сервис разбора пока не подключён.</p>${analyticsScoreReportButton723()}</section>
-  <button type="button" class="btn ghost analytics-score-back723" data-analytics-score-back723>К аналитике</button></section>`;
+  <section class="analytics-score-explanation723"><h3>Зачем нужен разбор</h3><p>Когда сервис будет подключён, разбор поможет увидеть, какие показатели меню чаще выходят за ориентиры, на что обратить внимание и какие подходящие продукты использовать из запасов или докупить, чтобы постепенно улучшать баланс рациона. Это общие рекомендации по составу меню, а не диагностика или прогноз самочувствия.</p><p>Сервис разбора пока не подключён.</p>${analyticsScoreReportButton723()}</section></section>`;
 }
 function viewAnalytics() {
   analyticsCatalogHydrate693();
@@ -3864,7 +3889,7 @@ ${dayReference?'':`      <div class="nutrient-band" role="img" aria-label="${esc
     const previous=state.id;state.id=id;const raw=series.raw,approx=scope==='micro'&&series.rows.some(x=>x.p!=null&&x.approx),title=label+(approx?' ≈':'');
     if(heading.textContent!==title)heading.textContent=title;
     if(frame.dataset.chartMode720!==series.mode)frame.dataset.chartMode720=series.mode;
-    if(grid.hidden!==raw)grid.hidden=raw;const noBadge=!raw||!bars.length;if(badge.hidden!==noBadge)badge.hidden=noBadge;
+    if(grid.hidden!==raw)grid.hidden=raw;const noBadge=!raw||!bars.length;if(badge.hidden!==noBadge)badge.hidden=noBadge;if(badge.textContent!==series.normLabel)badge.textContent=series.normLabel;if(badge.title!==series.normDescription)badge.title=series.normDescription;if(badge.getAttribute('aria-label')!==series.normDescription)badge.setAttribute('aria-label',series.normDescription);
     const meaning=label+': '+(raw?'значения состава меню':series.mode==='upper'?'доля верхней границы по составу меню':'доля нижних ориентиров по составу меню')+' за '+unitDays+' дн.';
     if(trend.getAttribute('aria-label')!==meaning)trend.setAttribute('aria-label',meaning);
     bars.forEach((b,i)=>{const progress=series.rows[i],p=progress.p,description=weeks[i].start+' — '+weeks[i].end+': '+progress.text,kind=p==null?'unknown':p===0?'zero':'rated',height=(p==null?0:Math.min(100,Math.max(0,p)))+'%';if(b.dataset.trendState!==kind)b.dataset.trendState=kind;if(b.dataset.trendColor720!==progress.color)b.dataset.trendColor720=progress.color;if(b.getAttribute('aria-label')!==description)b.setAttribute('aria-label',description);if(b.title!==description)b.title=description;if(barTracks722[i].style.height!==height)barTracks722[i].style.height=height;});
@@ -3882,7 +3907,7 @@ ${dayReference?'':`      <div class="nutrient-band" role="img" aria-label="${esc
    const ringOwner721=S;
     $('#view').querySelectorAll('[data-ring-filter720]').forEach(button=>button.onclick=()=>{const key=button.dataset.ringFilter720;if(!['all','low','normal','high'].includes(key)||key===analyticsRingFilter720)return;const root=$('#view');if(S!==ringOwner721||S.ui.tab!=='analytics'||S.ui.set!=='analytics-'+ringScope720||!root.contains(button))return;const rows=root.querySelector('.analytics-ring-rows720');if(!rows)return;const html=analyticsRingRows720(a,ringScope720,key,ringCatalog721);analyticsRingFilter720=key;rows.outerHTML=html;root.querySelectorAll('[data-ring-filter720]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.ringFilter720===key)));});
   }
-  if(scoreScope723){const scoreOwner723=S,scoreRoot723=$('#view');scoreRoot723.querySelectorAll('[data-analytics-score-back723]').forEach(b=>b.onclick=()=>{if(S===scoreOwner723&&S.ui.tab==='analytics'&&S.ui.set==='analytics-score'&&scoreRoot723===$('#view')&&scoreRoot723.contains(b))backAnalyticsScore723();});scoreRoot723.querySelectorAll('#a-reports').forEach(b=>b.onclick=()=>{if(S===scoreOwner723&&S.ui.tab==='analytics'&&S.ui.set==='analytics-score'&&scoreRoot723===$('#view')&&scoreRoot723.contains(b)&&analyticsScoreInteraction723())openReports();});}
+  if(scoreScope723){const scoreOwner723=S,scoreRoot723=$('#view');scoreRoot723.querySelectorAll('#a-reports').forEach(b=>b.onclick=()=>{if(S===scoreOwner723&&S.ui.tab==='analytics'&&S.ui.set==='analytics-score'&&scoreRoot723===$('#view')&&scoreRoot723.contains(b)&&analyticsScoreInteraction723())openReports();});}
   const filters = [['a-period-open','a-period-menu'],['a-person-open','a-person-menu']];
   filters.forEach(([triggerId,menuId]) => {
     const trigger = $('#' + triggerId), menu = $('#' + menuId);
@@ -5720,8 +5745,11 @@ function resetBottomNavScroll(){resetBottomNavScroll.run?.();}
 function bindBottomNavScroll(nav,sc,mobile,clock,isBusy,reduced,measureLimit,readOffset){
  if(!nav||!sc||!mobile)return ()=>{};
  const doc=nav.ownerDocument,away='nav-scroll-away',instant='nav-scroll-immediate';
- const readY=()=>Math.min(Math.max(0,sc.scrollHeight-sc.clientHeight),Math.max(0,sc.scrollTop));
- let lastY=readY(),lastTime=clock(),limit=0,intentUntil=0,intentDir=0,touch=null,hidden=false,direction=0,travel=0,speed=0;
+ const extent=()=>Math.max(0,sc.scrollHeight-sc.clientHeight);
+ const readY=()=>Math.min(extent(),Math.max(0,sc.scrollTop));
+ const atEnd=y=>sc.clientHeight>0&&extent()-y<=2;
+ let endOnly=null;
+ let lastY=readY(),lastTime=clock(),lastExtent=extent(),lastClientHeight=sc.clientHeight,limit=0,intentUntil=0,intentDir=0,touch=null,hidden=false,direction=0,travel=0,speed=0;
  const measure=()=>{const n=measureLimit();limit=Number.isFinite(n)&&n>0?n:0;};
  const clearIntent=()=>{intentUntil=0;intentDir=0;touch=null;};
  const setTarget=(next,immediate=false)=>{
@@ -5735,9 +5763,25 @@ function bindBottomNavScroll(nav,sc,mobile,clock,isBusy,reduced,measureLimit,rea
    hidden=next;nav.classList.toggle(away,next);
  };
  const clearTravel=()=>{direction=0;travel=0;speed=0;};
- const reset=()=>{setTarget(false,true);clearTravel();clearIntent();lastY=readY();lastTime=clock();measure();};
+ const reset=()=>{setTarget(false,true);clearTravel();clearIntent();lastY=readY();lastTime=clock();lastExtent=extent();lastClientHeight=sc.clientHeight;measure();syncEndOnly(lastY);};
  const keyboardFocus=()=>{const el=doc.activeElement;if(!el||!nav.contains(el))return false;try{return el.matches(':focus-visible');}catch{return true;}};
- const unavailable=()=>!mobile.matches||reduced?.matches===true||nav.hidden||nav.inert||isBusy()||doc.body.classList.contains('sheeted')||doc.body.classList.contains('feeding')||keyboardFocus();
+ const blocked=()=>nav.inert||sc.hidden||sc.inert||isBusy()||doc.body.classList.contains('sheeted')||doc.body.classList.contains('feeding');
+ const unavailable=()=>!mobile.matches||reduced?.matches===true||nav.hidden||blocked()||keyboardFocus();
+ // Reveal only once at an edge; clamp iOS rubber-band offsets before checking.
+ const showEdge=()=>{if(hidden||nav.classList.contains(away)||!nav.classList.contains(instant))setTarget(false,true);clearTravel();};
+ // Only render may grant end-only ownership of the hidden flag on ordinary safe routes.
+ const syncEndOnly=(y,recheck=false)=>{
+   if(!endOnly)return false;
+   if(!endOnly(false)){endOnly=null;if(!nav.hidden)nav.hidden=true;return true;}
+   if(blocked())return true; // do not unlock modal, feed, or busy navigation
+   const show=atEnd(y);
+   if(show&&recheck&&!nav.hidden&&!endOnly(true)){nav.hidden=true;return true;}
+   if(show&&nav.hidden){if(!endOnly(true))return true;nav.hidden=false;}
+   else if(!show&&extent()-y>8&&!nav.hidden&&!keyboardFocus())nav.hidden=true;
+   showEdge();intentUntil=0;intentDir=0;
+   return true;
+ };
+ const refreshGeometry=()=>{measure();const max=extent(),h=sc.clientHeight,y=readY(),changed=max!==lastExtent||h!==lastClientHeight;if(changed){lastExtent=max;lastClientHeight=h;lastY=y;lastTime=clock();clearTravel();intentUntil=0;intentDir=0;}if(syncEndOnly(y,changed))return;if(unavailable()){showEdge();clearIntent();}else if(atEnd(y)){showEdge();intentUntil=0;intentDir=0;}else if(y<=8)showEdge();};
  const markIntent=d=>{if(!d)return;const now=clock();if(!intentUntil||now>intentUntil||!limit){measure();lastTime=now;}intentUntil=now+700;intentDir=d;};
  sc.addEventListener('touchstart',e=>{clearIntent();clearTravel();lastY=readY();lastTime=clock();const p=e.touches?.length===1?e.touches[0]:null;touch=p?{x:p.clientX,y:p.clientY,prevY:p.clientY,axis:null}:null;},{passive:true});
  sc.addEventListener('touchmove',e=>{if(!touch||e.touches?.length!==1){clearIntent();return;}const p=e.touches[0],dx=Math.abs(p.clientX-touch.x),dy=Math.abs(p.clientY-touch.y);if(!touch.axis&&Math.max(dx,dy)>6)touch.axis=dy>dx?'vertical':'horizontal';if(touch.axis==='vertical')markIntent(Math.sign(touch.prevY-p.clientY));touch.prevY=p.clientY;},{passive:true});
@@ -5745,9 +5789,12 @@ function bindBottomNavScroll(nav,sc,mobile,clock,isBusy,reduced,measureLimit,rea
  sc.addEventListener('touchcancel',clearIntent,{passive:true});
  sc.addEventListener('wheel',e=>{if(Math.abs(e.deltaY)>Math.abs(e.deltaX)&&!e.ctrlKey)markIntent(Math.sign(e.deltaY));else clearIntent();},{passive:true});
  sc.addEventListener('scroll',()=>{
+   if(extent()!==lastExtent||sc.clientHeight!==lastClientHeight){refreshGeometry();return;}
    const y=readY(),now=clock(),delta=y-lastY,elapsed=Math.max(16,Math.min(120,now-lastTime));lastY=y;lastTime=now;
-   if(unavailable()){setTarget(false,true);clearTravel();clearIntent();return;}
-   if(y<=8){setTarget(false,true);clearTravel();return;}
+   if(syncEndOnly(y))return;
+   if(unavailable()){showEdge();clearIntent();return;}
+   if(atEnd(y)){showEdge();intentUntil=0;intentDir=0;return;}
+   if(y<=8){showEdge();return;}
    if(Math.abs(delta)<.5)return;
    const d=Math.sign(delta);
    if(d>0&&(now>intentUntil||intentUntil===0||intentDir<=0)){clearTravel();return;}
@@ -5757,17 +5804,26 @@ function bindBottomNavScroll(nav,sc,mobile,clock,isBusy,reduced,measureLimit,rea
    if(d<0&&hidden&&travel>=8){setTarget(false);clearTravel();return;}
    if(d>0&&!hidden&&travel>=12&&y>16){setTarget(true);clearTravel();}
  },{passive:true});
+ // A newly edited field must not be discarded by the new end-only navigation.
+ const endOnlyEdit=()=>{if(!endOnly||blocked())return;if(!endOnly(false)||!endOnly(true)){if(!nav.hidden)nav.hidden=true;return;}syncEndOnly(readY());};
+ sc.addEventListener('input',endOnlyEdit,{capture:true,passive:true});
+ sc.addEventListener('change',endOnlyEdit,{capture:true,passive:true});
+ sc.addEventListener('focusin',endOnlyEdit,{passive:true});
+ sc.addEventListener('focusout',()=>{if(endOnly)Promise.resolve().then(endOnlyEdit);},{passive:true});
+ nav.addEventListener('click',e=>{if(endOnly&&(blocked()||!endOnly(false)||!endOnly(true))){e.preventDefault();e.stopImmediatePropagation();if(!nav.hidden)nav.hidden=true;}},true);
  nav.addEventListener('focusin',reset);
  doc.addEventListener('keydown',e=>{if(['Tab','PageUp','ArrowUp','Home'].includes(e.key))reset();});
  if(mobile.addEventListener)mobile.addEventListener('change',reset);else mobile.addListener?.(reset);
  if(reduced?.addEventListener)reduced.addEventListener('change',reset);else reduced?.addListener?.(reset);
- reset.measure=measure;reset();return reset;
+ const Observer=doc.defaultView?.ResizeObserver||globalThis.ResizeObserver;
+ if(typeof Observer==='function'){const observer=new Observer(refreshGeometry);observer.observe(sc);if(sc.firstElementChild)observer.observe(sc.firstElementChild);}
+ reset.measure=refreshGeometry;reset.setEndOnly=guard=>{endOnly=typeof guard==='function'?guard:null;if(endOnly)refreshGeometry();};reset();return reset;
 }
 
 /* ---------- Запуск ---------- */
 $('#nav div').innerHTML = [['plan','Рацион'],['analytics','Аналитика'],['more','Ещё']].map(([k, t]) => `<button type="button" class="tab" data-tab="${k}" aria-label="${t}"><span class="tab-ic">${ic(k)}</span><span class="tab-label">${t}</span></button>`).join('');
 const analyticsDetailNavNormal721=Array.from($('#nav div').children);
-let analyticsDetailNavOwner721=null;
+let analyticsDetailNavOwner721=null,analyticsScoreNavOwner724=null;
 const bottomNavEl=$('#nav');resetBottomNavScroll.run=bindBottomNavScroll(bottomNavEl,$('#scroller'),window.matchMedia('(max-width:859px)'),()=>performance.now(),()=>!!(autoRun||verifiedBusy),window.matchMedia('(prefers-reduced-motion:reduce)'),()=>{const h=bottomNavEl.offsetHeight,b=parseFloat(getComputedStyle(bottomNavEl).bottom);return h>0?h+(Number.isFinite(b)?Math.max(0,b):0)+8:0;},()=>{const x=getComputedStyle(bottomNavEl).transform;if(x==='none')return 0;const m=x.match(/^matrix(3d)?\((.*)\)$/);if(!m)return NaN;const v=m[2].split(',').map(Number);return m[1]?v[13]:v[5];});
 let bottomNavWidth=window.innerWidth;window.addEventListener('resize',()=>{if(window.innerWidth!==bottomNavWidth){bottomNavWidth=window.innerWidth;resetBottomNavScroll();}else resetBottomNavScroll.run?.measure?.();},{passive:true});
 document.querySelectorAll('.tab').forEach(b => b.onclick = () => { if(autoRun||verifiedBusy)return;if(b.dataset.tab==='plan'&&navReady){navGoRoot();return;}const explicitAnalytics697=b.dataset.tab==='analytics'&&S.ui.tab!=='analytics';S.ui.tab = b.dataset.tab; S.ui.set = null; save();

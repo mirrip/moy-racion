@@ -3590,6 +3590,130 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
  :root #view[data-page="analytics"] button.analytics-score-ring720:active{transform:none;}
 }
 
+
+/* V724 restrained jewel glints, mathematically centered numerals and open score detail. */
+/* Digits are the measured center. Percent and approximation marks never affect their width. */
+:root #view[data-page="analytics"] :is(.analytics-ring-center665,.analytics-score-center720){
+ position:absolute;inset:0;display:grid;place-items:center;place-content:center;
+ margin:0;padding:0;width:auto;height:auto;pointer-events:none;text-align:center;line-height:1;
+}
+:root:is([data-theme],:not([data-theme])) #view[data-page="analytics"] :is(.analytics-ring-card670,.analytics-ring-detail720,.analytics-score720,.analytics-score-page723) :is(.analytics-ring-center665,.analytics-score-center720)>b.analytics-ring-number724{
+ display:block;position:relative;width:max-content;max-width:none;margin:0;padding:0;line-height:1;
+ font-variant-numeric:tabular-nums;letter-spacing:0;white-space:nowrap;transform:none;
+}
+:root #view[data-page="analytics"] .analytics-ring-number724>:is(.analytics-ring-prefix724,.analytics-ring-suffix724){
+ position:absolute;top:50%;transform:translateY(-46%);margin:0;padding:0;width:max-content;min-width:0;
+ font:500 .43em/1 var(--body);letter-spacing:0;white-space:nowrap;color:inherit;
+}
+:root #view[data-page="analytics"] .analytics-ring-number724>.analytics-ring-prefix724{right:calc(100% + 2px);left:auto;}
+:root #view[data-page="analytics"] .analytics-ring-number724>.analytics-ring-suffix724{left:calc(100% + 2px);right:auto;}
+/* Color-specific rim stays on true SVG sectors; one subtle static specular shape covers ring band only. */
+:root #view[data-page="analytics"] :is(.analytics-svg-ring668,.analytics-score-ring720)::after{
+ background:radial-gradient(ellipse at 29% 7%,#fff8dd7d 0%,#dfffdb25 13%,transparent 31%),
+ radial-gradient(ellipse at 82% 81%,#f6dfb34c 0%,transparent 26%),
+ linear-gradient(146deg,#e9ffd04f,transparent 45%,#e0ffdf25 81%,#f6e5bc45);
+ opacity:.32;mix-blend-mode:screen;
+}
+:root #view[data-page="analytics"] :is(.analytics-svg-ring668,.analytics-score-ring720):has(circle.analytics-ring-sector722[data-ring-tone722]){
+ --ring724-rim-a:#d8b576ad;--ring724-rim-b:#d8b5768a;--ring724-rim-c:#d8b576ce;
+}
+:root #view[data-page="analytics"] :is(.analytics-svg-ring668,.analytics-score-ring720):has(circle.analytics-ring-sector722[data-ring-tone722="low"]){
+ --ring724-rim-a:#f6c67aad;--ring724-rim-b:#f6c67a8a;--ring724-rim-c:#f6c67ace;
+}
+:root #view[data-page="analytics"] :is(.analytics-svg-ring668,.analytics-score-ring720):has(circle.analytics-ring-sector722[data-ring-tone722="high"]){
+ --ring724-rim-a:#f0a3b3ad;--ring724-rim-b:#f0a3b38a;--ring724-rim-c:#f0a3b3ce;
+}
+:root #view[data-page="analytics"] :is(.analytics-svg-ring668,.analytics-score-ring720):has(circle.analytics-ring-sector722[data-ring-tone722="rest"]){
+ --ring724-rim-a:#b6c4d2ad;--ring724-rim-b:#b6c4d28a;--ring724-rim-c:#b6c4d2ce;
+}
+:root #view[data-page="analytics"] :is(.analytics-svg-ring668,.analytics-score-ring720):has(circle.analytics-ring-sector722[data-ring-tone722])::before,
+:root #view[data-page="analytics"] :is(.analytics-svg-ring668,.analytics-score-ring720):has(circle.analytics-ring-sector722:is([data-ring-tone722="normal"],[data-ring-tone722="score"]))::before{
+ content:"";display:block;position:absolute;inset:0;z-index:1;border-radius:50%;pointer-events:none;
+ background:radial-gradient(circle closest-side,transparent 77.3%,var(--ring724-rim-a) 77.8%,var(--ring724-rim-b) 78.1%,transparent 78.7%,transparent 97.1%,var(--ring724-rim-c) 97.6%,var(--ring724-rim-a) 98%,transparent 98.6%);
+}
+/* Existing typed per-color gradient and height transition retained. Only static fine side/top glints. */
+:root:is([data-theme],:not([data-theme])) #view[data-page="analytics"] .analytics-dynamics664 .analytics-week-point664[data-trend-color720]>.trend-track>i{
+ background-image:radial-gradient(ellipse at 26% 3%,#fff7dd55 0%,#f5ffdd1b 16%,transparent 34%),
+ linear-gradient(104deg,transparent 8%,#fcffed26 23%,#f6ffd80b 33%,transparent 48%),
+ linear-gradient(180deg,var(--r722-bar-top),var(--r722-bar-mid) 25%,var(--r722-bar-base));
+}
+:root:is([data-theme],:not([data-theme])) #view[data-page="analytics"] .analytics-dynamics664 .analytics-week-point664[data-trend-color720="gray"]>.trend-track>i{
+ background-image:radial-gradient(ellipse at 26% 3%,#f0f4ff4a 0%,#dbe8f51b 16%,transparent 34%),
+ linear-gradient(104deg,transparent 8%,#e0ecf526 23%,#d9e3ed0b 33%,transparent 48%),
+ linear-gradient(180deg,var(--r722-bar-top),var(--r722-bar-mid) 25%,var(--r722-bar-base));
+}
+/* Longer, honest no-common-norm label remains clear of the centered non-toggle title. */
+:root #view[data-page="analytics"] .analytics-no-norm720{font-size:clamp(9px,2.4vw,10px);max-width:calc(50% - 59px);white-space:normal;text-align:right;line-height:1.1;overflow-wrap:normal;}
+@media(max-width:350px){
+ :root #view[data-page="analytics"] .analytics-no-norm720{font-size:9px;right:5px;}
+}
+/* Bronze heading: left aligned and discretely polished without animated glitter. */
+:root #view[data-page="analytics"] :is(.analytics-score720,.analytics-score-page723){
+ --score724-gold-shade:#bd8e4d;--score724-gold-glint:#f0d397;
+}
+:root[data-theme="light"] #view[data-page="analytics"] :is(.analytics-score720,.analytics-score-page723){
+ --score724-gold-shade:#75491d;--score724-gold-glint:#995f2b;
+}
+@media(prefers-color-scheme:light){
+ :root:not([data-theme="dark"]):not([data-theme="garden"]) #view[data-page="analytics"] :is(.analytics-score720,.analytics-score-page723){
+  --score724-gold-shade:#75491d;--score724-gold-glint:#995f2b;
+ }
+}
+:root #view[data-page="analytics"] .analytics-score720 .analytics-score-copy720 h3{
+ width:100%;margin:0;color:var(--score723-bronze);font:650 clamp(20px,5.75vw,32px)/1.13 var(--body);
+ text-align:left;letter-spacing:-.03em;text-wrap:balance;
+}
+:root #view[data-page="analytics"] .analytics-score-page723 .analytics-score-title723{
+ color:var(--score723-bronze);font:650 clamp(23px,6.45vw,32px)/1.14 var(--body);text-align:left;
+ letter-spacing:-.035em;margin:0 0 0 2px;
+}
+@supports((background-clip:text) or (-webkit-background-clip:text)){
+ :root #view[data-page="analytics"] :is(.analytics-score720 .analytics-score-copy720 h3,.analytics-score-page723 .analytics-score-title723){
+  background-image:linear-gradient(112deg,var(--score724-gold-shade),var(--score724-gold-glint) 35%,var(--score723-bronze) 59%,var(--score724-gold-shade));
+  background-clip:text;-webkit-background-clip:text;color:transparent;-webkit-text-fill-color:transparent;
+ }
+}
+:root #view[data-page="analytics"] :is(.analytics-score720 .analytics-score-copy720 h3,.analytics-score-page723 .analytics-score-title723)::after{
+ content:"";display:inline-block;width:.38em;height:.38em;margin-left:.23em;vertical-align:.47em;
+ background:linear-gradient(140deg,var(--score724-gold-shade),var(--score724-gold-glint),var(--score724-gold-shade));
+ clip-path:polygon(50% 0,61% 38%,100% 50%,61% 61%,50% 100%,39% 61%,0 50%,39% 39%);
+ pointer-events:none;
+}
+/* Report surface remains separate, exactly half its former minimum and responsive cap. */
+:root #view[data-page="analytics"] .analytics-score720 .analytics-score-report720{
+ min-height:750px;min-height:clamp(750px,90vh,940px);
+}
+/* Open detail explanation: measured spacing and readable body, no cards around the score. */
+:root #view[data-page="analytics"] .analytics-score-page723{gap:17px;}
+:root #view[data-page="analytics"] .analytics-score-detail-top723{padding:10px 0 12px;}
+:root #view[data-page="analytics"] .analytics-score-page723 .analytics-score-explanation723{
+ padding:16px 3px 4px;line-height:1.62;
+}
+:root #view[data-page="analytics"] .analytics-score-page723 .analytics-score-explanation723 :is(h3,h4){
+ color:var(--score723-bronze);font:650 clamp(16px,4.7vw,20px)/1.25 var(--body);
+}
+/* One fixed return panel only on the dedicated score route. Existing nav animation and blur stay untouched. */
+:root #nav.analytics-score-nav724{
+ border:1px solid #b9a87559;border-radius:21px;background:rgba(9,41,31,.85);
+ background-image:linear-gradient(145deg,#154b36b8,#081f18b8);box-shadow:inset 0 1px 0 #f7ddb326,0 12px 30px -9px #0007;
+}
+:root #nav.analytics-score-nav724>div{grid-template-columns:minmax(0,1fr);gap:0;max-width:none;padding:4px 5px;}
+:root #nav.analytics-score-nav724 .analytics-score-tab724{
+ display:grid;place-items:center;min-height:55px;min-width:44px;padding:8px 12px;border:0;border-radius:16px;
+ background:linear-gradient(145deg,#255d43,#103a2c);color:#eaf3e9;
+ box-shadow:inset 0 0 0 .7px #d4ae6e9c,inset 0 1px 0 #f7dba43c;font:650 clamp(13px,3.8vw,15px)/1.2 var(--body);
+}
+:root #nav.analytics-score-nav724 .analytics-score-tab724 .tab-label{display:block;color:inherit;text-align:center;white-space:nowrap;}
+:root #nav.analytics-score-nav724 .analytics-score-tab724:focus-visible{outline:2px solid #e1c98d;outline-offset:-3px;border-radius:16px;}
+:root #app:has(>#view[data-page="analytics"] .analytics-score-page723){padding-bottom:calc(120px + env(safe-area-inset-bottom,0px));}
+@media(max-width:859px){
+ :root #nav.analytics-score-nav724{max-width:278px;}
+}
+@media(min-width:860px){
+ :root #nav.analytics-score-nav724{max-width:306px;width:calc(100% - 48px);left:50%;right:auto;bottom:20px;transform:translateX(-50%);padding-bottom:0;-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);}
+ :root #nav.analytics-score-nav724>div{padding:5px 7px;}
+}
+
 </style>
 </head><body>
 <a class="skip-link" href="#view">К содержимому</a>
@@ -3603,10 +3727,10 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 <script src="packaging-data.js?v=1797949990"></script>
 <script src="pantry.js?v=1797949990"></script>
 <script src="stock-index-v585.js?v=20270101-v710"></script>
-<script src="atelier.js?v=20270102-v722"></script>
+<script src="atelier.js?v=20270102-v724"></script>
 <script src="monthly-packs.js?v=1797949990"></script>
 <script src="dish-photos.js?v=1797949990"></script>
 <script src="pack-photos.js?v=1797949990"></script>
-<script type="module" src="main-idb-bootstrap-v579.mjs?v=20261231-v701" data-racion-main-bootstrap data-state-key="moy-racion-v1" data-app-src="app.js?v=20270102-v723"></script>
+<script type="module" src="main-idb-bootstrap-v579.mjs?v=20261231-v701" data-racion-main-bootstrap data-state-key="moy-racion-v1" data-app-src="app.js?v=20270102-v724"></script>
 </body>
 </html>
