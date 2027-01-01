@@ -2751,6 +2751,36 @@ function lifeHtml(people) { // «Образ жизни»: работа, трен
     <label class="field"><span><em class="field-label-art">${ic('goal')}Цель</em><select data-k="goal">${opt([['gain', 'Набор', !gainOk(p.height, p.weight)], ['keep', 'Поддержание'], ['loss', 'Снижение', !lossOk(p.height, p.weight)]], safeGoal(p, p.goal))}</select></span></label>
     <p class="hint energy-note">${ic('energy')}${r0(personTargets(p).E)} ккал в день</p></div>`).join('') + '<p class="hint">Указывайте честно: иначе расчёт даст недобор или перебор, это может навредить.</p>';
 }
+// Keep current-week medical truth explicit; only recover the accepted false/absent representation on uncheck.
+function acceptedWeeklyMedical711(state,d,signature){
+ try{
+  const plain=x=>!!x&&typeof x==='object'&&!Array.isArray(x)&&Object.getPrototypeOf(x)===Object.prototype;
+  if(!state?.plan||!d||!localQualified(d)||d.simulationOnly||d.safetyReview?.length||state.plan.weekRequestId!==d.requestId||state.plan.start!==d.start||state.plan.meals!==d.meals||typeof signature!=='function'||typeof d.profileSignature!=='string')return null;
+  const p=JSON.parse(d.profileSignature),fields=['allergens','diet','forbidden','meals','medical','norms','people'];
+  if(!plain(p)||Object.keys(p).sort().join('|')!==fields.join('|')||!plain(p.medical)||Object.values(p.medical).some(v=>typeof v!=='boolean')||!Array.isArray(p.people)||!p.people.length||p.people.some(v=>!plain(v)||typeof v.id!=='string'||!v.id)||new Set(p.people.map(v=>v.id)).size!==p.people.length||![3,4,5].includes(p.meals)||typeof p.diet!=='string'||!Array.isArray(p.allergens)||!Array.isArray(p.forbidden)||typeof p.norms!=='string')return null;
+  // Exact original signature, including all nonmedical fields, must be reproducible.
+  // Never assign a new signature to a stored plan or alter other medical conditions.
+  if(signature({...state,settings:{...state.settings,medical:p.medical}})!==d.profileSignature)return null;
+  return p.medical;
+ }catch{return null;}
+}
+function medicalToggle711(state,d,key,checked,signature){
+ if(!['kidney','diabetes','ed','preg','warfarin','gi'].includes(key)||typeof checked!=='boolean')return null;
+ const next={...(state.settings?.medical||{}),[key]:checked};
+ if(!checked&&state.settings?.medical&&typeof state.settings.medical==='object'&&!Array.isArray(state.settings.medical)&&Object.values(state.settings.medical).every(v=>typeof v==='boolean')){
+  const p=acceptedWeeklyMedical711(state,d,signature);
+  if(p&&!Object.hasOwn(p,key))delete next[key];
+ }
+ return next;
+}
+function weeklyMedicalHold711(){
+ const d=currentWeekly();if(!d)return false;
+ if(Object.values(S.settings?.medical||{}).some(v=>v===true))return true;
+ const signature=weeklyModules?.weeklyProfileSignature,p=acceptedWeeklyMedical711(S,d,signature);
+ try{return !!p&&signature(S)!==d.profileSignature;}catch{return false;}
+}
+function weeklyMedicalReason711(){return Object.values(S.settings?.medical||{}).some(v=>v===true)?'Автоматический подбор при отмеченном состоянии здоровья не подходит.':'Настройки здоровья не совпадают с условиями сохранённого рациона.';}
+function weeklyMedicalHoldNotice711(){return weeklyMedicalHold711()?'<section class="warn box" role="status">'+weeklyMedicalReason711()+' Текущий рацион сохранён, но для изменённых настроек здоровья не подтверждён.</section>':'';}
 // Accepted weekly factors are bound to the exact original profile and roster.
 function weeklyProfileLocked648(){return V578_COLLECTION&&!!S.plan?.days?.some(d=>d.slots?.some(Boolean));}
 function allowWeeklyProfileEdit648(){if(!weeklyProfileLocked648())return true;toast('Текущий рацион сохранён. Измените профиль после завершения недели.');return false;}
@@ -2997,7 +3027,7 @@ function viewPlan() {
   const day=ti+off,has=inPlan(day),pat=pattern(),filled=has&&S.plan.days[day].slots.some(Boolean),completed=has&&S.plan.days[day].slots.some(sl=>sl&&['eaten','skipped'].includes(sl.status));
   const history=completed?`<div class="plan-day-history"><button type="button" class="plan-history-action" data-completed="${day}" aria-label="Завершённые блюда за ${esc(dlabel)}">История дня</button></div>`:'';
   const meals=filled?(pat.map((m,i)=>({m,i})).filter(({i})=>{const sl=S.plan.days[day].slots[i];return sl&&!['eaten','skipped'].includes(sl.status);}).map(({m,i})=>mealCard(day,i,m)).join('')||'<section class="empty"><h3>Всё отмечено</h3><p>Завершённые блюда доступны в истории дня.</p></section>'):`<div class="empty"><h3>На этот день блюд нет</h3><p>${has?'Соберите рацион, чтобы заполнить день.':'Этот день не входит в текущий рацион — он появится в следующем сборе.'}</p><button class="btn primary wide" id="go-collect">Собрать рацион</button></div>`;
-  v.innerHTML=`${ribbon}${weightCard()}${b12Card()}${weeklyNutritionAlert()}${weeklyStockNotice()}${freezerAdvice665}${history}<section class="meals plan-day-content" aria-label="${esc(dlabel)}">${meals}${filled?addonCard(day):''}</section>`;
+  v.innerHTML=`${ribbon}${weeklyMedicalHoldNotice711()}${weightCard()}${b12Card()}${weeklyNutritionAlert()}${weeklyStockNotice()}${freezerAdvice665}${history}<section class="meals plan-day-content" aria-label="${esc(dlabel)}">${meals}${filled?addonCard(day):''}</section>`;
   bindStrip();bindNotes(v);bindMealStatus(v);
   const gc=$('#go-collect');if(gc)gc.onclick=goCollect;
   v.querySelectorAll('[data-meal]').forEach(b=>b.onclick=()=>{const [d,i]=b.dataset.meal.split(':').map(Number);mealPage(d,i);});
@@ -4756,6 +4786,7 @@ function gardenWeeklyPurchaseStatsV1(list,week=weeklyRemainingPurchaseTotals(act
 function weeklyStockViewReadinessR15(draft,modules,catalog,state,importPending,mode){
  if(!draft&&!state.plan?.weekRequestId)return 'ready';
  if(!draft||draft.safetyReview?.length||draft.simulationOnly)return 'unavailable';
+ if(Object.values(state.settings?.medical||{}).some(v=>v===true))return 'unavailable';
  if(!modules)return importPending?'loading':'unavailable';
  if(!catalog||catalog.version!==draft.compositionVersion||catalog.version!==V71Settings.version||!Array.isArray(catalog.products)||!catalog.products.length||!Array.isArray(draft.ledger)||!draft.shopping||typeof draft.shopping!=='object'||Array.isArray(draft.shopping)||typeof draft.profileSignature!=='string')return 'unavailable';
  try{if(draft.profileSignature!==modules.weeklyProfileSignature(state))return 'unavailable';const ids=new Set(catalog.products.map(p=>p?.id));if(draft.ledger.some(row=>typeof row?.id!=='string'||!ids.has(row.id))||Object.keys(draft.shopping).some(id=>!ids.has(id)))return 'unavailable';
@@ -4766,6 +4797,7 @@ function weeklyStockViewReadinessR15(draft,modules,catalog,state,importPending,m
 function stockViewReadinessR15(mode){return weeklyStockViewReadinessR15(currentWeekly(),weeklyModules,mode==='fridge'?stockIdentityCatalog():weeklyCatalog(),S,weeklyImportPending,mode);}
 function stockViewStatusR15(state,mode){
  const loading=state==='loading',fridge=mode==='fridge';
+ if(!loading&&weeklyMedicalHold711())return '<section class="buycard" role="status"><h2 class="gt">'+(fridge?'Использование остатков в рационе не подтверждено':'Список покупок для изменённых настроек здоровья не подтверждён')+'</h2><p class="buysub">Текущий рацион и фактические остатки сохранены. '+weeklyMedicalReason711()+'</p></section>';
  return '<section class="buycard" role="status" aria-busy="'+loading+'"><h2 class="gt">'+(loading?(fridge?'Загружаем остатки и рацион…':'Загружаем список покупок…'):(fridge?'Данные об использовании в рационе пока недоступны':'Список покупок пока недоступен'))+'</h2>'+(loading||fridge?'':'<p class="buysub">Рацион и остатки сохранены. Попробуйте обновить приложение.</p>')+'</section>';
 }
 function renderWeeklyShoppingReadinessR15(v,entry){
@@ -5080,7 +5112,7 @@ function viewSettings() {
   const fa = () => { const x=$('#st-forb').value.trim();if(x){if(pg==='diet'&&V578_COLLECTION)return changeGeneralDiet(q=>{q.forbidden=[...new Set([...(q.forbidden||[]),x])];});st.forbidden.push(x);save();render();}};
   on('#st-forb-add', 'onclick', fa); on('#st-forb', 'onkeydown', e => { if (e.key === 'Enter') fa(); });
   v.querySelectorAll('[data-rmforb]').forEach(b => b.onclick = () => {const i=+b.dataset.rmforb;if(pg==='diet'&&V578_COLLECTION)return changeGeneralDiet(q=>{q.forbidden.splice(i,1);});st.forbidden.splice(i,1);save();render();});
-  v.querySelectorAll('[data-med]').forEach(b => b.onchange = () => { st.medical[b.dataset.med] = b.checked; save(); });
+  v.querySelectorAll('[data-med]').forEach(b => b.onchange = () => {const prior=st.medical,next=medicalToggle711(S,currentWeekly(),b.dataset.med,b.checked,weeklyModules?.weeklyProfileSignature);if(!next){render();return;}st.medical=next;if(save()===false){st.medical=prior;render();}});
   on('#sys-copy', 'onclick', async () => { const t = Array.from(v.querySelectorAll('pre.code')).map(x => x.textContent).join('\n\n'); try { await navigator.clipboard.writeText(t); toast('Скопировано'); } catch (e) { toast('Не удалось скопировать'); } });
   if(pg==='diet'&&V578_COLLECTION){const d=weekDraft();const active=S.plan?.days.some(day=>day.slots.some(Boolean));if(active){v.querySelectorAll('input,select,[data-rmforb],#st-forb-add,[data-len]').forEach(e=>e.disabled=true);}else{const feasible=(next,stage=5)=>weekWizardCheck(next,stage).ok;for(const opt of v.querySelectorAll('#st-food-preference option'))if(!opt.selected&&!preferenceAllowed(d.diet,d.allergens,opt.value))opt.disabled=true;for(const opt of v.querySelectorAll('#st-meals option')){if(opt.selected)continue;if(opt.value==='auto'){if(!automaticMealsAdmission698(d).ok){opt.disabled=true;opt.textContent+=' — недоступно';}}else if(!feasible({...d,meals:+opt.value}))opt.disabled=true;}for(const opt of v.querySelectorAll('[data-ondemand] option')){if(opt.selected)continue;const k=opt.closest('select').dataset.ondemand,val=opt.value,next=k.startsWith('time-')?{...d,time:{...d.time,[k.slice(5)]:val?+val:null}}:{...d,[k==='density-manual'?'density':k]:k==='density-manual'?val:val?+val:null};if(!feasible(next))opt.disabled=true;}}}
   on('#st-wipe', 'onclick', () => sheet(`<h3>Удалить все данные?</h3><p>Профили, рацион, пометки и ключ будут удалены с этого устройства.</p><div class="actions two"><button class="btn ghost" id="w-no">Отмена</button><button class="btn primary" id="w-yes">Удалить</button></div>`, b => { $('#w-no', b).onclick = closeSheet; $('#w-yes', b).onclick = async () => {try{await STAGE_STORE.eraseVerified(KEY,{confirmed:true});location.reload();}catch(e){toast(storageMessage(e));}}; }));
