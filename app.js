@@ -2507,6 +2507,7 @@ function navParents(target){const root=navRoot(),list=[root],add=r=>{if(navSigna
   if(target.set==='life-person'&&target.lifeReturn!=='person')add({...screen('settings'),set:'life'});
   else {if(target.personReturn!=='root')add({...screen('settings'),set:target.personReturn||'family'});if(target.set==='life-person')add({...target,set:'person',feedId:null,overlays:[]});}
  }else if(target.set)add({...screen('settings'),set:target.set});}
+ else if(target.tab==='analytics'&&['analytics-macro','analytics-micro'].includes(target.set))add(screen('analytics'));
  else if(target.tab==='fridge')add(screen(target.fridgeReturn||'shop'));
  else if(['prices','shopping-list'].includes(target.tab))add(screen('shop'));
  if(target.feedId)add({...target,feedId:null,overlays:[]});add(target);return list;
@@ -2519,7 +2520,7 @@ function navInit(){if(navReady||typeof history==='undefined'||!S.onboarded||!S.p
   let personId=desired.personId,malformed=false;try{if(hash[2])personId=decodeURIComponent(hash[2]);}catch{malformed=true;}
   // A broken copied/deep URL must not stop bootstrap or leave a storage owner
   // with no interface. Stay in a known view without touching any profile data.
-  desired=malformed?(hash[0]==='settings'?{...navRoot(),tab:'settings',set:'family'}:navRoot()):{...desired,tab:hash[0],set:hash[0]==='settings'?(hash[1]||null):null,personId,feedId:null};
+  desired=malformed?(hash[0]==='settings'?{...navRoot(),tab:'settings',set:'family'}:navRoot()):{...desired,tab:hash[0],set:hash[0]==='settings'?(hash[1]||null):hash[0]==='analytics'&&['analytics-macro','analytics-micro'].includes(hash[1])?hash[1]:null,personId,feedId:null};
   Object.assign(S.ui,desired);delete S.ui.overlays;delete S.ui.feedId;
  }
  const path=navParents(desired);navIndex=0;history.replaceState({racionNav:{v:1,index:0,route:path[0],scroll:0}},'',navUrl(path[0]));for(const route of path.slice(1))navRecord(route);
@@ -3466,13 +3467,27 @@ function viewStream(){
  v.querySelectorAll('[data-stream-dislike]').forEach(b=>b.onclick=()=>{const d=streamById.get(b.dataset.streamDislike);if(!d)return;if(isBanned(d))unban(d.id);else ban(d);save();render();});
  const prev=$('#stream-prev'),next=$('#stream-next'),start=$('#stream-start');if(prev)prev.onclick=()=>{S.ui.streamPage=page-1;save();render();};if(next)next.onclick=()=>{S.ui.streamPage=page+1;save();render();};if(start)start.onclick=()=>{S.ui.tab='collect';save();render();};
 }
-function nutrientIdentity(n) {
+let analyticsRingFilter720='normal';
+function nutrientIdentity(n,compact720=false) {
   const groups = {vitamin:'Витамины',mineral:'Минералы',amino:'Аминокислоты',fat:'Липиды',macro:'Основные нутриенты',carb:'Углеводы',energy:'Энергия',other:'Другие компоненты'};
   const symbols = {ret:'A',va:'A',car:'β',vd:'D',ve:'E',vk:'K',vc:'C',b1:'B₁',b2:'B₂',b3:'B₃',b5:'B₅',b6:'B₆',b7:'B₇',fol:'B₉',b12:'B₁₂',choline:'Х',ca:'Ca',ph:'P',mg:'Mg',k:'K',na:'Na',cl:'Cl',s:'S',fe:'Fe',zn:'Zn',cu:'Cu',mn:'Mn',se:'Se',iod:'I',fl:'F',cr:'Cr',mo:'Mo',salt:'NaCl',n3:'ω₃',n6:'ω₆',kcal:'E',p:'Б',f:'Ж',c:'У',water:'H₂O'};
   const symbol = symbols[n.id] || (n.group === 'amino' ? 'AA' : n.group === 'fat' ? 'Ж' : 'У');
+  if(compact720)return `<span class="component-symbol analytics-ring-row-art720" aria-hidden="true">${RacionAtelier.componentMark(n,symbol)}</span><span class="analytics-ring-row-name720">${esc(n.name)}</span>`;
   return `<div class="nutrient-identity"><span class="component-symbol" aria-hidden="true">${RacionAtelier.componentMark(n,symbol)}</span><div class="component-name"><small>${groups[n.group] || 'Компонент'}</small><h4>${esc(n.name)}</h4></div></div>`;
 }
+function analyticsRingRows720(a,scope,filter='normal'){
+ const unit={g:'г',mg:'мг',mcg:'мкг',kcal:'ккал'},fmt=n=>new Intl.NumberFormat('ru-RU',{maximumFractionDigits:n<1&&n>0?3:1}).format(n),rated=['low','normal','high'];
+ if(!['macro','micro'].includes(scope))return '';
+ if(!a?.days)return '<div class="analytics-ring-rows720"></div>';
+ const entries=RacionAnalytics.data.nutrients.filter(n=>RacionAtelier.inScope(n,scope)).map(n=>({n,r:RacionAtelier.ringRating717(a,n),display:analyticsText612(a,n.id,unit[n.unit]||n.unit)})).filter(({r,display})=>scope==='micro'?rated.includes(r.state)&&r.state===filter:display.text!=='—');
+ return '<div class="analytics-ring-rows720">'+entries.map(({n,r,display})=>{
+  const u=unit[n.unit]||n.unit,state=rated.includes(r.state)?r.state:'unrated',minimum=r.min==null?'—':'От '+fmt(r.min)+' '+u,maximum=r.max==null?'—':'До '+fmt(r.max)+' '+u;
+  return `<article class="analytics-ring-row720 state-${state}"><div class="analytics-ring-row-head720">${nutrientIdentity(n,true)}<b class="analytics-ring-row-value720">${esc(display.text)}</b></div><div class="analytics-ring-row-meter720"><div class="nutrient-band" role="img" aria-label="${esc(n.name+': '+minimum+', '+maximum)}"><span class="range-zone range-low${r.min==null?' unavailable':''}"></span><span class="range-zone range-normal${r.min==null&&r.max==null?' unavailable':''}"></span><span class="range-zone range-high${r.max==null?' unavailable':''}"></span>${r.position==null?'':`<i class="range-marker" style="left:${r.position}%" aria-hidden="true"></i>`}</div><div class="range-bounds analytics-ring-row-bounds720"><span>${esc(minimum)}</span><span>${esc(maximum)}</span></div></div></article>`;
+ }).join('')+'</div>';
+}
 let analyticsScroll667=null;
+let analyticsDynamicsOwner720=null,analyticsDynamics720={macro:{open:false,id:'all'},micro:{open:false,id:'all'}};
+function analyticsDynamicsState720(){if(analyticsDynamicsOwner720!==S){analyticsDynamicsOwner720=S;analyticsDynamics720={macro:{open:false,id:'all'},micro:{open:false,id:'all'}};}return analyticsDynamics720;}
 function analyticsUnits670(dates,menu,selected,unitDays,weekAnchors){
  const valid=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x+'T00:00:00Z'))&&new Date(x+'T00:00:00Z').toISOString().slice(0,10)===x;
  const ds=[...new Set(dates)].filter(d=>valid(d)&&menu[d]).sort();
@@ -3646,11 +3661,23 @@ function analyticsCatalogHydrate693(){
  task.then(applied=>{if(applied&&current()&&S.ui.tab==='analytics'&&!S.feed?.active)render();});
  return task;
 }
+function analyticsScore720(a){
+  const c=a?.days?['macro','micro'].map(scope=>RacionAtelier.referenceCounts689DisplayR1(a,scope)):[];
+  const normal=c.reduce((n,x)=>n+x.normal,0),rated=c.reduce((n,x)=>n+x.rated,0);
+  const score=rated?Math.round(100*normal/rated):null,estimated=score!==null&&c.some(x=>x.estimated>0);
+  const name=score===null?'Оценка рациона: нет оценки':`Оценка рациона: ${estimated?'примерно ':''}${score} из 100, ${normal} из ${rated} сопоставимых показателей меню в диапазоне, не оценка фактического потребления`;
+  return `<section class="analytics-score720"><div class="analytics-score-top720"><div class="analytics-score-ring720" role="img" aria-label="${esc(name)}">
+    <svg class="analytics-score-svg720" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><circle class="analytics-score-track720" cx="50" cy="50" r="44" fill="none" stroke="#778178" stroke-width="10"/>${score>0?`<circle class="analytics-score-value720" cx="50" cy="50" r="44" fill="none" stroke="#3d986a" stroke-width="10" pathLength="100"${score===100?'':` stroke-dasharray="${score} ${100-score}"`} transform="rotate(-90 50 50)"/>`:''}</svg>
+    <div class="analytics-score-center720" aria-hidden="true"><b>${score===null?'—':(estimated?'<small>≈</small>':'')+score}</b></div></div>
+    <div class="analytics-score-copy720"><h3>Оценка рациона</h3><button type="button" class="btn analytics-score-request720" id="a-reports" aria-label="Заказать разбор — сервис пока не подключён">Заказать разбор</button></div></div>
+    <div class="analytics-score-report720"><p>Отчёт по вашему рациону…</p></div></section>`;
+}
 function viewAnalytics() {
   analyticsCatalogHydrate693();
   const previousView=$('#view'),oldTrends=[...previousView.querySelectorAll('.analytics-dynamics664 .insight-trend')];
   if(oldTrends.length)analyticsScroll667={key:previousView.dataset.analyticsScrollKey667,positions:oldTrends.map(el=>el.scrollLeft)};else analyticsScroll667=null;
   syncAnalytics();
+  const ringScope720=S.ui.set==='analytics-micro'?'micro':S.ui.set==='analytics-macro'?'macro':null;
   const now = menuToday(), period = ['day', 'week', 'month'].includes(S.ui.analyticsPeriod) ? S.ui.analyticsPeriod : 'week', unitDays=period==='day'?1:period==='week'?7:30;
   const menu = analyticsMenuDays();
   const people = {}; Object.values(menu).forEach(d => Object.entries(d.people || {}).forEach(([id, p]) => people[id] = p.name));
@@ -3696,13 +3723,16 @@ ${dayReference?'':`      <div class="nutrient-band" role="img" aria-label="${esc
     <details class="analytics-method"><summary>${ic('help')}Как считаются показатели</summary><p class="hint analytics-note">По дням собранного рациона, включая будущие даты и неотмеченные приёмы. Масштаб определяет длительность каждого столбца: 1, 7 или 30 последовательных дней. Недели привязаны к рациону при подтверждённых датах; тридцатидневные интервалы начинаются от первой известной недели (или первой записи). Круги и общий разбор суммируют последние десять имеющихся периодов этого масштаба (или меньше, если записей меньше). Столбцы показывают каждый период отдельно. Суммы учитывают только имеющиеся записи меню, а не среднее по заполненным дням. Частично заполненный день учитывается, но его полный дневной ориентир не уменьшается — дополните меню перед оценкой. Пропущенные блюда исключены. Это состав меню, а не подтверждение съеденного. Границы суммируются по нормам участников. При неполном текущем интервале и совпадении профилей и сохранённых норм используется полная норма периода. Если исторические нормы не подтверждены — оценки нет. Отсутствие записи не означает нулевое фактическое потребление. 100% потребности не означает верхний предел.</p></details>
 `;
   $('#view').innerHTML = `
-    <div class="analytics-controls">
+    <div class="analytics-controls analytics-controls-sticky720">
       <div class="analytics-filter"><span class="filter-caption">Кто ест</span><button class="filter-trigger" id="a-person-open" aria-expanded="false" aria-controls="a-person-menu"><span>${selected === 'all' ? 'Вся семья' : esc(people[selected])}</span>${ic('down')}</button><div id="a-person-menu" class="filter-menu" hidden role="group" aria-label="Участник семьи">${[['all','Вся семья'],...Object.entries(people)].map(([id,name]) => `<button data-analytics-person="${esc(id)}" aria-pressed="${id === selected}">${esc(name)}<span aria-hidden="true">${id === selected ? '✓' : ''}</span></button>`).join('')}</div></div>
       <div class="analytics-filter"><span class="filter-caption">Масштаб</span><button class="filter-trigger" id="a-period-open" aria-expanded="false" aria-controls="a-period-menu"><span>${period === 'day' ? '1 день' : period === 'week' ? '7 дней' : '30 дней'}</span>${ic('down')}</button><div id="a-period-menu" class="filter-menu" hidden role="group" aria-label="Период аналитики">${[['day','1 день'],['week','7 дней'],['month','30 дней']].map(([key,label]) => `<button data-period="${key}" aria-pressed="${period === key}">${label}<span aria-hidden="true">${period === key ? '✓' : ''}</span></button>`).join('')}</div></div>
     </div>
-    ${RacionAtelier.analyticsOverview664(a,{dates:chosenDates,menu,selected,weekAnchors,units:weeks,unitDays})}
-    <button class="btn ghost wide" id="a-reports">${ic('stream')} Отчёт по рациону</button>
+    ${ringScope720?`<section class="analytics-ring-page720"><h2 class="analytics-ring-title720">${ringScope720==='macro'?'Макроэлементы':'Микроэлементы'}</h2>${RacionAtelier.analyticsRingDetail665(a,ringScope720,analyticsRingFilter720)}${analyticsRingRows720(a,ringScope720,analyticsRingFilter720)}</section>`:`
+    ${RacionAtelier.analyticsOverview664(a,{dates:chosenDates,menu,selected,weekAnchors,units:weeks,unitDays,dynamics720:analyticsDynamicsState720()})}
+    ${analyticsScore720(a)}
+    `}
     `;
+  if(!ringScope720){
   document.querySelectorAll('[data-insight-view]').forEach(b=>b.onclick=()=>{S.ui.analyticsView=b.dataset.insightView;S.ui.analyticsTrendOffset=0;save();render();});
   const openSet=(kind,value,week=null,scope=S.ui.analyticsScope||'micro')=>{const targetWeek=week||recent,stats=targetWeek?targetWeek.a:a,dayReference=!!week&&week.unitDays===1, detailDates=targetWeek?targetWeek.detailDates673||Array.from({length:targetWeek.unitDays},(_,i)=>addDays(targetWeek.start,i)):[];const titles={vitamin:'Витамины',mineral:'Минералы',amino:'Аминокислоты',fat:'Жирные кислоты',macro:'Энергия и БЖУ',carb:'Клетчатка и сахара',energy:'Энергия',other:'Другие показатели',normal:'В диапазоне',low:'Ниже ориентира',high:'Выше границы',unknown:'Неполные данные',unrated:'Нет оценки'};
    const ns=RacionAnalytics.data.nutrients.filter(n=>kind==='group'?(RacionAtelier.categories.find(c=>c.id===value)?.groups||[value]).includes(n.group):kind==='scope'?RacionAtelier.inScope(n,scope):RacionAtelier.inScope(n,scope)&&(RacionAtelier.ringRating717?.(stats,n)?.state||RacionAtelier.referenceRating689DisplayR1?.(stats,n)?.state||RacionAtelier.stateFor(stats,n))===value);
@@ -3712,15 +3742,14 @@ ${dayReference?'':`      <div class="nutrient-band" role="img" aria-label="${esc
     const select=id=>{if(!ordered.some(n=>n.id===id))return;selectedId=id;items.forEach(el=>{el.setAttribute('aria-pressed',String(el.dataset.nutrient===id));el.classList.toggle('selected',el.dataset.nutrient===id);});nutrientTrend664(id,selected,menu,detailDates,true,targetWeek?.dates||[],graph,trendState);};
     items.forEach(el=>{el.onclick=()=>{select(el.dataset.nutrient);graph.scrollIntoView?.({block:'start',behavior:'auto'});};el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();el.click();}};});if(selectedId)select(selectedId);
    },{full:true,navKey:'nutrient-set:'+kind+':'+value+':'+scope+':'+(targetWeek?.start||'all')});};
-  const openRing665=scope=>{if(!['macro','micro'].includes(scope))return;
-    sheet(`<button class="iconbtn" data-back aria-label="Назад">${ic('back')}</button><h2>${scope==='macro'?'Макроэлементы':'Микроэлементы'}</h2><p class="hint">${esc(coverageText(recent))} · состав меню</p>${RacionAtelier.analyticsRingDetail665(a,scope)}<button class="btn ghost wide" data-ring-all665>Все показатели ${ic('chev')}</button>`,root=>{root.querySelector('[data-ring-all665]').onclick=()=>openSet('scope',scope,null,scope);root.querySelectorAll('[data-analytics-ring-state665]').forEach(b=>b.onclick=()=>openSet('state',b.dataset.analyticsRingState665,null,scope));},{full:true,navKey:'analytics-ring:'+scope});};
+  const openRing665=scope=>{if(!['macro','micro'].includes(scope))return;analyticsRingFilter720='normal';S.ui.set='analytics-'+scope;save();render();focusSettingsHeading();};
   $('#view').querySelectorAll('[data-analytics-ring665]').forEach(b=>b.onclick=()=>openRing665(b.dataset.analyticsRing665));
   const weekLabel=w=>w.start.slice(8)+'.'+w.start.slice(5,7)+'.'+w.start.slice(0,4)+' – '+w.end.slice(8)+'.'+w.end.slice(5,7)+'.'+w.end.slice(0,4)+(w.anchored||w.unitDays===1?'':' · без привязки к рациону');
   const openWeek=start=>{
    const week=weeks.find(w=>w.start===start);if(!week)return;
    sheet(`<button class="iconbtn" data-back aria-label="Назад">${ic('back')}</button><h2>Разбор периода</h2><p class="hint">${esc(weekLabel(week))} · ${esc(coverageText(week))}${week.dates.some(date=>date>now)?' · включает будущие даты':''}</p><p class="hint">Выберите показатель для просмотра по дням.</p>${RacionAtelier.analyticsGroups664(week.a,week.unitDays===1)}`,root=>root.querySelectorAll('[data-insight-group]').forEach(b=>b.onclick=()=>openSet('group',b.dataset.insightGroup,week)),{full:true,navKey:'analytics-week:'+start});
   };
-  $('#a-details').onclick=()=>sheet(`<button class="iconbtn" data-back aria-label="Назад">${ic('back')}</button><h2>Подробный разбор</h2><p class="hint">${esc(coverageText(recent))} · состав меню</p>${RacionAtelier.analyticsGroups664(a)}<section class="panel"><h3>Разбор периода</h3>${weeks.length?[...weeks].reverse().map(w=>'<button class="btn ghost wide" data-week-analysis664="'+esc(w.start)+'">'+esc(weekLabel(w))+' · '+esc(coverageText(w))+' '+ic('chev')+'</button>').join(''):'<p class="hint">Нет периодов с данными.</p>'}</section>${detailsInfo}`,root=>{root.querySelectorAll('[data-insight-group]').forEach(b=>b.onclick=()=>openSet('group',b.dataset.insightGroup));root.querySelectorAll('[data-week-analysis664]').forEach(b=>b.onclick=()=>openWeek(b.dataset.weekAnalysis664));},{full:true,navKey:'analytics-details'});
+  if($('#a-details'))$('#a-details').onclick=()=>sheet(`<button class="iconbtn" data-back aria-label="Назад">${ic('back')}</button><h2>Подробный разбор</h2><p class="hint">${esc(coverageText(recent))} · состав меню</p>${RacionAtelier.analyticsGroups664(a)}<section class="panel"><h3>Разбор периода</h3>${weeks.length?[...weeks].reverse().map(w=>'<button class="btn ghost wide" data-week-analysis664="'+esc(w.start)+'">'+esc(weekLabel(w))+' · '+esc(coverageText(w))+' '+ic('chev')+'</button>').join(''):'<p class="hint">Нет периодов с данными.</p>'}</section>${detailsInfo}`,root=>{root.querySelectorAll('[data-insight-group]').forEach(b=>b.onclick=()=>openSet('group',b.dataset.insightGroup));root.querySelectorAll('[data-week-analysis664]').forEach(b=>b.onclick=()=>openWeek(b.dataset.weekAnalysis664));},{full:true,navKey:'analytics-details'});
   $('#view').querySelectorAll('[data-week-analysis664]').forEach(b=>b.onclick=()=>openWeek(b.dataset.weekAnalysis664));
   document.querySelectorAll('[data-insight-group]').forEach(b=>b.onclick=()=>openSet('group',b.dataset.insightGroup));
   document.querySelectorAll('[data-insight-scope]').forEach(b=>b.onclick=()=>{S.ui.analyticsScope=b.dataset.insightScope;S.ui.analyticsTrendOffset=0;save();render();});
@@ -3729,10 +3758,19 @@ ${dayReference?'':`      <div class="nutrient-band" role="img" aria-label="${esc
     const open = () => nutrientTrend664(el.dataset.nutrient,selected,menu,chosenDates);
     el.onclick = open; el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };
   });
-  $('#a-reports').onclick=openReports;
+  if($('#a-reports'))$('#a-reports').onclick=openReports;
+  const dynamicView720=$('#view'),dynamicState720=analyticsDynamicsState720();
+  const focusDynamics720=(attr,value)=>{const el=[...$('#view').querySelectorAll('['+attr+']')].find(x=>x.getAttribute(attr)===value);el?.focus({preventScroll:true});};
+  dynamicView720.querySelectorAll('[data-dynamics-toggle720]').forEach(b=>b.onclick=()=>{if(dynamicState720!==analyticsDynamicsState720())return;const scope=b.dataset.dynamicsToggle720;if(!['macro','micro'].includes(scope))return;dynamicState720[scope].open=!dynamicState720[scope].open;render();focusDynamics720('data-dynamics-toggle720',scope);});
+  const revealDynamicsValue720=b=>{if(dynamicState720!==analyticsDynamicsState720())return;const scope=b.dataset.dynamicsOpen720;if(!['macro','micro'].includes(scope))return;const value=[...$('#view').querySelectorAll('[data-dynamics-value720]')].find(x=>x.dataset.dynamicsValue720===scope);if(value){value.textContent=b.getAttribute('aria-label')||'';value.hidden=!value.textContent;}};
+  dynamicView720.querySelectorAll('[data-dynamics-open720]').forEach(b=>{b.onfocus=()=>revealDynamicsValue720(b);b.onclick=()=>{if(dynamicState720!==analyticsDynamicsState720())return;const scope=b.dataset.dynamicsOpen720;if(!['macro','micro'].includes(scope))return;if(dynamicState720[scope].open){revealDynamicsValue720(b);return;}const date=b.dataset.trendDate;dynamicState720[scope].open=true;render();const current=[...$('#view').querySelectorAll('[data-dynamics-open720]')].find(x=>x.dataset.dynamicsOpen720===scope&&x.dataset.trendDate===date);if(current){revealDynamicsValue720(current);current.focus({preventScroll:true});}else focusDynamics720('data-dynamics-toggle720',scope);};});
+  dynamicView720.querySelectorAll('[data-dynamics-filter720]').forEach(b=>b.onclick=()=>{if(dynamicState720!==analyticsDynamicsState720())return;const value=b.dataset.dynamicsFilter720,[scope,id]=value.split(':');if(!['macro','micro'].includes(scope)||!RacionAtelier.dynamicsOptions720(scope).some(x=>x.id===id))return;dynamicState720[scope].open=true;dynamicState720[scope].id=id;render();focusDynamics720('data-dynamics-filter720',value);});
   const trends=[...$('#view').querySelectorAll('.analytics-dynamics664 .insight-trend')];
   $('#view').dataset.analyticsScrollKey667=scrollKey;
   trends.forEach((trend,i)=>{trend.scrollLeft=analyticsScroll667?.key===scrollKey&&Number.isFinite(analyticsScroll667.positions[i])?analyticsScroll667.positions[i]:trend.scrollWidth;});
+  }else if(ringScope720==='micro'){
+   $('#view').querySelectorAll('[data-ring-filter720]').forEach(button=>button.onclick=()=>{const key=button.dataset.ringFilter720;if(!['low','normal','high'].includes(key))return;analyticsRingFilter720=key;render();$('#view').querySelector('[data-ring-filter720="'+key+'"]')?.focus({preventScroll:true});});
+  }
   const filters = [['a-period-open','a-period-menu'],['a-person-open','a-person-menu']];
   filters.forEach(([triggerId,menuId]) => {
     const trigger = $('#' + triggerId), menu = $('#' + menuId);
@@ -5520,7 +5558,7 @@ function openSettingsPage(page,extra={}) {
   if(page==='weekly-selection'&&S.ui.set!=='weekly-selection'&&!weekSettingsDraft&&!weeklyProfileLocked648())weekSettingsDraft=weekDraft();
   S.ui.tab='settings';S.ui.set=page;Object.assign(S.ui,extra);save();render();focusSettingsHeading();
 }
-function focusSettingsHeading(){const heading=$('#view .appbar h1');if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});}}
+function focusSettingsHeading(){const heading=$('#view .appbar h1')||$('#view .analytics-ring-title720');if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});}}
 function settingsBack(){appBack();}
 function editPerson(p) {if(!p&&!allowWeeklyProfileEdit648())return;if(!p&&S.people.length>=8){toast('Недельный подбор — до 8 человек.');return;}openSettingsPage('person',{personId:p?.id||'new',personReturn:S.ui.set||'root'});}
 function viewPersonSettings() {
