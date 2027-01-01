@@ -2507,7 +2507,7 @@ function navParents(target){const root=navRoot(),list=[root],add=r=>{if(navSigna
   if(target.set==='life-person'&&target.lifeReturn!=='person')add({...screen('settings'),set:'life'});
   else {if(target.personReturn!=='root')add({...screen('settings'),set:target.personReturn||'family'});if(target.set==='life-person')add({...target,set:'person',feedId:null,overlays:[]});}
  }else if(target.set)add({...screen('settings'),set:target.set});}
- else if(target.tab==='analytics'&&['analytics-macro','analytics-micro'].includes(target.set))add(screen('analytics'));
+ else if(target.tab==='analytics'&&['analytics-macro','analytics-micro','analytics-score'].includes(target.set))add(screen('analytics'));
  else if(target.tab==='fridge')add(screen(target.fridgeReturn||'shop'));
  else if(['prices','shopping-list'].includes(target.tab))add(screen('shop'));
  if(target.feedId)add({...target,feedId:null,overlays:[]});add(target);return list;
@@ -2520,7 +2520,7 @@ function navInit(){if(navReady||typeof history==='undefined'||!S.onboarded||!S.p
   let personId=desired.personId,malformed=false;try{if(hash[2])personId=decodeURIComponent(hash[2]);}catch{malformed=true;}
   // A broken copied/deep URL must not stop bootstrap or leave a storage owner
   // with no interface. Stay in a known view without touching any profile data.
-  desired=malformed?(hash[0]==='settings'?{...navRoot(),tab:'settings',set:'family'}:navRoot()):{...desired,tab:hash[0],set:hash[0]==='settings'?(hash[1]||null):hash[0]==='analytics'&&['analytics-macro','analytics-micro'].includes(hash[1])?hash[1]:null,personId,feedId:null};
+  desired=malformed?(hash[0]==='settings'?{...navRoot(),tab:'settings',set:'family'}:navRoot()):{...desired,tab:hash[0],set:hash[0]==='settings'?(hash[1]||null):hash[0]==='analytics'&&['analytics-macro','analytics-micro','analytics-score'].includes(hash[1])?hash[1]:null,personId,feedId:null};
   Object.assign(S.ui,desired);delete S.ui.overlays;delete S.ui.feedId;
  }
  const path=navParents(desired);navIndex=0;history.replaceState({racionNav:{v:1,index:0,route:path[0],scroll:0}},'',navUrl(path[0]));for(const route of path.slice(1))navRecord(route);
@@ -2661,6 +2661,13 @@ function preservePreparedCard(oldDeck,newDeck) {
   }
 }
 let lastView = '';
+function backAnalyticsScore723(){
+  if(S.ui.tab!=='analytics'||S.ui.set!=='analytics-score'||autoRun||verifiedBusy||!S.onboarded||!S.people.length||S.feed?.active||$('#sheet')?.hidden===false||activeFoodPlanStateR10()!=='safe'||(MINI_APP&&(!telegramSession||Date.parse(telegramSession.expires_at)<=Date.now()))||navPendingRoot||navRestoring||navInitialOverlays.length||navSheetIds.length)return;
+  S.ui.set=null;save();
+  // The explicit score back control always returns to analytics, including restored/legacy histories.
+  if(navReady&&history.state?.racionNav){navRecord(navSnapshot(),true);const current=history.state?.racionNav;if(current)history.replaceState({...history.state,racionNav:{...current,scroll:0}},'');}
+  render();focusSettingsHeading();
+}
 function analyticsDetailNavScope721(){return S.ui.tab==='analytics'&&['analytics-macro','analytics-micro'].includes(S.ui.set)?S.ui.set.slice(10):null;}
 function actionAnalyticsDetailNav721(choice){
   const scope=analyticsDetailNavScope721(),nav=$('#nav');
@@ -3699,23 +3706,60 @@ function analyticsCatalogHydrate693(){
  task.then(applied=>{if(applied&&current()&&S.ui.tab==='analytics'&&!S.feed?.active)render();});
  return task;
 }
-function analyticsScore720(a){
+function analyticsScoreInteraction723(){
+ return !(autoRun||verifiedBusy||!S.onboarded||!S.people.length||S.feed?.active||$('#sheet')?.hidden===false||activeFoodPlanStateR10()!=='safe'||(MINI_APP&&(!telegramSession||Date.parse(telegramSession.expires_at)<=Date.now()))||navPendingRoot||navRestoring||navInitialOverlays.length||navSheetIds.length);
+}
+function analyticsScoreData723(a){
   const c=a?.days?['macro','micro'].map(scope=>RacionAtelier.referenceCounts689DisplayR1(a,scope)):[];
   const normal=c.reduce((n,x)=>n+x.normal,0),rated=c.reduce((n,x)=>n+x.rated,0);
   const score=rated?Math.round(100*normal/rated):null,estimated=score!==null&&c.some(x=>x.estimated>0);
   const name=score===null?'Оценка рациона: нет оценки':`Оценка рациона: ${estimated?'примерно ':''}${score} из 100, ${normal} из ${rated} сопоставимых показателей меню в диапазоне, не оценка фактического потребления`;
-  return `<section class="analytics-score720"><div class="analytics-score-top720"><div class="analytics-score-ring720" role="img" aria-label="${esc(name)}">
+  return {score,name};
+}
+function analyticsScoreRing723({score,name},interactive=false){
+  const tag=interactive?'button':'div',attrs=interactive?'type="button" data-analytics-score723':'role="img"';
+  return `<${tag} class="analytics-score-ring720" ${attrs} aria-label="${esc(name+(interactive?'. Подробнее об оценке':''))}">
     <svg class="analytics-score-svg720" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><circle class="analytics-score-track720" cx="50" cy="50" r="44" fill="none" stroke="#778178" stroke-width="10" stroke-opacity="${score===null?1:.22}"/>${score===null?'':RacionAtelier.analyticsRingSegments722([{key:'score',value:score,color:'#3d986a'},{key:'rest',value:100-score,color:'#778178'}])}</svg>
-    <div class="analytics-score-center720" aria-hidden="true"><b>${score===null?'—':score}</b></div></div>
-    <div class="analytics-score-copy720"><h3>Оценка рациона</h3><button type="button" class="btn analytics-score-request720" id="a-reports" aria-label="Заказать разбор — сервис пока не подключён">Заказать разбор</button></div></div>
-    <div class="analytics-score-report720"><p>Отчёт по вашему рациону…</p></div></section>`;
+    <span class="analytics-score-center720" aria-hidden="true"><b>${score===null?'—':score}</b><small class="analytics-score-outof723">из 100</small></span></${tag}>`;
+}
+function analyticsScoreReportButton723(){return '<button type="button" class="btn analytics-score-request720" id="a-reports" aria-label="Заказать разбор — сервис пока не подключён">Заказать разбор</button>';}
+function analyticsScore720(a){
+ return `<section class="analytics-score720"><div class="analytics-score-top720">${analyticsScoreRing723(analyticsScoreData723(a),true)}<div class="analytics-score-copy720"><h3>Оценка рациона</h3>${analyticsScoreReportButton723()}</div></div><div class="analytics-score-report720"><p>Отчёт по вашему рациону…</p></div></section>`;
+}
+function analyticsScoreCoverage723(menu,recent,selected,today){
+ // Count only dates included in this score, up to today. A comparable day has at least one
+ // common recorded, non-missing amount and a comparable stored bound for the selected scope.
+ const valid=date=>typeof date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(date)&&Number.isFinite(Date.parse(date+'T00:00:00Z'))&&new Date(date+'T00:00:00Z').toISOString().slice(0,10)===date;
+ const dates=valid(today)?[...new Set(recent?.dates||[])].filter(date=>valid(date)&&date<=today&&menu?.[date]).sort():[];
+ const fields=RacionAnalytics.data.nutrients.map(n=>n.id),known=[];
+ const bound=(row,id,key)=>row?.[id]?.[key+'Known']!==false&&Number.isFinite(row?.[id]?.[key])&&row[id][key]>0;
+ for(const date of dates){
+  const people=Object.entries(menu[date].people||{}).filter(([id])=>selected==='all'||id===selected).map(([,p])=>p);
+  if(!people.length||people.some(p=>!Number.isInteger(p?.filled)||p.filled<=0||!p.values))continue;
+  const limits=people.map(p=>p.limits||RacionAnalytics.legacyLimits(p.targets||{}));
+  const comparable=fields.some(id=>people.every((p,i)=>{
+   const r=limits[i],lo=bound(r,id,'min'),hi=bound(r,id,'max');
+   return Number.isFinite(p.values[id])&&p.values[id]>=0&&!p.missing?.[id]&&!(lo&&hi&&r[id].min>r[id].max);
+  })&&(limits.every(r=>bound(r,id,'min'))||limits.every(r=>bound(r,id,'max'))));
+  if(comparable)known.push(date);
+ }
+ const span=known.length?Math.round((Date.parse(known.at(-1)+'T00:00:00Z')-Date.parse(known[0]+'T00:00:00Z'))/86400000)+1:0;
+ return {days:known.length,span,ready:known.length>=30&&span>=30};
+}
+function analyticsScoreDetail723(a,recent,menu,selected,today){
+ const data=analyticsScoreData723(a),coverage=analyticsScoreCoverage723(menu,recent,selected,today);
+ const duration=!coverage.ready?`<aside class="analytics-score-duration723"><h3>${data.score===null?'Пока нет оценки':'Предварительная оценка'}</h3><p>Дней меню с сопоставимыми данными в этой сводке: ${coverage.days} из 30. Лучше дождаться хотя бы 30 дней меню с данными; можно выбрать более длинный период. Для этой истории учитываются только даты по сегодня.</p></aside>`:data.score===null?'<aside class="analytics-score-duration723"><h3>Пока нет оценки</h3><p>В этой сводке нет сопоставимых показателей для оценки.</p></aside>':'';
+ return `<section class="analytics-score-page723"><h2 class="analytics-score-title723">Оценка рациона</h2><div class="analytics-score-detail-top723">${analyticsScoreRing723(data)}</div>${duration}
+  <section class="analytics-score-explanation723"><h3>Что означает оценка</h3><p>Доля сопоставимых показателей меню, которые попадают в диапазон за последние 10 выбранных периодов или меньший доступный срок. Учитывается состав собранного меню, включая запланированные дни, а не фактическое потребление. Оценка не является оценкой здоровья.</p></section>
+  <section class="analytics-score-explanation723"><h3>Зачем нужен разбор</h3><p>Когда сервис будет подключён, разбор поможет увидеть, какие показатели меню чаще выходят за ориентиры, на что обратить внимание и какие подходящие продукты использовать из запасов или докупить, чтобы постепенно улучшать баланс рациона. Это общие рекомендации по составу меню, а не диагностика или прогноз самочувствия.</p><p>Сервис разбора пока не подключён.</p>${analyticsScoreReportButton723()}</section>
+  <button type="button" class="btn ghost analytics-score-back723" data-analytics-score-back723>К аналитике</button></section>`;
 }
 function viewAnalytics() {
   analyticsCatalogHydrate693();
   const previousView=$('#view'),oldTrends=[...previousView.querySelectorAll('.analytics-dynamics664 .insight-trend')];
   if(oldTrends.length)analyticsScroll667={key:previousView.dataset.analyticsScrollKey667,positions:oldTrends.map(el=>el.scrollLeft)};else analyticsScroll667=null;
   syncAnalytics();
-  const ringScope720=S.ui.set==='analytics-micro'?'micro':S.ui.set==='analytics-macro'?'macro':null;
+  const ringScope720=S.ui.set==='analytics-micro'?'micro':S.ui.set==='analytics-macro'?'macro':null,scoreScope723=S.ui.set==='analytics-score';
   analyticsRingSession721(ringScope720);
   const ringCatalog721=ringScope720==='micro'?analyticsDisplayCatalog696(S,S.plan):null;
   const now = menuToday(), period = ['day', 'week', 'month'].includes(S.ui.analyticsPeriod) ? S.ui.analyticsPeriod : 'week', unitDays=period==='day'?1:period==='week'?7:30;
@@ -3767,12 +3811,12 @@ ${dayReference?'':`      <div class="nutrient-band" role="img" aria-label="${esc
       <div class="analytics-filter"><span class="filter-caption">Кто ест</span><button class="filter-trigger" id="a-person-open" aria-expanded="false" aria-controls="a-person-menu"><span>${selected === 'all' ? 'Вся семья' : esc(people[selected])}</span>${ic('down')}</button><div id="a-person-menu" class="filter-menu" hidden role="group" aria-label="Участник семьи">${[['all','Вся семья'],...Object.entries(people)].map(([id,name]) => `<button data-analytics-person="${esc(id)}" aria-pressed="${id === selected}">${esc(name)}<span aria-hidden="true">${id === selected ? '✓' : ''}</span></button>`).join('')}</div></div>
       <div class="analytics-filter"><span class="filter-caption">Масштаб</span><button class="filter-trigger" id="a-period-open" aria-expanded="false" aria-controls="a-period-menu"><span>${period === 'day' ? '1 день' : period === 'week' ? '7 дней' : '30 дней'}</span>${ic('down')}</button><div id="a-period-menu" class="filter-menu" hidden role="group" aria-label="Период аналитики">${[['day','1 день'],['week','7 дней'],['month','30 дней']].map(([key,label]) => `<button data-period="${key}" aria-pressed="${period === key}">${label}<span aria-hidden="true">${period === key ? '✓' : ''}</span></button>`).join('')}</div></div>
     </div>
-    ${ringScope720?`<section class="analytics-ring-page720"><h2 class="analytics-ring-title720">${ringScope720==='macro'?'Макроэлементы':'Микроэлементы'}</h2>${RacionAtelier.analyticsRingDetail665(a,ringScope720,analyticsRingFilter720)}${analyticsRingRows720(a,ringScope720,analyticsRingFilter720,ringCatalog721)}</section>`:`
+    ${scoreScope723?analyticsScoreDetail723(a,recent,menu,selected,now):ringScope720?`<section class="analytics-ring-page720"><h2 class="analytics-ring-title720">${ringScope720==='macro'?'Макроэлементы':'Микроэлементы'}</h2>${RacionAtelier.analyticsRingDetail665(a,ringScope720,analyticsRingFilter720)}${analyticsRingRows720(a,ringScope720,analyticsRingFilter720,ringCatalog721)}</section>`:`
     ${RacionAtelier.analyticsOverview664(a,{dates:chosenDates,menu,selected,weekAnchors,units:weeks,unitDays,dynamics720:analyticsDynamicsState720()})}
     ${analyticsScore720(a)}
     `}
     `;
-  if(!ringScope720){
+  if(!ringScope720&&!scoreScope723){
   document.querySelectorAll('[data-insight-view]').forEach(b=>b.onclick=()=>{S.ui.analyticsView=b.dataset.insightView;S.ui.analyticsTrendOffset=0;save();render();});
   const openSet=(kind,value,week=null,scope=S.ui.analyticsScope||'micro')=>{const targetWeek=week||recent,stats=targetWeek?targetWeek.a:a,dayReference=!!week&&week.unitDays===1, detailDates=targetWeek?targetWeek.detailDates673||Array.from({length:targetWeek.unitDays},(_,i)=>addDays(targetWeek.start,i)):[];const titles={vitamin:'Витамины',mineral:'Минералы',amino:'Аминокислоты',fat:'Жирные кислоты',macro:'Энергия и БЖУ',carb:'Клетчатка и сахара',energy:'Энергия',other:'Другие показатели',normal:'В диапазоне',low:'Ниже ориентира',high:'Выше границы',unknown:'Неполные данные',unrated:'Нет оценки'};
    const ns=RacionAnalytics.data.nutrients.filter(n=>kind==='group'?(RacionAtelier.categories.find(c=>c.id===value)?.groups||[value]).includes(n.group):kind==='scope'?RacionAtelier.inScope(n,scope):RacionAtelier.inScope(n,scope)&&(RacionAtelier.ringRating717?.(stats,n)?.state||RacionAtelier.referenceRating689DisplayR1?.(stats,n)?.state||RacionAtelier.stateFor(stats,n))===value);
@@ -3784,6 +3828,7 @@ ${dayReference?'':`      <div class="nutrient-band" role="img" aria-label="${esc
    },{full:true,navKey:'nutrient-set:'+kind+':'+value+':'+scope+':'+(targetWeek?.start||'all')});};
   const openRing665=scope=>{if(!['macro','micro'].includes(scope))return;analyticsRingFilter720='all';S.ui.set='analytics-'+scope;save();render();focusSettingsHeading();};
   $('#view').querySelectorAll('[data-analytics-ring665]').forEach(b=>b.onclick=()=>openRing665(b.dataset.analyticsRing665));
+  const scoreOwner723=S,scoreRoot723=$('#view');scoreRoot723.querySelectorAll('[data-analytics-score723]').forEach(b=>b.onclick=()=>{if(S!==scoreOwner723||S.ui.tab!=='analytics'||S.ui.set||scoreRoot723!==$('#view')||!scoreRoot723.contains(b)||!analyticsScoreInteraction723())return;S.ui.set='analytics-score';save();render();focusSettingsHeading();});
   const weekLabel=w=>w.start.slice(8)+'.'+w.start.slice(5,7)+'.'+w.start.slice(0,4)+' – '+w.end.slice(8)+'.'+w.end.slice(5,7)+'.'+w.end.slice(0,4)+(w.anchored||w.unitDays===1?'':' · без привязки к рациону');
   const openWeek=start=>{
    const week=weeks.find(w=>w.start===start);if(!week)return;
@@ -3798,7 +3843,7 @@ ${dayReference?'':`      <div class="nutrient-band" role="img" aria-label="${esc
     const open = () => nutrientTrend664(el.dataset.nutrient,selected,menu,chosenDates);
     el.onclick = open; el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };
   });
-  if($('#a-reports'))$('#a-reports').onclick=openReports;
+  const scoreReport723=$('#a-reports');if(scoreReport723)scoreReport723.onclick=()=>{if(S===scoreOwner723&&S.ui.tab==='analytics'&&!S.ui.set&&scoreRoot723===$('#view')&&scoreRoot723.contains(scoreReport723)&&analyticsScoreInteraction723())openReports();};
   const dynamicView720=$('#view'),dynamicState720=analyticsDynamicsState720();
   const currentDynamics722=chart=>$('#view')===dynamicView720&&dynamicView720.contains(chart)&&dynamicState720===analyticsDynamicsState720();
   for(const scope of ['macro','micro']){
@@ -3837,6 +3882,7 @@ ${dayReference?'':`      <div class="nutrient-band" role="img" aria-label="${esc
    const ringOwner721=S;
     $('#view').querySelectorAll('[data-ring-filter720]').forEach(button=>button.onclick=()=>{const key=button.dataset.ringFilter720;if(!['all','low','normal','high'].includes(key)||key===analyticsRingFilter720)return;const root=$('#view');if(S!==ringOwner721||S.ui.tab!=='analytics'||S.ui.set!=='analytics-'+ringScope720||!root.contains(button))return;const rows=root.querySelector('.analytics-ring-rows720');if(!rows)return;const html=analyticsRingRows720(a,ringScope720,key,ringCatalog721);analyticsRingFilter720=key;rows.outerHTML=html;root.querySelectorAll('[data-ring-filter720]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.ringFilter720===key)));});
   }
+  if(scoreScope723){const scoreOwner723=S,scoreRoot723=$('#view');scoreRoot723.querySelectorAll('[data-analytics-score-back723]').forEach(b=>b.onclick=()=>{if(S===scoreOwner723&&S.ui.tab==='analytics'&&S.ui.set==='analytics-score'&&scoreRoot723===$('#view')&&scoreRoot723.contains(b))backAnalyticsScore723();});scoreRoot723.querySelectorAll('#a-reports').forEach(b=>b.onclick=()=>{if(S===scoreOwner723&&S.ui.tab==='analytics'&&S.ui.set==='analytics-score'&&scoreRoot723===$('#view')&&scoreRoot723.contains(b)&&analyticsScoreInteraction723())openReports();});}
   const filters = [['a-period-open','a-period-menu'],['a-person-open','a-person-menu']];
   filters.forEach(([triggerId,menuId]) => {
     const trigger = $('#' + triggerId), menu = $('#' + menuId);
@@ -5624,7 +5670,7 @@ function openSettingsPage(page,extra={}) {
   if(page==='weekly-selection'&&S.ui.set!=='weekly-selection'&&!weekSettingsDraft&&!weeklyProfileLocked648())weekSettingsDraft=weekDraft();
   S.ui.tab='settings';S.ui.set=page;Object.assign(S.ui,extra);save();render();focusSettingsHeading();
 }
-function focusSettingsHeading(){const heading=$('#view .appbar h1')||$('#view .analytics-ring-title720');if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});}}
+function focusSettingsHeading(){const heading=$('#view .appbar h1')||$('#view .analytics-ring-title720')||$('#view .analytics-score-title723');if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});}}
 function settingsBack(){appBack();}
 function editPerson(p) {if(!p&&!allowWeeklyProfileEdit648())return;if(!p&&S.people.length>=8){toast('Недельный подбор — до 8 человек.');return;}openSettingsPage('person',{personId:p?.id||'new',personReturn:S.ui.set||'root'});}
 function viewPersonSettings() {
