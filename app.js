@@ -80,6 +80,86 @@ const V578_COLLECTION=true;
 /* This switch must remain false outside an isolated, validated candidate. */
 const SELECTION_V2_CANDIDATE=false;
 let selectionV2Adapter=null;
+
+/* Reader-first archive candidate. Reader supports older compact states on rollback;
+   writing compact new weeks remains a separate disabled capability. */
+const SELECTION_V2_ARCHIVE_WRITE_CANDIDATE=false;
+const V2_ARCHIVE_KEY='selectionV2CompactArchive',v2ArchiveReader=window.RacionV2ArchiveReader||null;
+let v2ArchiveHandle=null,v2ArchiveHold=false,v2ArchivePreparing=false,v2HistoricCache=null,v2HistoricPending=null,v2HistoricError=null;
+const v2ArchiveMarkers=state=>!!state&&(Object.hasOwn(state,'selectionV2ArchiveCodec1')||Object.keys(state).some(k=>k.startsWith('selectionV2CompactArchive')));
+const v2ArchiveEvidence=state=>!!state&&(state.plan?.selectionVersion===2||state.lastWeek?.selectionVersion===2||Object.keys(state.selectionV2Archive||{}).length>0||Object.keys(state.closedSelectionV2History||{}).length>0||Object.keys(state.analytics?.closedSelectionV2Days||{}).length>0);
+function v2ArchiveReady(state=S){
+ if(v2ArchiveHold||!v2ArchiveReader&&v2ArchiveEvidence(state))return false;
+ if(v2ArchiveMarkers(state))return Object.hasOwn(state,V2_ARCHIVE_KEY)&&!!v2ArchiveReader&&state[V2_ARCHIVE_KEY]===v2ArchiveHandle&&!Object.keys(state).some(k=>k.startsWith('selectionV2CompactArchive')&&k!==V2_ARCHIVE_KEY)&&!Object.hasOwn(state,'selectionV2ArchiveCodec1');
+ if(v2ArchiveHandle?.generation>0)return false;return !SELECTION_V2_ARCHIVE_WRITE_CANDIDATE||!!v2ArchiveReader&&!!v2ArchiveHandle&&v2ArchiveHandle.generation===0;
+}
+function v2ArchiveBlock(){v2ArchiveHold=true;durableStateReadable=false;v2HistoricCache=null;v2HistoricPending=null;return false;}
+function v2ArchiveStartup(state,raw){
+ try{
+  if(!v2ArchiveReader){if(v2ArchiveMarkers(state)||v2ArchiveEvidence(state)||SELECTION_V2_ARCHIVE_WRITE_CANDIDATE)return v2ArchiveBlock();return true;}
+  const q=v2ArchiveReader.claim(raw);v2ArchiveHandle=q.handle;
+  if(q.hadMarker)state[V2_ARCHIVE_KEY]=q.handle;
+  return v2ArchiveReady(state);
+ }catch{return v2ArchiveBlock();}
+}
+function v2ArchiveRollbackClone(state){
+ if(state?.[V2_ARCHIVE_KEY]&&state[V2_ARCHIVE_KEY]===v2ArchiveHandle){
+  // Immutable dictionary is intentionally shared, not copied into a writable clone.
+  const copy=structuredClone({...state,[V2_ARCHIVE_KEY]:null});copy[V2_ARCHIVE_KEY]=v2ArchiveHandle;return copy;
+ }
+ return structuredClone(state);
+}
+async function v2ArchiveRequalify(state){
+ if(!v2ArchiveMarkers(state)&&!SELECTION_V2_ARCHIVE_WRITE_CANDIDATE&&!v2ArchiveHandle?.generation)return true;
+ try{
+  if(!v2ArchiveReader)return v2ArchiveBlock();
+  const raw=JSON.stringify(state),q=await v2ArchiveReader.reopen(raw);
+  if(S!==state||JSON.stringify(S)!==raw)return v2ArchiveBlock();
+  v2ArchiveHandle=q.handle;if(q.hadMarker)S[V2_ARCHIVE_KEY]=q.handle;
+  v2HistoricCache=null;v2HistoricPending=null;v2HistoricError=null;
+  return v2ArchiveReady(S);
+ }catch{return v2ArchiveBlock();}
+}
+async function v2ArchiveCloseCandidate(access,p,today,identity){
+ if(!SELECTION_V2_ARCHIVE_CANDIDATE_ALLOWED()||v2ArchivePreparing||verifiedBusy||!access()||S.plan!==p)return false;
+ v2ArchivePreparing=true;
+ try{
+  if(save()===false)return false;await STAGE_STORE.flush();
+  const owner=S,raw=JSON.stringify(S),status=STAGE_STORE.status(),handle=v2ArchiveHandle;
+  if(!access()||S.plan!==p||menuToday()!==today||apiIdentity()!==identity||!status.durable||status.critical||status.fatal||STAGE_STORE.getDurableRaw()!==raw||!v2ArchiveReady(S))return false;
+  const rev=status.rev,ex=v2ArchiveReader.codec.metadata(handle),shadow=JSON.parse(raw);shadow[V2_ARCHIVE_KEY]=handle;
+  const closed=selectionV2NativeClose(shadow,today,RacionAnalytics);if(!closed.ok)return false;
+  const proposed=await v2ArchiveReader.codec.appendClosedState(shadow,closed.state,handle,ex);
+  if(!proposed.ok)return false;
+  const live=()=>S===owner&&S.plan===p&&access()&&apiIdentity()===identity&&menuToday()===today&&v2ArchiveHandle===handle&&v2ArchiveReady(S)&&STAGE_STORE.status().rev===rev&&STAGE_STORE.getDurableRaw()===raw&&JSON.stringify(S)===raw;
+  if(!live())return false;
+  const ok=await verifiedMutation(()=>{if(!live())return false;S=proposed.state;v2ArchiveHandle=proposed.store;v2HistoricCache=null;return true;});
+  if(ok)render();return !!ok;
+ }catch(e){toast(e?.message||'Неделя сохранена.');return false;}
+ finally{v2ArchivePreparing=false;}
+}
+function SELECTION_V2_ARCHIVE_CANDIDATE_ALLOWED(){return SELECTION_V2_CANDIDATE&&SELECTION_V2_ARCHIVE_WRITE_CANDIDATE&&!!v2ArchiveReader&&!!v2ArchiveHandle&&v2ArchiveReady();}
+function v2HistoricMeta(j){
+ const store=S?.[V2_ARCHIVE_KEY];if(!store||store!==v2ArchiveHandle||!v2ArchiveReady()||j>=0)return null;
+ const ds=addDays(menuToday(),j),m=S.analytics?.closedSelectionV2Days?.[ds],id=m?.selectionId;
+ if(!id||!Object.hasOwn(store.entries,id)||!Object.hasOwn(S.closedSelectionV2History||{},id))return null;
+ return {id,ds,store,head:store.head,owner:S,meta:m};
+}
+function v2HistoricDay(j){
+ const q=v2HistoricMeta(j),c=v2HistoricCache;if(!q||!c||c.id!==q.id||c.store!==q.store)return null;
+ const p=c.plan,i=Math.round((Date.parse(q.ds+'T00:00:00Z')-Date.parse(p.start+'T00:00:00Z'))/86400000);
+ return i>=0&&i<p.days.length?{d:p.days[i],pat:PATTERNS[p.meals],historyPlan:p}:null;
+}
+function v2HistoricLoad(j){
+ const q=v2HistoricMeta(j);if(!q||v2HistoricDay(j)||v2HistoricPending?.key===q.head+'|'+q.id||v2HistoricError?.key===q.head+'|'+q.id)return;
+ const key=q.head+'|'+q.id,identity=apiIdentity(),ticket={key};v2HistoricPending=ticket;
+ const live=()=>v2HistoricPending===ticket&&S===q.owner&&S[V2_ARCHIVE_KEY]===q.store&&v2ArchiveHandle===q.store&&apiIdentity()===identity&&S.ui.tab==='plan'&&planDateOffset(S.ui.off||0)===j&&addDays(menuToday(),j)===q.ds&&!verifiedBusy;
+ Promise.resolve().then(()=>v2ArchiveReader.codec.resolveHistory(q.owner,q.store,q.id)).then(result=>{
+  if(!live())return;v2HistoricPending=null;
+  if(!result.ok){v2HistoricError={key};render();return;}v2HistoricCache={id:q.id,store:q.store,plan:result.plan};render();
+ }).catch(()=>{if(live()){v2HistoricPending=null;v2HistoricError={key};render();}}).finally(()=>{if(v2HistoricPending===ticket)v2HistoricPending=null;});
+}
+
 const WEEKLY_MICRO_FEEDBACK=false; // Enable only after core and nutrient validation.
 const modulePath='weekly-test/';
 let weeklyModules=null,weeklyV513=null,mixedV515=null,earlyV517=null,earlyPolicy=null;
@@ -1387,7 +1467,7 @@ const defaults = () => ({
 });
 let S;
 let durableStateReadable=true;
-function loadState(){try{const raw=STAGE_STORE.getItem(KEY),v=raw===null?{}:JSON.parse(raw);if(!v||typeof v!=='object'||Array.isArray(v))throw Error('invalid_state');return Object.assign(defaults(),v);}catch{durableStateReadable=false;return defaults();}}
+function loadState(){try{const raw=STAGE_STORE.getItem(KEY),v=raw===null?{}:JSON.parse(raw);if(!v||typeof v!=='object'||Array.isArray(v))throw Error('invalid_state');if(!v2ArchiveStartup(v,raw))v2ArchiveBlock();return Object.assign(defaults(),v);}catch{durableStateReadable=false;v2ArchiveHold=true;return defaults();}}
 S=MINI_APP?defaults():loadState();
 function migrate() { // переход со старых версий: недостающие поля, старые пометки
   const d = defaults();
@@ -1430,28 +1510,30 @@ let verifiedBusy=false;
 function storageMessage(e){return e?.name==='QuotaExceededError'?'Недостаточно места в браузере. Данные не перезаписаны; освободите место и повторите.':e?.message||'Не удалось подтвердить сохранение.';}
 function requireVerifiedMutation(){if(!verifiedBusy)throw Error('Операция должна быть подтверждена через локальное хранилище.');}
 async function verifiedMutation(action){
+ if(!v2ArchiveReady()){v2ArchiveBlock();render();throw Error('Архив не подтверждён.');}
  if(!durableStateReadable||MINI_APP&&!telegramSession||verifiedBusy||STAGE_STORE.status().critical||STAGE_STORE.status().fatal)throw Error('Подождите сохранения или обновите страницу.');
  verifiedBusy=true;let previous=null,committed=false,raw=null;
  try{
   await STAGE_STORE.flush();
-  previous=structuredClone(S);
+  previous=v2ArchiveRollbackClone(S);
   const result=action();
   if(result&&typeof result.then==='function')throw Error('Операция изменения истории не должна прерываться до записи.');
-  if(result===false||result===null){S=previous;return result;}
-  syncAnalytics();raw=JSON.stringify(S);
+  if(result===false||result===null){S=previous;if(!await v2ArchiveRequalify(S))throw Error('Архив не подтверждён.');return result;}
+  if(!v2ArchiveReady())throw Error('Архив не подтверждён.');syncAnalytics();raw=JSON.stringify(S);
   await STAGE_STORE.commitVerified(KEY,raw);committed=true;
   // No user events are admitted during the critical operation. Never persist
   // a background callback that changed the snapshot while committing.
-  if(JSON.stringify(S)!==raw)S=JSON.parse(raw);
+  if(JSON.stringify(S)!==raw){S=JSON.parse(raw);if(!await v2ArchiveRequalify(S))throw Error('Архив не подтверждён.');}
   return result;
- }catch(e){if(previous&&!committed)S=previous;throw Error(storageMessage(e),{cause:e});}
- finally{verifiedBusy=false;schedulePool();}
+ }catch(e){if(previous&&!committed){S=previous;await v2ArchiveRequalify(S);}throw Error(storageMessage(e),{cause:e});}
+ finally{verifiedBusy=false;if(v2ArchiveHold)render();else schedulePool();}
 }
 for(const type of ['click','submit','change','input','keydown','pointerdown','touchstart'])document.addEventListener(type,e=>{
- if((verifiedBusy||STAGE_STORE.status().critical||STAGE_STORE.status().fatal)&&!e.target?.closest?.('#local-history-alert')){e.preventDefault();e.stopImmediatePropagation();}
+ if((v2ArchiveHold||verifiedBusy||STAGE_STORE.status().critical||STAGE_STORE.status().fatal)&&!e.target?.closest?.('#local-history-alert')){e.preventDefault();e.stopImmediatePropagation();}
 },{capture:true,passive:false});
 const save = () => {
   if(verifiedBusy)return true; // nested changes are committed once by verifiedMutation
+  if(!v2ArchiveReady()){v2ArchiveBlock();return false;}
   syncAnalytics();
   if(MINI_APP&&!telegramSession)return;
   if(!durableStateReadable){if(!save.warned){save.warned=true;toast('Данные устройства не прочитаны. Сохранения заблокированы; не очищайте данные браузера.');}return false;}
@@ -2713,6 +2795,7 @@ function syncAnalyticsNavigation724(scope,score=false){
 }
 function render() {
   if(verifiedBusy)return;
+  if(v2ArchiveHold||!v2ArchiveReady()){$('#nav').hidden=true;$('#view').innerHTML='<section class="panel warn" role="alert"><p>Локальная история не подтверждена. Данные не удалены. Обновите страницу.</p></section>';return;}
   resetBottomNavScroll.run?.setEndOnly?.(null);
   if(S.ui.tab!=='analytics'||!['analytics-macro','analytics-micro'].includes(S.ui.set)||S.feed?.active)analyticsRingSession721(null);
   if(S.ui.tab!=='fridge')fridgeFreshMode698=null;
@@ -3263,6 +3346,7 @@ function selectionV2NativeInstall(provider){
   async close(){
    const p=S.plan,owner=S,today=menuToday(),identity=apiIdentity();
    if(!access()||p?.selectionVersion!==2||verifiedBusy||today<s2nDate(p.start,7))return false;
+   if(SELECTION_V2_ARCHIVE_WRITE_CANDIDATE){const ok=await v2ArchiveCloseCandidate(access,p,today,identity);if(!ok)toast('Неделя не изменена.');return ok;}
    try{const ok=await verifiedMutation(()=>{if(S!==owner||S.plan!==p||!access()||apiIdentity()!==identity||menuToday()!==today)return false;const r=selectionV2NativeClose(S,today,RacionAnalytics);if(!r.ok)return false;S=r.state;return true;});if(ok)render();else toast('Неделя не изменена.');return ok;}catch(e){toast(e.message);return false;}
   }
  };
@@ -3350,7 +3434,7 @@ function pastDay(j) { // j < 0: прошедший день из истории 
   const ds=addDays(menuToday(),j);
   const H=S.lastWeek;if(H?.days){const k=Math.round((new Date(ds+'T12:00:00')-new Date(H.start+'T12:00:00'))/864e5);if(k>=0&&k<H.days.length)return {d:H.days[k],pat:PATTERNS[H.meals]||pattern(),historyPlan:H};}
   if(SELECTION_V2_CANDIDATE){const matches=Object.values(S.selectionV2Archive||{}).filter(p=>selectionV2NativeStructural(p)==='safe'&&ds>=p.start&&ds<=s2nDate(p.start,6));if(matches.length===1){const p=matches[0],k=Math.round((Date.parse(ds+'T00:00:00Z')-Date.parse(p.start+'T00:00:00Z'))/864e5);return {d:p.days[k],pat:PATTERNS[p.meals],historyPlan:p};}}
-  return null;
+  return v2HistoricDay(j);
 }
 const PLAN_DATE_OFF_MIN=-7,PLAN_DATE_OFF_MAX=6;
 const planDateOffset=value=>Number.isFinite(Number(value))?Math.max(PLAN_DATE_OFF_MIN,Math.min(PLAN_DATE_OFF_MAX,Math.trunc(Number(value)))):0;
@@ -3462,7 +3546,7 @@ function viewPlan() {
   const previousFocus=sameDate&&activeChip&&oldStrip.contains(activeChip)?Number(activeChip.dataset.off):null;
   const inPlan = k => S.plan && k >= 0 && k < S.plan.len;
   const dayRecord=j=>{const k=ti+j;if(inPlan(k))return {d:S.plan.days[k],pat:PATTERNS[S.plan.meals]||pattern(),current:true,historyPlan:S.plan};if(j<0){const p=pastDay(j);if(p)return {...p,current:false};}return null;};
-  const chip = j => { const ds=addDays(menuToday(),j),dt=new Date(ds+'T12:00:00'),d=dayRecord(j)?.d,filled=d?d.slots.filter(Boolean).length:0,bought=!!S.shop.bought[ds];
+  const chip = j => { const ds=addDays(menuToday(),j),dt=new Date(ds+'T12:00:00'),d=dayRecord(j)?.d,meta=v2HistoricMeta(j),filled=d?d.slots.filter(Boolean).length:meta?.meta?.planned||0,bought=!!S.shop.bought[ds];
     const archived=j<0&&filled>0,state=archived?'archive':filled?(bought?'ready':'shopping'):'unplanned',stateLabel=archived?'История рациона':filled?(bought?'Покупки отмечены':'Есть блюда, покупки не отмечены'):'Меню не собрано';
     const name=j===-1?'Вчера':j===0?'Сегодня':j===1?'Завтра':DOW[dt.getDay()],date=dt.getDate()+' '+MON[dt.getMonth()];
     const cls=(j===off?' on':'')+(j===0?' today':'')+(j<0?' past':'')+' day-'+state;
@@ -3485,12 +3569,12 @@ function viewPlan() {
   const sdt=new Date(addDays(menuToday(),off)+'T12:00:00'),dlabel=`${DOW[sdt.getDay()]}, ${sdt.getDate()} ${MON[sdt.getMonth()]}`;
   const goCollect=()=>{S.ui.tab='collect';save();render();};
   if(off<0){ // actual past day from current plan or history, read-only
-    const p=dayRecord(off),d=p&&p.d;
+    const p=dayRecord(off),d=p&&p.d,compact=v2HistoricMeta(off);
     const meals=d&&d.slots.some(Boolean)?p.pat.map((m,i)=>{const sl=d.slots[i];if(!sl)return `<article class="meal empty-meal past"><p class="mtype">${m[1]}</p><p>Не выбрано</p></article>`;
       const hp=p.historyPlan,isV2=hp?.selectionVersion===2,fs=isV2?selectionV2NativeFactors(hp,sl.dish,i,hp.selectionBinding.people.map(x=>x.id)):null,n=isV2?(fs?nut(sl.dish,fs.reduce((a,b)=>a+b,0)):null):nut(sl.dish);return `<article class="meal past"><div class="mhead"><span class="mtype">${m[1]}${sl.status==='eaten'?' · съедено':sl.status==='skipped'?' · пропущено':sl.closureStatus==='unconfirmed'?' · не отмечено':''}</span><span class="mname">${esc(sl.dish.name)}</span><span class="macro">${n?kbju(n):'—'}</span></div>${!p.current&&!sl.unsafe&&!sl.weekRequestId&&!sl.dish.selectionV2Factors?`<div class="meal-status-actions"><button data-past-status="${addDays(menuToday(),off)}:${i}:skipped" aria-pressed="${sl.status==='skipped'}">${ic('skip')}Пропущено</button><button data-past-status="${addDays(menuToday(),off)}:${i}:eaten" aria-pressed="${sl.status==='eaten'}">${ic('take')}Съедено</button></div>`:''}</article>`;}).join('')
-      :`<div class="empty"><h3>В этот день блюд не было</h3><p>Прошедшие дни показываются только для просмотра.</p></div>`;
+      :compact?`<div class="empty"><h3>${v2HistoricError?.key===compact.head+'|'+compact.id?'История не подтверждена':'История загружается…'}</h3></div>`:`<div class="empty"><h3>В этот день блюд не было</h3><p>Прошедшие дни показываются только для просмотра.</p></div>`;
     v.innerHTML=`${ribbon}${freezerAdvice665}<section class="meals plan-day-content" aria-label="${esc(dlabel)}">${meals}</section>`;
-    bindStrip();v.querySelectorAll('[data-past-status]').forEach(b=>b.onclick=()=>markPastMeal(...b.dataset.pastStatus.split(':')));return;
+    bindStrip();v.querySelectorAll('[data-past-status]').forEach(b=>b.onclick=()=>markPastMeal(...b.dataset.pastStatus.split(':')));if(!d&&compact)v2HistoricLoad(off);return;
   }
   if(!S.plan){v.innerHTML=`${ribbon}${weightCard()}${b12Card()}<section class="empty plan-day-content" aria-label="${esc(dlabel)}"><p class="eyebrow">Рацион не собран</p><h3>Рацион на 7 дней с сегодняшнего</h3><p>Соберите рацион — блюда появятся здесь по дням, а список покупок — в «Продуктах».</p><button class="btn primary wide" id="go-collect">Собрать рацион</button></section>`;bindStrip();bindNotes(v);$('#go-collect').onclick=goCollect;return;}
   const day=ti+off,has=inPlan(day),pat=pattern(),filled=has&&S.plan.days[day].slots.some(Boolean),completed=has&&S.plan.days[day].slots.some(sl=>sl&&['eaten','skipped'].includes(sl.status));
