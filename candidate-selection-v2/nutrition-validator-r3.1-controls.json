@@ -1,0 +1,99 @@
+{
+  "status": "source-only candidate; no production; original R3 unchanged",
+  "sourceRef": "670df179682240f137140ac3945b0a4762e82a83",
+  "baseRef": "c263f2eaebf901665d82fcfd176d4c9e15c697fc",
+  "controls": [
+    {
+      "name": "ordinary result byte-equivalent",
+      "pass": true,
+      "detail": true
+    },
+    {
+      "name": "recipe nutrient overflow",
+      "pass": true,
+      "detail": [
+        {
+          "where": "recipe.breakfast",
+          "code": "nonfinite_recipe_arithmetic"
+        }
+      ]
+    },
+    {
+      "name": "recipe price overflow",
+      "pass": true,
+      "detail": [
+        {
+          "where": "recipe.breakfast",
+          "code": "nonfinite_recipe_price"
+        }
+      ]
+    },
+    {
+      "name": "norm scaling overflow",
+      "pass": true,
+      "detail": [
+        {
+          "where": "a.kcal",
+          "code": "nonfinite_bound_arithmetic"
+        }
+      ]
+    },
+    {
+      "name": "portion overflow after safe nominal recipe",
+      "pass": true,
+      "detail": [
+        {
+          "where": "a.1:breakfast",
+          "code": "nonfinite_portion_arithmetic"
+        }
+      ]
+    },
+    {
+      "name": "portion price overflow after safe nominal",
+      "pass": true,
+      "detail": [
+        {
+          "where": "a.1:breakfast",
+          "code": "nonfinite_portion_price"
+        }
+      ]
+    },
+    {
+      "name": "safe large math not rejected arbitrarily",
+      "pass": true,
+      "detail": true
+    },
+    {
+      "name": "unknown remains null",
+      "pass": true,
+      "detail": {
+        "value": null,
+        "knownSubtotal": 0,
+        "unknownGrams": 2100,
+        "coveredGrams": 0,
+        "unit": "mg"
+      }
+    },
+    {
+      "name": "family nutrient overflow",
+      "pass": true,
+      "detail": [
+        {
+          "where": "household",
+          "code": "nonfinite_family_arithmetic"
+        }
+      ]
+    },
+    {
+      "name": "family price overflow",
+      "pass": true,
+      "detail": [
+        {
+          "where": "household",
+          "code": "nonfinite_family_price"
+        }
+      ]
+    }
+  ],
+  "note": "Executed actual function source in V8 isolate, synthetic diagnostic only, retains original operation ordering and ordinary result byte parity. Reject rather than emit Infinity; no arbitrary threshold added. Independent reviewer/native qualification still required."
+}
