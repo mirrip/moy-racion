@@ -483,7 +483,7 @@ function activeFoodPlanStateR10(){
 const foodPlanBlockedR10=()=>activeFoodPlanStateR10()!=='safe';
 function foodPlanMessageR10(state=activeFoodPlanStateR10()){return state==='unsafe'?'Рацион содержит исключённый продукт. Соберите заново.':state==='composition_hold'?'Состав некоторых продуктов не подтверждён для ваших ограничений. Соберите заново.':state==='instruction_hold'?'Инструкцию к одному из блюд нужно уточнить с учётом ваших ограничений. Соберите заново.':state==='recipe_integrity_hold'?'Инструкция одного блюда не соответствует списку продуктов. Соберите заново.':'Состав рациона не подтверждён. Обновите страницу.';}
 function renderFoodPlanBlockR10(state){
- if(S.plan?.selectionVersion===2){$('#view').innerHTML=appbar('Рацион','Мой рацион')+'<section class="panel warn" role="alert"><p>Рацион сохранён, но сейчас не подтверждён.</p></section>';return;}
+ if(S.plan?.selectionVersion===2||SELECTION_V2_CANDIDATE){const due=selectionV2CloseableHeld(),legacyDue=selectionV2LegacyCloseable();$('#view').innerHTML=appbar('Рацион','Мой рацион')+'<section class="panel warn" role="alert"><p>Рацион сохранён, но сейчас не подтверждён.</p>'+((due||legacyDue)?'<button class="btn primary wide" id="sel2-held-close">Завершить предыдущую неделю</button>':'')+'</section>';if(due||legacyDue)$('#sel2-held-close').onclick=due?()=>selectionV2Adapter.close():selectionV2CloseLegacy;return;}
  const v=$('#view');v.innerHTML=appbar('Рацион','Мой рацион')+'<section class="panel warn" role="alert"><p>'+esc(foodPlanMessageR10(state))+'</p><button class="btn primary wide" id="food-plan-recover-r10">'+(state==='unsafe'||state==='composition_hold'||state==='instruction_hold'||state==='recipe_integrity_hold'?'Собрать заново':'Обновить')+'</button></section>';
  $('#food-plan-recover-r10').onclick=async()=>{if(autoRun||verifiedBusy)return;if(state!=='unsafe'&&state!=='composition_hold'&&state!=='instruction_hold'&&state!=='recipe_integrity_hold'){location.reload();return;}const expected=S.plan;try{const done=await verifiedMutation(()=>{if(S.plan!==expected||!['unsafe','composition_hold','instruction_hold','recipe_integrity_hold'].includes(activeFoodPlanStateR10()))return false;if(S.ownerTestResetBackup){const backups=S.foodSafetyPriorResetBackups;if(backups!==undefined&&!Array.isArray(backups))throw Error('Не удалось подтвердить предыдущую копию.');S.foodSafetyPriorResetBackups=[...(backups||[]),structuredClone(S.ownerTestResetBackup)];}return ownerClearCurrentRation(expected);});if(done){render();await weeklyCollect({forceRefresh:true});}}catch(e){toast(e.message);}};
 }
@@ -1689,7 +1689,7 @@ function safePlace(day, slotIdx, dish, extra) {
   return r;
 }
 function auditPlanSafety() { // при открытии: пересчитать соль и пометить небезопасные блюда рациона
-  if (!S.plan) return;
+  if (!S.plan||S.plan.selectionVersion===2) return;
   // Do not memoize time-dependent goals. A non-keep goal with weight date
   // must still observe its real-calendar expiry on every original call.
   const previous=auditSafetyMemo;
@@ -2995,13 +2995,41 @@ function selectionV2SettingsView(pg){
   try{const ok=await verifiedMutation(()=>{if(S!==owner||S.ui.set!==pg||selectionV2ActivePlan(S)||!selectionV2Safety(S,result.data).ok)return false;S.settings.selectionV2=result.data;return true;});if(ok){render();toast('Настройки сохранены');}}catch(e){render();toast(e.message);}
  };
 }
+
+function selectionV2LegacyCloseable(p=S.plan,today=menuToday()){
+ if(!SELECTION_V2_CANDIDATE||!p||p.selectionVersion===2||!s2nISO(p.start)||!s2nISO(today)||!Number.isInteger(p.len)||p.len<1||p.len>7||!PATTERNS[p.meals]||!Array.isArray(p.days)||p.days.length!==p.len||p.days.some(d=>!Array.isArray(d?.slots)||d.slots.length!==p.meals))return false;
+ const empty=p.days.every(d=>d.slots.every(sl=>sl===null));
+ // Empty native placeholder only: never clear a request/forecast/unfinished feed.
+ return today>=s2nDate(p.start,p.len)||empty&&!p.weekRequestId&&!S.weeklyForecast&&!S.feed?.active;
+}
+async function selectionV2CloseLegacy(){
+ const p=S.plan,owner=S,today=menuToday(),identity=apiIdentity();
+ if(!selectionV2LegacyCloseable(p,today)||verifiedBusy||autoRun||autoCollect.pending||S.feed?.active)return false;
+ // Qualified weekly plans must use their exact native physical ledger close.
+ if(p.weekRequestId||S.weeklyForecast){if(!weeklyRolloverDue())return false;return requestWeeklyRollover(true);}
+ // Old non-weekly history has no physical contract. Preserve it exactly; do
+ // not call a legacy roll that discards shopping dates or creates a new plan.
+ try{const ok=await verifiedMutation(()=>{
+  if(S!==owner||S.plan!==p||apiIdentity()!==identity||menuToday()!==today||!selectionV2LegacyCloseable(p,today)||p.weekRequestId||S.weeklyForecast||S.feed?.active)return false;
+  const prior=S.selectionV2LegacyHistory;if(prior!==undefined&&!Array.isArray(prior))return false;
+  syncAnalytics();
+  const archive=[...(prior||[])];if(S.lastWeek?.selectionVersion!==2&&S.lastWeek)archive.push(s2nCopy(S.lastWeek));archive.push(s2nCopy(p));
+  const nonempty=p.days.some(d=>d.slots.some(Boolean));
+  S={...S,selectionV2LegacyHistory:archive,lastWeek:nonempty?s2nCopy(p):S.lastWeek,plan:null,ui:{...S.ui,day:0,off:0}};
+  return true;
+ });if(ok)render();else toast('Предыдущая неделя сохранена.');return ok;}catch(e){toast(e.message);return false;}
+}
+function selectionV2CloseableHeld(p=S.plan){
+ return SELECTION_V2_CANDIDATE&&p?.selectionVersion===2&&selectionV2NativeStructural(p)==='safe'&&menuToday()>=s2nDate(p.start,7)&&typeof selectionV2Adapter?.close==='function';
+}
+
 function viewCollectV2(){
- const due=S.plan?.selectionVersion===2&&menuToday()>=s2nDate(S.plan.start,7);const profile=S.settings.selectionV2,q=selectionV2Request(S,selectionV2Estimates(S)),active=selectionV2ActivePlan(S),tier=q.ok?SEL2_TIERS.find(([k])=>k===q.request.tier)?.[1]:'';
- $('#view').innerHTML=appbar('Ваша неделя','Подбор')+`<div class="collect-summary"><span><b>7 дней</b><small>${q.ok?q.request.meals+' приёмов в день':'Настройте рацион'}</small></span><span><b>${esc(tier||'—')}</b><small>Уровень стоимости</small></span></div>${!q.ok&&profile?'<p class="hint">'+esc(selectionV2Message(q.reason))+'</p>':''}${active?'<p class="hint">Текущий рацион сохранён. Сначала завершите его.</p>':''}<section class="collect-setup"><button class="btn ghost wide" id="c-pack-settings">Настройки подбора</button><button class="btn primary wide big" id="c-auto"${active||!!autoRun||!!verifiedBusy?' disabled':''}>Собрать неделю</button>${due?'<button class="btn primary wide" id="c-close-v2">Завершить неделю</button>':''}</section>`;
- $('#c-pack-settings').onclick=()=>openSettingsPage('weekly-selection');$('#c-auto').onclick=selectionV2Collect;if(due)$('#c-close-v2').onclick=()=>selectionV2Adapter?.close?.();
+ const due=selectionV2CloseableHeld(),legacyDue=selectionV2LegacyCloseable();const profile=S.settings.selectionV2,q=selectionV2Request(S,selectionV2Estimates(S)),active=!!S.plan,tier=q.ok?SEL2_TIERS.find(([k])=>k===q.request.tier)?.[1]:'';
+ $('#view').innerHTML=appbar('Ваша неделя','Подбор')+`<div class="collect-summary"><span><b>7 дней</b><small>${q.ok?q.request.meals+' приёмов в день':'Настройте рацион'}</small></span><span><b>${esc(tier||'—')}</b><small>Уровень стоимости</small></span></div>${!q.ok&&profile?'<p class="hint">'+esc(selectionV2Message(q.reason))+'</p>':''}${active?'<p class="hint">Текущий рацион сохранён. Сначала завершите его.</p>':''}<section class="collect-setup"><button class="btn ghost wide" id="c-pack-settings">Настройки подбора</button><button class="btn primary wide big" id="c-auto"${active||!!autoRun||!!verifiedBusy?' disabled':''}>Собрать неделю</button>${due?'<button class="btn primary wide" id="c-close-v2">Завершить неделю</button>':''}${legacyDue?'<button class="btn primary wide" id="c-close-legacy">Завершить предыдущую неделю</button>':''}</section>`;
+ $('#c-pack-settings').onclick=()=>openSettingsPage('weekly-selection');$('#c-auto').onclick=selectionV2Collect;if(due)$('#c-close-v2').onclick=()=>selectionV2Adapter.close();if(legacyDue)$('#c-close-legacy').onclick=selectionV2CloseLegacy;
 }
 async function selectionV2Collect(){
- if(autoRun||autoCollect.pending||verifiedBusy||selectionV2ActivePlan(S))return;
+ if(autoRun||autoCollect.pending||verifiedBusy||S.plan)return;
  const q=selectionV2Request(S,selectionV2Estimates(S));
  if(!q.ok){openSettingsPage('weekly-selection');toast(selectionV2Message(q.reason));return;}
  if(!hasAccessCredential()||!durableStateReadable||MINI_APP&&(!telegramSession||Date.parse(telegramSession.expires_at)<=Date.now()))return toast('Проверьте доступ и сохранение данных.');
@@ -3319,9 +3347,10 @@ function offerTasteTest() { // после онбординга: тест вку�
 
 /* ---------- Рацион ---------- */
 function pastDay(j) { // j < 0: прошедший день из истории (до 7 дней назад)
-  const H = S.lastWeek; if (!H || !H.days) return null;
-  const ds = addDays(menuToday(), j), k = Math.round((new Date(ds + 'T12:00:00') - new Date(H.start + 'T12:00:00')) / 864e5);
-  return k >= 0 && k < H.days.length ? {d: H.days[k], pat: PATTERNS[H.meals] || pattern()} : null;
+  const ds=addDays(menuToday(),j);
+  const H=S.lastWeek;if(H?.days){const k=Math.round((new Date(ds+'T12:00:00')-new Date(H.start+'T12:00:00'))/864e5);if(k>=0&&k<H.days.length)return {d:H.days[k],pat:PATTERNS[H.meals]||pattern(),historyPlan:H};}
+  if(SELECTION_V2_CANDIDATE){const matches=Object.values(S.selectionV2Archive||{}).filter(p=>selectionV2NativeStructural(p)==='safe'&&ds>=p.start&&ds<=s2nDate(p.start,6));if(matches.length===1){const p=matches[0],k=Math.round((Date.parse(ds+'T00:00:00Z')-Date.parse(p.start+'T00:00:00Z'))/864e5);return {d:p.days[k],pat:PATTERNS[p.meals],historyPlan:p};}}
+  return null;
 }
 const PLAN_DATE_OFF_MIN=-7,PLAN_DATE_OFF_MAX=6;
 const planDateOffset=value=>Number.isFinite(Number(value))?Math.max(PLAN_DATE_OFF_MIN,Math.min(PLAN_DATE_OFF_MAX,Math.trunc(Number(value)))):0;
@@ -3432,7 +3461,7 @@ function viewPlan() {
   const activeChip=document.activeElement?.closest?.('.daychip[data-off]');
   const previousFocus=sameDate&&activeChip&&oldStrip.contains(activeChip)?Number(activeChip.dataset.off):null;
   const inPlan = k => S.plan && k >= 0 && k < S.plan.len;
-  const dayRecord=j=>{const k=ti+j;if(inPlan(k))return {d:S.plan.days[k],pat:PATTERNS[S.plan.meals]||pattern(),current:true};if(j<0){const p=pastDay(j);if(p)return {...p,current:false};}return null;};
+  const dayRecord=j=>{const k=ti+j;if(inPlan(k))return {d:S.plan.days[k],pat:PATTERNS[S.plan.meals]||pattern(),current:true,historyPlan:S.plan};if(j<0){const p=pastDay(j);if(p)return {...p,current:false};}return null;};
   const chip = j => { const ds=addDays(menuToday(),j),dt=new Date(ds+'T12:00:00'),d=dayRecord(j)?.d,filled=d?d.slots.filter(Boolean).length:0,bought=!!S.shop.bought[ds];
     const archived=j<0&&filled>0,state=archived?'archive':filled?(bought?'ready':'shopping'):'unplanned',stateLabel=archived?'История рациона':filled?(bought?'Покупки отмечены':'Есть блюда, покупки не отмечены'):'Меню не собрано';
     const name=j===-1?'Вчера':j===0?'Сегодня':j===1?'Завтра':DOW[dt.getDay()],date=dt.getDate()+' '+MON[dt.getMonth()];
@@ -3458,7 +3487,7 @@ function viewPlan() {
   if(off<0){ // actual past day from current plan or history, read-only
     const p=dayRecord(off),d=p&&p.d;
     const meals=d&&d.slots.some(Boolean)?p.pat.map((m,i)=>{const sl=d.slots[i];if(!sl)return `<article class="meal empty-meal past"><p class="mtype">${m[1]}</p><p>Не выбрано</p></article>`;
-      const n=nut(sl.dish);return `<article class="meal past"><div class="mhead"><span class="mtype">${m[1]}${sl.status==='eaten'?' · съедено':sl.status==='skipped'?' · пропущено':sl.closureStatus==='unconfirmed'?' · не отмечено':''}</span><span class="mname">${esc(sl.dish.name)}</span><span class="macro">${kbju(n)}</span></div>${!p.current&&!sl.unsafe&&!sl.weekRequestId&&!sl.dish.selectionV2Factors?`<div class="meal-status-actions"><button data-past-status="${addDays(menuToday(),off)}:${i}:skipped" aria-pressed="${sl.status==='skipped'}">${ic('skip')}Пропущено</button><button data-past-status="${addDays(menuToday(),off)}:${i}:eaten" aria-pressed="${sl.status==='eaten'}">${ic('take')}Съедено</button></div>`:''}</article>`;}).join('')
+      const hp=p.historyPlan,isV2=hp?.selectionVersion===2,fs=isV2?selectionV2NativeFactors(hp,sl.dish,i,hp.selectionBinding.people.map(x=>x.id)):null,n=isV2?(fs?nut(sl.dish,fs.reduce((a,b)=>a+b,0)):null):nut(sl.dish);return `<article class="meal past"><div class="mhead"><span class="mtype">${m[1]}${sl.status==='eaten'?' · съедено':sl.status==='skipped'?' · пропущено':sl.closureStatus==='unconfirmed'?' · не отмечено':''}</span><span class="mname">${esc(sl.dish.name)}</span><span class="macro">${n?kbju(n):'—'}</span></div>${!p.current&&!sl.unsafe&&!sl.weekRequestId&&!sl.dish.selectionV2Factors?`<div class="meal-status-actions"><button data-past-status="${addDays(menuToday(),off)}:${i}:skipped" aria-pressed="${sl.status==='skipped'}">${ic('skip')}Пропущено</button><button data-past-status="${addDays(menuToday(),off)}:${i}:eaten" aria-pressed="${sl.status==='eaten'}">${ic('take')}Съедено</button></div>`:''}</article>`;}).join('')
       :`<div class="empty"><h3>В этот день блюд не было</h3><p>Прошедшие дни показываются только для просмотра.</p></div>`;
     v.innerHTML=`${ribbon}${freezerAdvice665}<section class="meals plan-day-content" aria-label="${esc(dlabel)}">${meals}</section>`;
     bindStrip();v.querySelectorAll('[data-past-status]').forEach(b=>b.onclick=()=>markPastMeal(...b.dataset.pastStatus.split(':')));return;
@@ -5907,7 +5936,7 @@ function ownerResetArchive657(expected,completed,today){
  S.ownerTestResetHistory=next;S.ownerTestResetActualDays=archive;
 }
 function ownerClearCurrentRation(expected){
- requireVerifiedMutation();if(S.plan!==expected||!expected?.days?.some(d=>d.slots.some(Boolean)))return false;
+ requireVerifiedMutation();if(expected?.selectionVersion===2||S.plan!==expected||!expected?.days?.some(d=>d.slots.some(Boolean)))return false;
  const today=menuToday(),completed=[];let dates=[];
  for(const [di,d] of expected.days.entries()){
   const date=addDays(expected.start,di);dates.push(date);
