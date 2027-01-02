@@ -93,7 +93,7 @@ function selectionV2EstimateContext(state){
 async function selectionV2EnsureProvider(){
  if(!SELECTION_V2_CANDIDATE)return {ok:false,code:'disabled'};
  if(typeof selectionV2Adapter?.collect==='function')return {ok:true};
- if(!durableStateReadable||!v2ArchiveReady()||S.plan||S.weeklyForecast||S.feed?.active)return {ok:false,code:'state_hold'};
+ if(!durableStateReadable||!v2ArchiveReady()||S.plan||S.weeklyForecast||S.feed?.active||S.people.length>5)return {ok:false,code:'state_hold'};
  if(!selectionV2ProviderSetup)selectionV2ProviderSetup=(async()=>{
   try{
    // Load only a local reviewed release binding. It must create explicitly
@@ -102,11 +102,11 @@ async function selectionV2EnsureProvider(){
    const binding=await bindingMod.loadApprovedSelectionV2Binding();
    if(!binding)return {ok:false,code:'provider_unapproved'};
    const [factory,client]=await Promise.all([import('./candidate-selection-v2/selection-provider-bootstrap-r2.mjs'),import('./candidate-selection-v2/candidate-client-lane.mjs')]);
-   if(!SELECTION_V2_CANDIDATE||!durableStateReadable||!v2ArchiveReady()||S.plan||S.weeklyForecast||S.feed?.active)return {ok:false,code:'state_hold'};
+   if(!SELECTION_V2_CANDIDATE||!durableStateReadable||!v2ArchiveReady()||S.plan||S.weeklyForecast||S.feed?.active||S.people.length>5)return {ok:false,code:'state_hold'};
    const defs=RacionAnalytics.data.nutrients.filter(n=>!['met_cys','phe_tyr'].includes(n.id)).map(n=>({id:n.id,unit:n.unit}));
    const setup=await factory.createSelectionV2Provider({enabled:SELECTION_V2_CANDIDATE,dressingEnabled:SELECTION_V2_DRESSING_CANDIDATE,binding,client,expectedNutrientDefs:defs});
    if(!setup.ok||setup.activationAllowed!==true||setup.syntheticOnly===true){setup.provider?.close?.();return {ok:false,code:setup.code||'activation_not_approved'};}
-   if(!SELECTION_V2_CANDIDATE||!durableStateReadable||!v2ArchiveReady()||S.plan||S.weeklyForecast||S.feed?.active||!selectionV2NativeInstall(setup.provider)){setup.provider.close?.();return {ok:false,code:'state_hold'};}
+   if(!SELECTION_V2_CANDIDATE||!durableStateReadable||!v2ArchiveReady()||S.plan||S.weeklyForecast||S.feed?.active||S.people.length>5||!selectionV2NativeInstall(setup.provider)){setup.provider.close?.();return {ok:false,code:'state_hold'};}
    return {ok:true};
   }catch{return {ok:false,code:'provider_setup_unavailable'};}
  })();
@@ -2370,17 +2370,20 @@ function feedback(d, action) { // отзывы копятся и уходят в
 async function checkKey(silent) { // POST /v1/key — при вводе ключа и перед сбором
   weeklyCapability=null;weeklyReadTransport=null;
   if (!hasAccessCredential()) { S.access = {error: 'no_key', checkedAt: Date.now()}; save(); throw new ApiError('no_key'); }
-  const identity=apiIdentity(),j = await Server.call('/v1/key', {});if(apiIdentity()!==identity)throw staleRequest();
-  if(weeklyCapabilityMatches(j))weeklyCapability={identity,version:j.weekly_catalog_version};
+  const owner=S,ordinary=selectionV2OrdinarySurface(),identity=apiIdentity();
+  const current=()=>apiIdentity()===identity&&(!(ordinary||selectionV2OrdinarySurface())||S===owner)&&(!ordinary||selectionV2OrdinarySurface());
+  const j = await Server.call('/v1/key', {});if(!current())throw staleRequest();
+  if(!selectionV2OrdinarySurface()&&weeklyCapabilityMatches(j))weeklyCapability={identity,version:j.weekly_catalog_version};
   poolFill.deniedSig=null;packBackgroundError=null;
   S.access = {pack_delivery:j.pack_delivery||null,packs_enabled:!!j.packs_enabled,pack_period:j.pack_period||null,market_epoch:j.market_epoch||null,plan: j.plan, until: j.until, days_left: j.days_left, expires_at: j.expires_at || null, portable:!!j.portable, display_name:j.display_name||'', ai_left: j.ai_limit === null ? null : j.ai_left_today, bound_now: !!j.bound_now, checkedAt: Date.now()};
-  if (j.tastes && Array.isArray(j.tastes.w) && !S.taste.pendingLvl) S.taste.lvl = j.tastes.w; // неотправленные вкусы уйдут с запасом
+  if (!selectionV2OrdinarySurface() && j.tastes && Array.isArray(j.tastes.w) && !S.taste.pendingLvl) S.taste.lvl = j.tastes.w; // неотправленные вкусы уйдут с запасом
   save();
-  if(j.market_epoch)loadMarketCatalog();
-  if (!silent && j.packs_enabled && !S.plan?.days?.some(d=>d.slots.some(Boolean)) && (weeklyCapabilityActive()||!onDemandMode())) {
-    try { const catalog=await loadProductCatalog({refresh:true}); if(apiIdentity()!==identity)throw staleRequest(); S.productCatalog=catalog; save(); }
-    catch (e) { if (e.code==='stale_response'||KEY_ERRORS.includes(e.code)) throw e; toast('Ключ действует. Справочник продуктов загрузится при сборе.'); }
+  if(!selectionV2OrdinarySurface()&&j.market_epoch)loadMarketCatalog();
+  if (!selectionV2OrdinarySurface()&&!silent && j.packs_enabled && !S.plan?.days?.some(d=>d.slots.some(Boolean)) && (weeklyCapabilityActive()||!onDemandMode())) {
+    try { const catalog=await loadProductCatalog({refresh:true}); if(!current())throw staleRequest(); if(!selectionV2OrdinarySurface()){S.productCatalog=catalog; save();} }
+    catch (e) { if(!current())throw staleRequest();if (e.code==='stale_response'||KEY_ERRORS.includes(e.code)) throw e; if(!selectionV2OrdinarySurface())toast('Ключ действует. Справочник продуктов загрузится при сборе.'); }
   }
+  if(!current())throw staleRequest();
   if (!silent && j.bound_now) toast(j.portable?'Ключ подключён':'Ключ привязан к этому устройству');
   return j;
 }
@@ -2448,14 +2451,15 @@ function noteServerError(e) {
    до 200, новые встают в конец. С тем же запросом уходят отзывы, вкусы и раз в неделю — цены кругов.
    Смена вкусов, аллергий, типа питания, разделов, бюджета или людей — запас очищается и качается заново. */
 const POOL_TOTAL = 200, POOL_LOW = 100;
-function monthlyMode(){return !!S.access?.packs_enabled;}
+function monthlyMode(){return !selectionV2OrdinarySurface()&&!!S.access?.packs_enabled;}
 function monthlyRequest(){
+ if(selectionV2OrdinarySurface())return null;
  if(S.settings.packDailyBudget==null)S.settings.packDailyBudget=Math.round(weeklyBudget()/famK()/7);
  const pat=pattern(),sections={};
  for(const m of ['b','l','d','s']){const lists=pat.flatMap((p,i)=>p[0]===m?[secs(i)]:[]);sections[m]=lists.length?lists.reduce((a,b)=>a.filter(x=>b.includes(x))):[0,1,2,3];}
  return {budget_per_day:onDemandMode()?Math.floor(familyBudgetProfile().perEquivalent||0):S.settings.packDailyBudget||0,preference:S.settings.foodPreference||'balanced',diet:DIET_API[S.settings.diet]||'all',equipment:S.settings.equipment||['stove'],allergies:S.settings.allergens||[],forbid:S.settings.forbidden||[],sections_by_meal:sections,...(onDemandMode()?{snapshot_filters:onDemandRequestSettings()}:null)};
 }
-function monthlyBankCurrent(){return typeof RacionPacks!=='undefined'&&S.packBank?.owner===apiIdentity()&&RacionPacks.current(S.packBank,monthlyRequest(),S.access?.pack_period);}
+function monthlyBankCurrent(){return !selectionV2OrdinarySurface()&&typeof RacionPacks!=='undefined'&&S.packBank?.owner===apiIdentity()&&RacionPacks.current(S.packBank,monthlyRequest(),S.access?.pack_period);}
 function monthlyHas(id){return monthlyBankCurrent()&&S.packBank.ids.includes(id);}
 function monthlyDishes(){return monthlyBankCurrent()?S.packBank.ids.map(getDish).filter(Boolean):[];}
 let weekGrant=null;
@@ -2475,6 +2479,7 @@ async function authorizeWeek(){
  weekGrant={identity,plan,sig,start:plan.start,days,planLength:plan.len,until:Math.min(Date.now()+15*60000,Date.parse(j.expires_at))};
 }
 async function loadProductCatalog({expectedVersion,refresh=false}={}){
+ if(selectionV2OrdinarySurface())throw new ApiError('selection_v2_legacy_disabled');
  const previous=S.productCatalog, valid=c=>!!c&&typeof c.version==='string'&&Array.isArray(c.products)&&c.products.length>0;
  const useWeekly=weeklyCapabilityActive()&&(!expectedVersion||expectedVersion===V71Settings.version);
  if(expectedVersion===V71Settings.version&&!useWeekly)throw new ApiError('weekly_feature_unavailable');
@@ -2487,23 +2492,23 @@ async function loadProductCatalog({expectedVersion,refresh=false}={}){
  return catalog;
 }
 let photoWork=null,photoProgress=null,photoPersistent=null;
-function requestPersistentPhotos(){RacionPackPhotos.persist().then(v=>{photoPersistent=v;paintPackPhotos();});}
+function requestPersistentPhotos(){if(selectionV2OrdinarySurface())return;RacionPackPhotos.persist().then(v=>{if(selectionV2OrdinarySurface())return;photoPersistent=v;paintPackPhotos();});}
 function paintPackPhotos(){
- const panel=$('#pack-photos-status');if(!panel)return;
+ const panel=$('#pack-photos-status');if(!panel)return;if(selectionV2OrdinarySurface()){panel.hidden=true;return;}
  const s=photoProgress?.bank===S.packBank?photoProgress:null;
  panel.hidden=!s;if(!s)return;
  $('#pack-photos-text').textContent=s.error?'Фото: '+s.count+' из 200. '+s.error:s.ready?'200 из 200 фото доступны офлайн.'+(photoPersistent===false?' Браузер может очистить хранилище.':''):'Сохраняем фото офлайн: '+s.count+' из 200.';
  const action=$('#pack-photos-retry');action.hidden=!s.error;action.onclick=()=>warmPackPhotos(true,true);
 }
 function warmPackPhotos(persist=false,retry=false){
- if(typeof RacionPackPhotos==='undefined')return;
+ if(selectionV2OrdinarySurface()||typeof RacionPackPhotos==='undefined')return;
  if(persist)requestPersistentPhotos();
  const bank=S.packBank,owner=S,identity=apiIdentity();
  if(!bank||bank.owner!==identity||!Array.isArray(bank.ids)||bank.ids.length!==200)return;
  if(photoWork?.bank===bank)return photoWork.promise;
  if(photoProgress?.bank===bank&&(photoProgress.ready||photoProgress.error&&!retry))return;
  const tick={bank,count:0,ready:false};
- const valid=()=>S===owner&&apiIdentity()===identity&&S.packBank===bank;
+ const valid=()=>S===owner&&apiIdentity()===identity&&S.packBank===bank&&!selectionV2OrdinarySurface();
  const update=(count,ready)=>{if(!valid())return;photoProgress={bank,count,ready,error:null};paintPackPhotos();};
  const urls=bank.ids.map(id=>dishPhoto(S.dishStore[id]||getDish(id)||{id}));
  update(0,false);
@@ -2525,18 +2530,20 @@ function warmPackPhotos(persist=false,retry=false){
  photoWork=tick;return tick.promise;
 }
 async function monthlyFill(week=null){
+ if(selectionV2OrdinarySurface())return;
  if(monthlyBankCurrent()){
   warmPackPhotos();
   if(week){const j=await Server.call('/v1/ondemand/authorize',{week});return j.week;}
   return;
  }
- if(monthlyFill.p){const r=await monthlyFill.p;if(week&&!r){const j=await Server.call('/v1/ondemand/authorize',{week});return j.week;}return r;}
+ if(monthlyFill.p){const r=await monthlyFill.p;if(selectionV2OrdinarySurface())return;if(week&&!r){const j=await Server.call('/v1/ondemand/authorize',{week});return j.week;}return r;}
  if(!Server.on()||!hasAccessCredential())throw new ApiError('no_key');
  const owner=S,identity=apiIdentity(),request=monthlyRequest(),sig=RacionPacks.signature(request),period=S.access.pack_period;
  monthlyFill.p=(async()=>{
   const fresh=!!request.snapshot_filters;
   const local=fresh&&S.access.pack_delivery==='snapshot-v3-list';
   let j=await Server.call(fresh?(local?'/v1/ondemand/list':'/v1/ondemand/pack'):'/v1/pack',fresh?{filters:request.snapshot_filters,catalogVersion:S.productCatalog?.version,...(week?{week}:{})}:{...request,wire:2},{timeout:45000,quiet:fresh});
+  if(S!==owner||identity!==apiIdentity()||selectionV2OrdinarySurface())throw staleRequest();
   if(local){const {choose}=await import('./select.mjs');const items=choose(j.sets,request.snapshot_filters.variant);
    if(!items)throw new ApiError('pack_unavailable',API_MSG.pack_unavailable);
    const idDigest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(items)));
@@ -2544,9 +2551,10 @@ async function monthlyFill(week=null){
    j={ok:true,wire:2,catalog_version:j.productVersion,products:j.products,week:j.week,pack:{id:'ONL-'+j.version+'-'+fp,
      version:3,period:j.period,primary_count:120,metadata:{delivery:'on-demand',source:'local'},items:items.map(x=>({...x,dish:j.cards[x.id]}))}};
   }
+  if(S!==owner||identity!==apiIdentity()||selectionV2OrdinarySurface())throw staleRequest();
   let catalog=S.productCatalog;
   if(j.wire===2){catalog=Array.isArray(j.products)?{version:j.catalog_version,products:j.products}:await loadProductCatalog({expectedVersion:j.catalog_version});j=RacionPacks.hydrate(j,catalog);}
-  if(S!==owner||identity!==apiIdentity()||sig!==RacionPacks.signature(monthlyRequest())||period!==S.access.pack_period)throw staleRequest();
+  if(S!==owner||identity!==apiIdentity()||selectionV2OrdinarySurface()||sig!==RacionPacks.signature(monthlyRequest())||period!==S.access.pack_period)throw staleRequest();
   const accepted=RacionPacks.accept(j,request,period),dishes=accepted.dishes.map(fromApi);
   // Everything is validated/adapted before replacing the old bank or queue.
   const backup=fresh?{bank:S.packBank,pool:S.pool,history:S.packHistory,catalog:S.productCatalog,store:{...S.dishStore}}:null;
@@ -2602,7 +2610,7 @@ function poolReq(P, want) { // блюда «вообще»: нормы глав�
   return r;
 }
 async function poolFill() {
- if(V578_COLLECTION)return; // один запрос на пополнение; параллельные вызовы ждут тот же запрос
+ if(selectionV2OrdinarySurface()||V578_COLLECTION)return; // один запрос на пополнение; параллельные вызовы ждут тот же запрос
   if(!heatAvailable(S.settings.equipment))return;
   if(monthlyMode())return monthlyFill();
   if (poolFill.p) return poolFill.p;
@@ -2611,7 +2619,8 @@ async function poolFill() {
   poolFill.p = (async () => {
     const req = poolReq(P, want); let j;
     try { j = await Server.call('/v1/pool', req, {timeout: 45000}); }
-    catch (e) { if(P.sig!==poolSig()){schedulePool();return;}if(KEY_ERRORS.includes(e.code))poolFill.deniedSig=P.sig; if (!KEY_ERRORS.includes(e.code)) { poolFill.fails = (poolFill.fails || 0) + 1; setTimeout(poolFill, Math.min(60000, 5000 * poolFill.fails)); } return; }
+    catch (e) { if(selectionV2OrdinarySurface())return;if(P.sig!==poolSig()){schedulePool();return;}if(KEY_ERRORS.includes(e.code))poolFill.deniedSig=P.sig; if (!KEY_ERRORS.includes(e.code)) { poolFill.fails = (poolFill.fails || 0) + 1; setTimeout(poolFill, Math.min(60000, 5000 * poolFill.fails)); } return; }
+    if(selectionV2OrdinarySurface())return;
     if(S.pool!==P||P.sig!==poolSig()){schedulePool();return;}
     poolFill.fails = 0;
     if (req.feedback) S.fbq.splice(0, req.feedback.length);
@@ -2628,7 +2637,7 @@ async function poolFill() {
 }
 let packBackgroundError=null;
 function backgroundPool(){
- if(V578_COLLECTION)return;
+ if(selectionV2OrdinarySurface()||V578_COLLECTION)return;
  if(!S.onboarded||!hasAccessCredential())return;
  const sig=poolSig();
  if(packBackgroundError?.sig===sig&&['pack_unavailable','bad_request','equipment_missing',...KEY_ERRORS].includes(packBackgroundError.code))return;
@@ -2928,7 +2937,7 @@ function render() {
 function moreDestinations(){
  const settings=Object.fromEntries(SET_PAGES.map(([id,label])=>[id,['settings/'+id,label,SET_IC[id]]]));
  return [
- ['collect','Сбор','collect'],['stream','Лента','stream'],
+ ['collect','Сбор','collect'],selectionV2OrdinarySurface()?null:['stream','Лента','stream'],
  ['shop','Продукты','shop'],['fridge','Холодильник','fridge'],
  ['shopping-list','Список покупок','shop'],selectionV2OrdinarySurface()?null:['prices','Цены рациона','price'],
  ['settings/family','Семья','family'],settings.key,
@@ -3083,29 +3092,37 @@ function selectionV2Safety(state,p){
 function selectionV2Request(state,estimates){
  const p=state?.settings?.selectionV2,safe=selectionV2Safety(state,p);
  if(!safe.ok)return safe;
- const people=state.people;if(!Array.isArray(people)||people.length<1||people.length>8||people.some(x=>typeof x?.id!=='string'||!x.id)||new Set(people.map(x=>x.id)).size!==people.length)return {ok:false,reason:'family_invalid'};
+ const people=state.people;if(!Array.isArray(people)||people.length<1||people.some(x=>typeof x?.id!=='string'||!x.id)||new Set(people.map(x=>x.id)).size!==people.length)return {ok:false,reason:'family_invalid'};
+ if(people.length>5)return {ok:false,reason:'family_scope'};
  // The registration reference is a one-time suggestion; saved tier is authoritative.
  const tier=p.priceTier;
  if(!sel2match(SEL2_TIERS,tier))return {ok:false,reason:'invalid_profile'};
  return {ok:true,request:{version:2,meals:p.meals,tier,allergen:p.allergen,allergenIds:[...SEL2_IDS[p.allergen]],style:p.cuisine},budgetReference:p.budgetReference,priceMode:p.priceMode};
 }
 function selectionV2Message(code){
- return ({medical_or_invalid:'При заболевании или состоянии, требующем особого питания, этот подбор не подходит. Сохранённые данные не изменены.',unsupported_allergy:'Сохранённая аллергия не поддерживается новым подбором. Ограничение не снято.',multiple_allergies:'Подбор для нескольких разных аллергических групп пока не поддерживается. Ограничения не сняты.',legacy_restriction:'В прежнем профиле есть отдельная диета или исключения, которые новый подбор пока не поддерживает. Они сохранены.',legacy_allergy_change:'Сохранённую аллергию нельзя снять или заменить при переходе на новый подбор.',invalid_saved_profile:'Сохранённые настройки не распознаны. Подбор заблокирован, данные сохранены.',invalid_profile:'Выберите допустимые параметры подбора.',family_invalid:'Необходимо проверить состав семьи.',price_reference_unavailable:'Для автоматического уровня недостаточно подтверждённых цен. Выберите один из уровней вручную.'})[code]||'Проверьте параметры подбора.';
+ return ({medical_or_invalid:'При заболевании или состоянии, требующем особого питания, этот подбор не подходит. Сохранённые данные не изменены.',unsupported_allergy:'Сохранённая аллергия не поддерживается новым подбором. Ограничение не снято.',multiple_allergies:'Подбор для нескольких разных аллергических групп пока не поддерживается. Ограничения не сняты.',legacy_restriction:'В прежнем профиле есть отдельная диета или исключения, которые новый подбор пока не поддерживает. Они сохранены.',legacy_allergy_change:'Сохранённую аллергию нельзя снять или заменить при переходе на новый подбор.',invalid_saved_profile:'Сохранённые настройки не распознаны. Подбор заблокирован, данные сохранены.',invalid_profile:'Выберите допустимые параметры подбора.',family_invalid:'Необходимо проверить состав семьи.',family_scope:'Недельный подбор пока поддерживает до 5 человек. Состав семьи сохранён.',tier_required:'Выберите уровень стоимости.',price_reference_unavailable:'Для автоматического уровня недостаточно подтверждённых цен. Выберите один из уровней вручную.'})[code]||'Проверьте параметры подбора.';
 }
 function selectionV2Estimates(state){
  try{return SELECTION_V2_CANDIDATE&&typeof selectionV2Adapter?.tierEstimates==='function'?selectionV2Adapter.tierEstimates(state):null;}catch{return null;}
 }
+function selectionV2FamilyMax(state=S){return selectionV2OrdinarySurface(state)?5:8;}
+// Estimate only the actual form context; provider's approved local anchor proof may be absent.
+function selectionV2FormEstimate(state,root,budget){
+ const p=selectionV2Draft(state),val=id=>root.querySelector('#'+id)?.value,tier=val('sel2-tier');
+ const draft={...p,meals:Number(val('sel2-meals')),cuisine:val('sel2-style'),allergen:val('sel2-allergen'),priceTier:sel2match(SEL2_TIERS,tier)?tier:p.priceTier,priceMode:'manual',budgetReference:budget};
+ return selectionV2Estimates({...state,settings:{...state.settings,selectionV2:draft}});
+}
 function selectionV2ActivePlan(state){const p=state?.plan;return p?.selectionVersion===2||!!(Array.isArray(p?.days)&&p.days.some(d=>Array.isArray(d?.slots)&&d.slots.some(Boolean)));}
 function selectionV2Form(state,{onboarding=false,locked=false}={}){
- const p=selectionV2Draft(state),safe=selectionV2Safety(state,p),activeRequest=state.plan?.selectionVersion===2?state.plan.selectionBinding?.request:null,activeTier=activeRequest?.tier,activeMeals=activeRequest?.meals,displayTier=locked&&sel2match(SEL2_TIERS,activeTier)?activeTier:p.priceTier,displayMeals=locked&&[3,4].includes(activeMeals)&&activeMeals===state.plan?.meals?activeMeals:p.meals;
+ const p=selectionV2Draft(state),safe=selectionV2Safety(state,p),activeRequest=state.plan?.selectionVersion===2?state.plan.selectionBinding?.request:null,activeTier=activeRequest?.tier,activeMeals=activeRequest?.meals,displayTier=locked&&sel2match(SEL2_TIERS,activeTier)?activeTier:!locked&&!selectionV2ProfileValid(state.settings.selectionV2)?'':p.priceTier,displayMeals=locked&&[3,4].includes(activeMeals)&&activeMeals===state.plan?.meals?activeMeals:p.meals;
  const opt=(rows,value)=>rows.map(([k,t])=>`<option value="${k}"${k===value?' selected':''}>${esc(t)}</option>`).join('');
  const disable=locked||!safe.ok?' disabled':'',legacy=selectionV2Legacy(state);
  return `<div class="panel selection-v2-settings">
   <label class="field"><span><em>Приёмов пищи в день</em><select id="sel2-meals"${disable}>${opt([[3,'3'],[4,'4']],displayMeals)}</select></span></label>
   <label class="field"><span><em>Кухня</em><select id="sel2-style"${disable}>${opt(SEL2_STYLES,p.cuisine)}</select></span></label>
   <label class="field"><span><em>Аллергия в семье</em><select id="sel2-allergen"${disable}>${SEL2_GROUPS.map(([k,t])=>`<option value="${k}"${p.allergen===k?' selected':''}${legacy.ok&&legacy.allergen!=='none'&&k!==legacy.allergen?' disabled':''}>${esc(t)}</option>`).join('')}</select></span></label>
-  ${onboarding?`<label class="field"><span><em>Примерный бюджет на неделю, ₽ (необязательно)</em><input id="sel2-budget" type="number" inputmode="numeric" min="0" max="500000" step="1" value="${p.budgetReference??''}"${disable}></span></label><p class="hint">Это ориентир для уровня стоимости, а не предел расходов.</p>`:''}
-  <label class="field"><span><em>Уровень стоимости</em><select id="sel2-tier"${disable}>${opt(SEL2_TIERS,displayTier)}</select></span></label>
+  ${onboarding?`<label class="field"><span><em>Примерный бюджет на неделю, ₽ (необязательно)</em><input id="sel2-budget" type="number" inputmode="numeric" min="0" max="500000" step="1" value="${p.budgetReference??''}"${disable}></span></label><p class="hint">${selectionV2Estimates(state)?'Ориентир поможет выбрать уровень стоимости.':'Ориентир сохранится. Уровень выберите вручную.'}</p>`:''}
+  <label class="field"><span><em>Уровень стоимости</em><select id="sel2-tier"${disable}><option value="" disabled${displayTier===''?' selected':''}>Выберите уровень</option>${opt(SEL2_TIERS,displayTier)}</select></span></label>
   <p class="hint">Поддерживается одна аллергическая группа. При иных или нескольких аллергиях, либо если вам назначено особое питание, новый подбор не подходит.</p>
   ${!safe.ok?`<p class="warn box" role="alert">${esc(selectionV2Message(safe.reason))}</p>`:''}
   ${locked?'<p class="hint">Текущий рацион сохранён. Новые настройки доступны после его завершения.</p>':''}
@@ -3124,11 +3141,18 @@ function selectionV2ReadForm(state,root,onboarding){
   const parsed=selectionV2BudgetInput(val('sel2-budget'));if(!parsed.ok)return {ok:false,reason:'invalid_profile'};budget=parsed.value;
   // A changed initial reference can suggest once, only if not handled by
   // the change/manual select handler. A saved reference is never re-priced.
-  const tierEl=root.querySelector('#sel2-tier'),handled=tierEl?.dataset?.sel2BudgetHandled;
-  if(budget!==draft.budgetReference&&budget!==null&&handled!==selectionV2BudgetKey(budget)){
-   const suggested=selectionV2NearestTier(budget,selectionV2Estimates(state));if(suggested)tier=suggested;
+  const tierEl=root.querySelector('#sel2-tier'),handled=tierEl?.dataset?.sel2BudgetHandled,mode=tierEl?.dataset?.sel2TierMode;
+  // Provisional automatic choices are requalified against today's actual form
+  // context immediately before save. A deliberate manual choice is not re-priced.
+  if(mode==='auto'){
+   const suggested=selectionV2NearestTier(budget,selectionV2FormEstimate(state,root,budget));
+   if(!suggested){tierEl.value='';tierEl.dataset.sel2TierMode='unselected';return {ok:false,reason:'price_reference_unavailable'};}
+   tier=suggested;tierEl.value=suggested;
+  }else if(budget!==draft.budgetReference&&budget!==null&&handled!==selectionV2BudgetKey(budget)){
+   const suggested=selectionV2NearestTier(budget,selectionV2FormEstimate(state,root,budget));if(suggested){tier=suggested;if(tierEl){tierEl.value=suggested;tierEl.dataset.sel2TierMode='auto';}}
   }
  }
+ if(!sel2match(SEL2_TIERS,tier))return {ok:false,reason:'tier_required'};
  const data={version:2,meals:Number(val('sel2-meals')),cuisine:val('sel2-style'),allergen:val('sel2-allergen'),priceTier:tier,priceMode:'manual',budgetReference:budget};
  const safe=selectionV2Safety(state,data);return safe.ok?{ok:true,data}:safe;
 }
@@ -3138,12 +3162,21 @@ function selectionV2BindTier(root,onboarding=false,state=S){
  if(!tier||!budget||tier.disabled||budget.disabled)return;
  const initial=selectionV2BudgetInput(budget.value);let last=initial.ok?initial.value:selectionV2Draft(state).budgetReference;
  tier.dataset.sel2BudgetHandled=selectionV2BudgetKey(last);
+ tier.dataset.sel2TierMode=sel2match(SEL2_TIERS,tier.value)?'manual':'unselected';
+ const suggest=(reference,clearProvisional)=>{
+  const inferred=reference===null?null:selectionV2NearestTier(reference,selectionV2FormEstimate(state,root,reference));
+  if(inferred){tier.value=inferred;tier.dataset.sel2TierMode='auto';}
+  else if(clearProvisional||tier.dataset.sel2TierMode==='auto'){tier.value='';tier.dataset.sel2TierMode='unselected';}
+ };
  budget.onchange=()=>{
   const parsed=selectionV2BudgetInput(budget.value);if(!parsed.ok||parsed.value===last)return;
-  last=parsed.value;const suggested=last===null?null:selectionV2NearestTier(last,selectionV2Estimates(state));
-  if(suggested)tier.value=suggested;tier.dataset.sel2BudgetHandled=selectionV2BudgetKey(last);
+  last=parsed.value;suggest(last,false);tier.dataset.sel2BudgetHandled=selectionV2BudgetKey(last);
  };
- tier.onchange=()=>{const parsed=selectionV2BudgetInput(budget.value);if(parsed.ok){last=parsed.value;tier.dataset.sel2BudgetHandled=selectionV2BudgetKey(last);}};
+ tier.onchange=()=>{tier.dataset.sel2TierMode=sel2match(SEL2_TIERS,tier.value)?'manual':'unselected';const parsed=selectionV2BudgetInput(budget.value);if(parsed.ok){last=parsed.value;tier.dataset.sel2BudgetHandled=selectionV2BudgetKey(last);}};
+ for(const id of ['sel2-meals','sel2-style','sel2-allergen']){
+  const control=root.querySelector('#'+id);if(!control)continue;
+  control.onchange=()=>{if(tier.dataset.sel2TierMode!=='auto')return;const parsed=selectionV2BudgetInput(budget.value);if(!parsed.ok){tier.value='';tier.dataset.sel2TierMode='unselected';return;}last=parsed.value;suggest(last,true);tier.dataset.sel2BudgetHandled=selectionV2BudgetKey(last);};
+ }
 }
 function selectionV2OnboardStep(){
  if(S.ui.selectionOnbV2!==true){const old=Number(S.ui.onb)||0;S.ui.onb=old>0?(S.people.length?2:1):0;S.ui.selectionOnbV2=true;}
@@ -3224,7 +3257,7 @@ function selectionV2CollectDisplay(state,q){
 
 function viewCollectV2(){
  if(selectionV2RenderDressing($('#view')))return;
- const due=selectionV2CloseableHeld(),legacyDue=selectionV2LegacyCloseable();const profile=S.settings.selectionV2,q=selectionV2Request(S,selectionV2Estimates(S)),active=!!S.plan,display=selectionV2CollectDisplay(S,q),tier=SEL2_TIERS.find(([k])=>k===display.tier)?.[1]||'';
+ const due=selectionV2CloseableHeld(),legacyDue=selectionV2LegacyCloseable();const profile=S.settings.selectionV2,q=selectionV2Request(S,null),active=!!S.plan,display=selectionV2CollectDisplay(S,q),tier=SEL2_TIERS.find(([k])=>k===display.tier)?.[1]||'';
  $('#view').innerHTML=appbar('Ваша неделя','Подбор')+`<div class="collect-summary"><span><b>7 дней</b><small>${display.meals?display.meals+' приёмов в день':active?'Рацион сохранён':'Настройте рацион'}</small></span><span><b>${esc(tier||'—')}</b><small>Уровень стоимости</small></span></div>${!q.ok&&profile?'<p class="hint">'+esc(selectionV2Message(q.reason))+'</p>':''}${active?'<p class="hint">Текущий рацион сохранён. Сначала завершите его.</p>':''}<section class="collect-setup"><button class="btn ghost wide" id="c-pack-settings">Настройки подбора</button><button class="btn primary wide big" id="c-auto"${active||!!autoRun||!!autoCollect.pending||!!verifiedBusy||!!S.weeklyForecast||!!S.feed?.active||!q.ok?' disabled':''}>Собрать неделю</button>${due?'<button class="btn primary wide" id="c-close-v2">Завершить неделю</button>':''}${legacyDue?'<button class="btn primary wide" id="c-close-legacy">Завершить предыдущую неделю</button>':''}</section>`;
  $('#c-pack-settings').onclick=()=>openSettingsPage('weekly-selection');$('#c-auto').onclick=selectionV2Collect;if(due)$('#c-close-v2').onclick=()=>selectionV2Adapter.close();if(legacyDue)$('#c-close-legacy').onclick=selectionV2CloseLegacy;
 }
@@ -4299,6 +4332,7 @@ function nutrientTrend664(id,pid='all',menu=analyticsMenuDays(),dates=Object.key
 }
 function openReports(){sheet(appbar('Отчёты','Разборы рациона')+RacionAtelier.reports(),root=>{const back=root.querySelector('#reports-analytics');if(back)back.onclick=closeSheet;},{full:true,navKey:'reports'});}
 function viewStream(){
+ if(selectionV2OrdinarySurface()){$('#view').innerHTML=appbar('Лента','Мой рацион')+'<section class="panel"><p>Раздел пока недоступен.</p></section>';return;}
  const weekly=currentWeekly(); const planDishes=weekly?(S.plan?.days||[]).flatMap(day=>(day.slots||[]).filter(sl=>sl?.dish&&!sl.unsafe).map(sl=>sl.dish)):[];
  const all=weekly?[...new Map(planDishes.filter(d=>d?.id&&Array.isArray(d.ing)).map(d=>[d.id,d])).values()]:(monthlyMode()?monthlyDishes():Object.values(S.dishStore).filter(d=>d.src==='server'));
  const streamById=new Map(all.map(d=>[d.id,d]));
@@ -5672,19 +5706,20 @@ function retailOffer(product,store=activeShopStore()){
  return o?.availability==='available'&&Number.isSafeInteger(o.price)&&o.price>0&&Number.isFinite(o.base)&&o.base>0&&marketLink(o.store,o.url)?o:null;
 }
 async function loadMarketCatalog(force=false){
+ if(selectionV2OrdinarySurface())return;
  if(!Server.on()||!hasAccessCredential()||marketJob)return marketJob;
  const owner=S,identity=apiIdentity(),region=S.priceSources.region||'spb',before=S.priceSources.market,epoch=S.access?.market_epoch;
  if(!force&&((marketError?.identity===identity&&Date.now()<marketError.retryAt)||before?.region===region&&(!epoch||before.epoch===epoch)))return;
  marketJob=(async()=>{
   try{
    const j=await Server.call('/v1/market/catalog',{region,version:before?.region===region?before.version:null},{quiet:true,timeout:25000});
-   if(S!==owner||apiIdentity()!==identity||S.priceSources.region!==region)return;
+   if(S!==owner||apiIdentity()!==identity||S.priceSources.region!==region||selectionV2OrdinarySurface())return;
    if(j.region!==region||(!j.unchanged&&!Array.isArray(j.offers)))throw Error('catalog');
    S.priceSources.market=(j.unchanged&&before?.version===j.version||!j.version&&before?.version&&before.region===region)?{...before,epoch:j.market_epoch,stale:!!j.stale}
      :{region,regionName:j.regionName,month:j.month||'',validUntil:j.validUntil||null,version:j.version||null,stale:!!j.stale,offers:j.offers,epoch:j.market_epoch};
    marketError=null;save();
-  }catch{if(S===owner&&apiIdentity()===identity)marketError={identity,retryAt:Date.now()+60000};}
-  finally{if(S===owner&&apiIdentity()===identity&&['shop','shopping-list','prices'].includes(S.ui.tab)&&$('#shop-store'))render();}
+  }catch{if(S===owner&&apiIdentity()===identity&&!selectionV2OrdinarySurface())marketError={identity,retryAt:Date.now()+60000};}
+  finally{if(S===owner&&apiIdentity()===identity&&!selectionV2OrdinarySurface()&&['shop','shopping-list','prices'].includes(S.ui.tab)&&$('#shop-store'))render();}
  })().finally(()=>{marketJob=null;});return marketJob;
 }
 function marketCaption(){
@@ -6047,11 +6082,11 @@ function weekWizardView(){
 function viewSettings() {
   if(SELECTION_V2_CANDIDATE&&['weekly-selection','diet'].includes(S.ui.set))return selectionV2SettingsView(S.ui.set);
   if(SELECTION_V2_CANDIDATE&&S.ui.set==='tastes')S.ui.set=null;
-  const st = S.settings, M = S.marks, v = $('#view');let pg=S.ui.set;if(['history','system','data'].includes(pg)){pg=pg==='data'?'privacy':null;S.ui.set=pg;}
+  const st = S.settings, M = S.marks, v = $('#view'),familyMax=selectionV2FamilyMax();let pg=S.ui.set;if(['history','system','data'].includes(pg)){pg=pg==='data'?'privacy':null;S.ui.set=pg;}
   if (!pg||pg==='family') {
     const me = S.people[0], t = personTargets(me);
     v.innerHTML = `${appbar(pg==='family'?'Семья':'Настройки', 'Профиль и приложение', {back: true})}
-    <div class="settings-people">${S.people.map((p,i)=>{const t=personTargets(p);return `<button class="profile" data-person="${esc(p.id)}"><span class="mono">${esc(p.name.slice(0,1).toUpperCase())}</span><span><b>${esc(p.name)}</b><small>${i===0?'Владелец':'Участник'} · ${r0(t.E)} ккал в день</small></span>${ic('chev')}</button>`}).join('')}</div>${S.people.length<8?'<button class="btn ghost wide" id="st-add-root"'+(weeklyProfileLocked648()?' disabled':'')+'>Добавить человека</button>':'<p class="hint">Недельный подбор — до 8 человек.</p>'}${weeklyProfileLocked648()?'<p class="hint">Изменения состава семьи доступны после завершения недели.</p>':''}
+    <div class="settings-people">${S.people.map((p,i)=>{const t=personTargets(p);return `<button class="profile" data-person="${esc(p.id)}"><span class="mono">${esc(p.name.slice(0,1).toUpperCase())}</span><span><b>${esc(p.name)}</b><small>${i===0?'Владелец':'Участник'} · ${r0(t.E)} ккал в день</small></span>${ic('chev')}</button>`}).join('')}</div>${S.people.length<familyMax?'<button class="btn ghost wide" id="st-add-root"'+(weeklyProfileLocked648()?' disabled':'')+'>Добавить человека</button>':'<p class="hint">Недельный подбор — до '+familyMax+' человек.'+(S.people.length>familyMax?' Состав семьи сохранён.':'')+'</p>'}${weeklyProfileLocked648()?'<p class="hint">Изменения состава семьи доступны после завершения недели.</p>':''}
     ${pg==='family'?'':`<nav class="rows">${SET_PAGES.filter(([k])=>!SELECTION_V2_CANDIDATE||k!=='tastes').map(([k, t, s]) => `<button class="row" data-set="${k}"><span class="medal">${ic(SET_IC[k])}</span><span><b>${t}</b><small>${s}</small></span>${ic('chev', 'sm')}</button>`).join('')}</nav>
     <p class="hint center">Мой рацион · версия 0.43.78</p>`}`;
     v.querySelectorAll('[data-set]').forEach(b => b.onclick = () => { openSettingsPage(b.dataset.set); });
@@ -6511,7 +6546,7 @@ function openSettingsPage(page,extra={}) {
 }
 function focusSettingsHeading(){const heading=$('#view .appbar h1')||$('#view .analytics-ring-title720')||$('#view .analytics-score-title723');if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});}}
 function settingsBack(){appBack();}
-function editPerson(p) {if(!p&&!allowWeeklyProfileEdit648())return;if(!p&&S.people.length>=8){toast('Недельный подбор — до 8 человек.');return;}openSettingsPage('person',{personId:p?.id||'new',personReturn:S.ui.set||'root'});}
+function editPerson(p) {if(!p&&!allowWeeklyProfileEdit648())return;if(!p&&S.people.length>=selectionV2FamilyMax()){toast('Недельный подбор — до '+selectionV2FamilyMax()+' человек.');return;}openSettingsPage('person',{personId:p?.id||'new',personReturn:S.ui.set||'root'});}
 function viewPersonSettings() {
   const p=S.people.find(p=>p.id===S.ui.personId)||null,v=$('#view');
   if(!p&&S.ui.personId!=='new'){S.ui.set=null;save();viewSettings();return;}
@@ -6520,7 +6555,7 @@ function viewPersonSettings() {
    ${`<button class="person-life-link" id="pp-life"><span class="medal">${ic('leaf')}</span><span><b>Образ жизни</b><small>Работа, тренировки и цель</small></span>${ic('chev')}</button>`}
    <div class="actions two">${p&&S.people.length>1?'<button class="btn ghost danger" id="pp-del">Удалить</button>':'<span></span>'}<button class="btn primary" id="pp-save">Сохранить</button></div></section>`;
   if(locked){v.querySelectorAll('.person-editor input,.person-editor select').forEach(el=>el.disabled=true);const saveButton=$('#pp-save'),deleteButton=$('#pp-del');if(saveButton)saveButton.disabled=true;if(deleteButton)deleteButton.disabled=true;}
-  const commit=()=>{if(!allowWeeklyProfileEdit648())return null;const idx=p?S.people.findIndex(x=>x.id===p.id):-1;if(p&&idx<0)return null;if(!p&&S.people.length>=8){toast('Недельный подбор — до 8 человек.');return null;}const np=readPersonMerged(p);if(!np)return null;if(p)S.people[idx]=np;else S.people.push(np);S.ui.personId=np.id;save();if(navReady)navRecord(navSnapshot(),true);return np;};
+  const commit=()=>{if(!allowWeeklyProfileEdit648())return null;const idx=p?S.people.findIndex(x=>x.id===p.id):-1;if(p&&idx<0)return null;if(!p&&S.people.length>=selectionV2FamilyMax()){toast('Недельный подбор — до '+selectionV2FamilyMax()+' человек.');return null;}const np=readPersonMerged(p);if(!np)return null;if(p)S.people[idx]=np;else S.people.push(np);S.ui.personId=np.id;save();if(navReady)navRecord(navSnapshot(),true);return np;};
   $('#pp-save').onclick=()=>{if(commit()){toast('Сохранено');settingsBack();}};
   const life=$('#pp-life');if(life)life.onclick=()=>{if(weeklyProfileLocked648()&&p&&S.people.some(x=>x.id===p.id)){openSettingsPage('life-person',{personId:p.id,lifeReturn:'person'});return;}const np=commit();if(np)openSettingsPage('life-person',{personId:np.id,lifeReturn:'person'});};
   const del=$('#pp-del');if(del)del.onclick=()=>{if(!allowWeeklyProfileEdit648())return;S.people=S.people.filter(x=>x.id!==p.id);save();settingsBack();};
@@ -6659,7 +6694,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape'&&!$('#sheet')
 if (S.feed && S.feed.active) { S.feed.loading=false; S.feed.active=false; }
 auditPlanSafety(); save();
 if(SELECTION_V2_CANDIDATE&&durableStateReadable&&v2ArchiveReady()){selectionV2InstallLocal();if(!S.plan&&!S.weeklyForecast&&!S.feed?.active)selectionV2EnsureProvider();}
-weeklyImports().then(()=>{if(currentWeekly()&&['plan','shop','shopping-list','fridge','analytics'].includes(S.ui.tab))render();},e=>{console.warn('weekly modules',e.message);if(currentWeekly()&&['shop','shopping-list','fridge'].includes(S.ui.tab)&&$('#fridge-editor')?.hidden!==false)render();});
+if(!selectionV2OrdinarySurface())weeklyImports().then(()=>{if(currentWeekly()&&['plan','shop','shopping-list','fridge','analytics'].includes(S.ui.tab))render();},e=>{console.warn('weekly modules',e.message);if(currentWeekly()&&['shop','shopping-list','fridge'].includes(S.ui.tab)&&$('#fridge-editor')?.hidden!==false)render();});
 navInit();render();if(navInitialOverlays.length&&!MINI_APP)navRestoreSheets(navInitialOverlays);
 if(MINI_APP)openTelegramMiniApp();
 if (S.feed?.active && S.feed.accessPending) authorizeFeed(S.feed);
