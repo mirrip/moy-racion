@@ -1549,7 +1549,13 @@ const defaults = () => ({
 });
 let S;
 let durableStateReadable=true;
-function loadState(){try{const raw=STAGE_STORE.getItem(KEY),v=raw===null?{}:JSON.parse(raw);if(!v||typeof v!=='object'||Array.isArray(v))throw Error('invalid_state');if(!v2ArchiveStartup(v,raw))v2ArchiveBlock();return Object.assign(defaults(),v);}catch{durableStateReadable=false;v2ArchiveHold=true;return defaults();}}
+function legacyStateAllowsWithoutV8RawReader(s){
+ if(!s||typeof s!=='object'||Array.isArray(s))return false;
+ const rawPlan=x=>!!x&&(x.selectionVersion===3||x.schema==='racion-v8-raw-plan-v1');
+ return !(Object.keys(s).some(k=>k.startsWith('selectionV8RawLedger'))||rawPlan(s.plan)||rawPlan(s.lastWeek)||Object.keys(s.analytics?.closedSelectionV8Days||{}).length>0||Object.values(s.analytics?.plannedDays||{}).some(r=>r?.historyKind==='v8_raw_planned')||Object.values(s.analytics?.days||{}).some(r=>r?.historyKind==='v8_raw_confirmed'));
+}
+
+function loadState(){try{const raw=STAGE_STORE.getItem(KEY),v=raw===null?{}:JSON.parse(raw);if(!v||typeof v!=='object'||Array.isArray(v))throw Error('invalid_state');if(!legacyStateAllowsWithoutV8RawReader(v))throw Error('raw_v8_reader_required');if(!v2ArchiveStartup(v,raw))v2ArchiveBlock();return Object.assign(defaults(),v);}catch{durableStateReadable=false;v2ArchiveHold=true;return defaults();}}
 S=MINI_APP?defaults():loadState();
 function migrate() { // переход со старых версий: недостающие поля, старые пометки
   const d = defaults();

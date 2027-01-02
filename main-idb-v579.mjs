@@ -10,7 +10,7 @@ export class StorageFault extends Error{
 const fault=(code,message,cause)=>new StorageFault(code,message,cause);
 const conflict=()=>fault('storage_conflict','Данные изменились в другой вкладке. Ничего не перезаписано. Перезагрузите страницу.');
 const uncertain=e=>fault('storage_commit_uncertain','Не удалось подтвердить запись. Не повторяйте действие до перезагрузки. Сохранённые данные не удалены.',e);
-function validateRaw(raw){if(raw===null)return null;if(typeof raw!=='string'||raw.length>MAX_CHARS)throw fault('storage_state_limit','Размер локальной истории превышает поддерживаемый предел. Данные не удалены.');try{const x=JSON.parse(raw);if(!x||typeof x!=='object'||Array.isArray(x))throw Error('state_not_object');return raw;}catch(e){throw fault('storage_invalid_json','Сохранённая история повреждена. Исходная копия не изменена.',e);}}
+function validateRaw(raw,preflightState=null){if(raw===null)return null;if(typeof raw!=='string'||raw.length>MAX_CHARS)throw fault('storage_state_limit','Размер локальной истории превышает поддерживаемый предел. Данные не удалены.');let x;try{x=JSON.parse(raw);if(!x||typeof x!=='object'||Array.isArray(x))throw Error('state_not_object');}catch(e){throw fault('storage_invalid_json','Сохранённая история повреждена. Исходная копия не изменена.',e);}if(preflightState!==null&&preflightState(x)!==true)throw fault('storage_raw_v8_reader_required','Для этой истории требуется совместимая версия приложения. Данные не изменены.');return raw;}
 const LITTLE_ENDIAN=new Uint8Array(new Uint16Array([0x00ff]).buffer)[0]===0xff;
 function utf16(s){const out=new Uint8Array(s.length*2);if(LITTLE_ENDIAN){const units=new Uint16Array(out.buffer);for(let i=0;i<s.length;i++)units[i]=s.charCodeAt(i);}else{const view=new DataView(out.buffer);for(let i=0;i<s.length;i++)view.setUint16(2*i,s.charCodeAt(i),true);}return out;}
 function from16(bytes,chars){if(!(bytes instanceof Uint8Array)||bytes.length!==chars*2)throw fault('storage_chunk_length','Повреждён фрагмент истории.');const parts=[];if(LITTLE_ENDIAN&&bytes.byteOffset%2===0){const view=new Uint16Array(bytes.buffer,bytes.byteOffset,chars);for(let i=0;i<chars;i+=8192)parts.push(String.fromCharCode(...view.subarray(i,Math.min(chars,i+8192))));}else{const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);for(let i=0;i<chars;i+=8192)parts.push(String.fromCharCode(...Array.from({length:Math.min(8192,chars-i)},(_,k)=>view.getUint16(2*(i+k),true))));}return parts.join('');}
@@ -29,7 +29,7 @@ function sameMarker(a,b){return a===null||b===null?a===b:validateMarker(a)&&vali
 async function gzip(raw){const bytes=utf16(raw),stream=new Blob([bytes]).stream().pipeThrough(new CompressionStream('gzip'));return new Uint8Array(await new Response(stream).arrayBuffer());}
 async function gunzip(payload,chars){if(!(payload instanceof Uint8Array)||payload.length===0||payload.length>CHARS*3)throw fault('storage_chunk_invalid','Повреждён фрагмент истории.');const reader=new Blob([payload]).stream().pipeThrough(new DecompressionStream('gzip')).getReader();let total=0;const bytes=new Uint8Array(chars*2);try{for(;;){const x=await reader.read();if(x.done)break;if(total+x.value.length>bytes.length)throw fault('storage_chunk_length','Повреждён фрагмент истории.');bytes.set(x.value,total);total+=x.value.length;}}catch(e){try{await reader.cancel()}catch{}throw e;}if(total!==bytes.length)throw fault('storage_chunk_length','Повреждён фрагмент истории.');return from16(bytes,chars);}
 async function prepare(raw,old){validateRaw(raw);const useGzip=raw!==null&&raw.length>8*1024*1024&&typeof CompressionStream==='function'&&typeof DecompressionStream==='function';const id=newId(),count=Math.ceil((raw?.length||0)/CHARS),head={format:FORMAT,rev:(old?.rev||0)+1,id,present:raw!==null,chars:raw?.length||0,count,encoding:raw===null?null:useGzip?'gzip-utf16':'raw',hash:await hash(raw),savedAt:Date.now(),previous:ref(old)},chunks=[];for(let i=0;i<count;i+=4){const batch=Array.from({length:Math.min(4,count-i)},(_,j)=>raw.slice((i+j)*CHARS,(i+j+1)*CHARS));chunks.push(...(useGzip?await Promise.all(batch.map(gzip)):batch));}return {head,chunks};}
-async function decode(head,chunks){if(head===null){if(chunks.length)throw fault('storage_chunk_invalid','Повреждена запись истории.');return null;}if(!validRef(head)||chunks.length!==head.count)throw fault('storage_chunk_invalid','Повреждена запись истории.');if(!head.present)return null;let parts=[];for(let i=0;i<head.count;i+=4){const batch=await Promise.all(Array.from({length:Math.min(4,head.count-i)},async(_,j)=>{const k=i+j,n=Math.min(CHARS,head.chars-k*CHARS),data=chunks[k];const p=head.encoding==='gzip-utf16'?await gunzip(data,n):data;if(typeof p!=='string'||p.length!==n)throw fault('storage_chunk_length','Повреждён фрагмент истории.');return p;}));parts.push(...batch);}const raw=parts.join('');if(raw.length!==head.chars||await hash(raw)!==head.hash)throw fault('storage_hash_mismatch','Нарушена целостность истории. Ничего не перезаписано.');return validateRaw(raw);}
+async function decode(head,chunks,preflightState=null){if(head===null){if(chunks.length)throw fault('storage_chunk_invalid','Повреждена запись истории.');return null;}if(!validRef(head)||chunks.length!==head.count)throw fault('storage_chunk_invalid','Повреждена запись истории.');if(!head.present)return null;let parts=[];for(let i=0;i<head.count;i+=4){const batch=await Promise.all(Array.from({length:Math.min(4,head.count-i)},async(_,j)=>{const k=i+j,n=Math.min(CHARS,head.chars-k*CHARS),data=chunks[k];const p=head.encoding==='gzip-utf16'?await gunzip(data,n):data;if(typeof p!=='string'||p.length!==n)throw fault('storage_chunk_length','Повреждён фрагмент истории.');return p;}));parts.push(...batch);}const raw=parts.join('');if(raw.length!==head.chars||await hash(raw)!==head.hash)throw fault('storage_hash_mismatch','Нарушена целостность истории. Ничего не перезаписано.');return validateRaw(raw,preflightState);}
 
 export async function openMainIDBBackend({indexedDB=globalThis.indexedDB,dbName='moy-racion-local-v1'}={}){
  if(!indexedDB)throw fault('indexeddb_unavailable','IndexedDB недоступна. Исходная копия не изменена.');
@@ -64,17 +64,17 @@ export async function acquireMainStorageLock({locks=globalThis.navigator?.locks,
  return {exclusive:true,release};
 }
 
-export async function createMainDurableStore({backend,legacy,stateKey='moy-racion-v1',onError=()=>{}}){
- if(!backend?.read||!backend?.mutate||!legacy?.getItem)throw fault('storage_config','Не удалось настроить локальное хранилище.');
- const legacyRaw=validateRaw(legacy.getItem(stateKey));const legacyMarker={format:FORMAT,verified:true,legacyPresent:legacyRaw!==null,legacyHash:await hash(legacyRaw)};
+export async function createMainDurableStore({backend,legacy,stateKey='moy-racion-v1',onError=()=>{},preflightState=null}){
+ if(!backend?.read||!backend?.mutate||!legacy?.getItem||preflightState!==null&&typeof preflightState!=='function')throw fault('storage_config','Не удалось настроить локальное хранилище.');
+ const legacyRaw=validateRaw(legacy.getItem(stateKey),preflightState);const legacyMarker={format:FORMAT,verified:true,legacyPresent:legacyRaw!==null,legacyHash:await hash(legacyRaw)};
  function guardLegacy(){if(legacy.getItem(stateKey)!==legacyRaw)throw conflict();}
- let current=await backend.read();if(current.erase!==null&&current.erase!==undefined)throw ERASE_PENDING();let raw=await decode(current.head,current.chunks);
+ let current=await backend.read();if(current.erase!==null&&current.erase!==undefined)throw ERASE_PENDING();let raw=await decode(current.head,current.chunks,preflightState);
  if(current.marker===null){
-  if(current.head===null){guardLegacy();const prepared=await prepare(legacyRaw,null);guardLegacy();await backend.mutate({expectedHead:null,expectedMarker:null,next:prepared});current=await backend.read();raw=await decode(current.head,current.chunks);if(!sameHead(current.head,prepared.head)||raw!==legacyRaw||current.marker!==null)throw uncertain();}
+  if(current.head===null){guardLegacy();const prepared=await prepare(legacyRaw,null);guardLegacy();await backend.mutate({expectedHead:null,expectedMarker:null,next:prepared});current=await backend.read();raw=await decode(current.head,current.chunks,preflightState);if(!sameHead(current.head,prepared.head)||raw!==legacyRaw||current.marker!==null)throw uncertain();}
   else if(current.head.rev!==1||current.head.previous!==null||raw!==legacyRaw)throw conflict();
   guardLegacy();
   await backend.mutate({expectedHead:current.head,expectedMarker:null,seal:legacyMarker});
-  const readback=await backend.read(),copied=await decode(readback.head,readback.chunks);if(!sameHead(readback.head,current.head)||!sameMarker(readback.marker,legacyMarker)||copied!==legacyRaw)throw uncertain();
+  const readback=await backend.read(),copied=await decode(readback.head,readback.chunks,preflightState);if(!sameHead(readback.head,current.head)||!sameMarker(readback.marker,legacyMarker)||copied!==legacyRaw)throw uncertain();
   current=readback;raw=copied;
  }else if(!validateMarker(current.marker)||!sameMarker(current.marker,legacyMarker)||current.head===null)throw conflict();
  guardLegacy();
@@ -83,7 +83,7 @@ export async function createMainDurableStore({backend,legacy,stateKey='moy-racio
  function report(e){lastError=e;try{onError(e);}catch{}}
  function fail(e){if(e?.code==='storage_conflict'||e?.code==='storage_commit_uncertain'||e?.code==='storage_head_invalid'||e?.code==='storage_hash_mismatch'||e?.code==='storage_erase_pending')fatal=e;report(e);return e;}
  async function commitOne(value){ensure();guardLegacy();if(value===durable)return {ok:true,unchanged:true,rev:head.rev};const prepared=await prepare(value,head);guardLegacy();await backend.mutate({expectedHead:head,expectedMarker:marker,next:prepared});let check,copy;
-  try{check=await backend.read();copy=await decode(check.head,check.chunks);if((check.erase!==null&&check.erase!==undefined)||!sameHead(check.head,prepared.head)||!sameMarker(check.marker,marker)||copy!==value)throw Error('storage_exact_readback');guardLegacy();}
+  try{check=await backend.read();copy=await decode(check.head,check.chunks,preflightState);if((check.erase!==null&&check.erase!==undefined)||!sameHead(check.head,prepared.head)||!sameMarker(check.marker,marker)||copy!==value)throw Error('storage_exact_readback');guardLegacy();}
   catch(e){throw uncertain(e);}
   head=check.head;durable=copy;lastError=null;return {ok:true,rev:head.rev};
  }
@@ -91,8 +91,8 @@ export async function createMainDurableStore({backend,legacy,stateKey='moy-racio
  function flush(){const p=tail.catch(()=>{}).then(drain);tail=p;return p;}
  function requestFlush(){if(scheduled||closed)return;scheduled=true;queueMicrotask(()=>{scheduled=false;if(!critical)flush().catch(()=>{});});}
  const checkKey=k=>{if(k!==stateKey)throw fault('storage_key_scope','Попытка записи за пределами истории приложения.');};
- function setItem(k,v){checkKey(k);ensure();if(critical)throw fault('storage_busy','Подождите подтверждения сохранения.');const raw=validateRaw(String(v));if(memory===raw)return;memory=raw;dirty={value:raw,seq:++seq};requestFlush();}
- async function commitVerified(k,value){checkKey(k);ensure();if(critical)throw fault('storage_busy','Подождите подтверждения сохранения.');const candidate=validateRaw(value);critical=true;
+ function setItem(k,v){checkKey(k);ensure();if(critical)throw fault('storage_busy','Подождите подтверждения сохранения.');const raw=validateRaw(String(v),preflightState);if(memory===raw)return;memory=raw;dirty={value:raw,seq:++seq};requestFlush();}
+ async function commitVerified(k,value){checkKey(k);ensure();if(critical)throw fault('storage_busy','Подождите подтверждения сохранения.');const candidate=validateRaw(value,preflightState);critical=true;
   const p=tail.catch(()=>{}).then(async()=>{await drain();inflight++;try{const r=await commitOne(candidate);memory=candidate;return r;}catch(e){throw fail(e);}finally{inflight--;}});
   tail=p;try{return await p;}finally{critical=false;if(dirty&&!fatal)requestFlush();}
  }

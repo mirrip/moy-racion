@@ -1,5 +1,6 @@
 import {openMainIDBBackend,createMainDurableStore,acquireMainStorageLock,readMainRecovery,resumeMainErase} from './main-idb-v579.mjs';
 import {prepareSelectionArchiveReader} from './candidate-selection-v2/archive-reader-bridge.mjs';
+import {legacyStateAllowsWithoutV8RawReader} from './candidate-selection-v2/v8-raw-reader-guard.mjs';
 // This module runs after the original app's normal script dependencies.
 // Preview uses its own key; production explicitly sets moy-racion-v1.
 const tag=document.querySelector('script[data-racion-main-bootstrap]');
@@ -78,7 +79,7 @@ if(await prepareAnalyticsBootstrap())try{
  const legacy=window.localStorage;
  lease=await acquireMainStorageLock({name:'moy-racion:'+stateKey+':exclusive-tab'});
  backend=await openMainIDBBackend({dbName});
- store=await createMainDurableStore({backend,legacy,stateKey,onError:failure});
+ store=await createMainDurableStore({backend,legacy,stateKey,onError:failure,preflightState:legacyStateAllowsWithoutV8RawReader});
  // Read and qualify any archive format before injecting app.js or enabling its startup save.
  const archiveReader=await prepareSelectionArchiveReader({store,stateKey,analytics:RacionAnalytics});
  Object.defineProperty(window,'RacionV2ArchiveReader',{value:archiveReader,writable:false,configurable:false});
