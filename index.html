@@ -3754,19 +3754,20 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 :root #sheet.full .meal-detail730 .meal-kicker730{
  margin:0;padding:0;min-width:0;color:var(--muted);font:500 12px/1.35 var(--body);letter-spacing:.015em;
 }
-:root #sheet.full .meal-detail730 :is(.meal-dish730,.meal-cook730){display:grid;min-width:0;gap:12px;align-content:start;}
+:root #sheet.full .meal-detail730 :is(.meal-dish730,.meal-cook730){display:grid;min-width:0;gap:12px;align-content:start;scroll-margin-top:8px;}
+:root #sheet.full .meal-detail730 .meal-cook730{margin-top:4px;padding-top:12px;border-top:1px solid var(--line);}
+:root #sheet.full:has(.meal-detail730) #sheet-body{scroll-behavior:auto;}
 :root #sheet.full .meal-detail730 :is(.meal-dish730,.meal-cook730)[hidden]{display:none!important;}
 :root #sheet.full .meal-detail730 .meal-macros730{
  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:0;
 }
 :root #sheet.full .meal-detail730 .meal-macros730>.meal-macro730{
  min-width:0;container-type:inline-size;display:flex;flex-direction:column;justify-content:center;align-items:center;
- gap:3px;padding:8px 3px;border-radius:12px;border:1px solid #c9cecb;
- background:linear-gradient(145deg,#f1f3f2,#e3e7e5);color:#29332f;box-shadow:none;
+ gap:3px;padding:8px 3px;border-radius:12px;border:1px solid var(--line);
+ background:transparent;color:var(--fg);box-shadow:none;
 }
-:root[data-theme="garden"] #sheet.full .meal-detail730 .meal-macros730>.meal-macro730,
-:root[data-theme="dark"] #sheet.full .meal-detail730 .meal-macros730>.meal-macro730{
- background:linear-gradient(145deg,#47504c,#343d39);border-color:#71817a;color:#f0f3f0;
+:root[data-theme="garden"] #sheet.full .meal-detail730 .meal-macros730>.meal-macro730{
+ border-color:#b9a87545;
 }
 :root #sheet.full .meal-detail730 .meal-macro-value730{
  display:flex;align-items:baseline;justify-content:center;flex-wrap:wrap;gap:2px;max-width:100%;
@@ -3861,6 +3862,6 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 <script src="monthly-packs.js?v=1797949990"></script>
 <script src="dish-photos.js?v=1797949990"></script>
 <script src="pack-photos.js?v=1797949990"></script>
-<script type="module" src="main-idb-bootstrap-v579.mjs?v=20261231-v701" data-racion-main-bootstrap data-state-key="moy-racion-v1" data-app-src="app.js?v=20270102-v730"></script>
+<script type="module" src="main-idb-bootstrap-v579.mjs?v=20261231-v701" data-racion-main-bootstrap data-state-key="moy-racion-v1" data-app-src="app.js?v=20270102-v731"></script>
 </body>
 </html>
