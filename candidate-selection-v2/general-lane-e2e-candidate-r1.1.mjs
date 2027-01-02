@@ -58,7 +58,7 @@ export async function admitGeneralBundle({normalized,recipes,packs,portionBounds
  const rs=validateRecipes(recipes,b.compiled);if(!rs.ok)reject('general_recipe_invalid');
  const byId=new Map();for(const pack of packs){if(pack.allergy!=='none'||!Array.isArray(pack.days)||!pack.days.every((d,i)=>d.day===i+1&&Array.isArray(d.meals)&&d.meals.every((m,j)=>m.role===ROLES[j])))reject('general_pack_scope');const check=validatePack(pack,rs);if(!check.ok)reject('general_pack_invalid');byId.set(pack.id,check)}
  const proofStatus=freeze({source:normalized.catalog.sourceAdmission.status,bundle:approval.status,synthetic:normalized.catalog.sourceAdmission.status==='synthetic_fixture'||approval.status==='synthetic_fixture'});
- const out=freeze({capability:CAP,normalized,recipes,packs,portionBounds,bundleRef,proofStatus,certified:false,activationAllowed:false});bundleBrands.set(out,{compiled:b.compiled,byId,packReviews:new Map(approval.packReviews.map(r=>[r.id,r.reviewId])),approvalStatus:approval.status});return out;
+ const out=freeze({capability:CAP,normalized,recipes,packs,portionBounds,bundleRef,proofStatus,certified:false,activationAllowed:false});bundleBrands.set(out,{compiled:b.compiled,byId,packReviews:new Map(approval.packReviews.map(r=>[r.id,r.reviewId])),recipeReviews:new Map(approval.recipeReviews.map(r=>[r.id,r.reviewId])),approvalStatus:approval.status});return out;
 }
 // Independent local native profile + exact shared finite adaptation verification. No solver.
 // Member portions are supplied by existing bounded adapter, not generated in this module.
@@ -91,4 +91,14 @@ export async function makeGeneralNativeBridgeInput(verifiedPlan){
  })}));
  const binding={admissionMode:CAP,selector:verifiedPlan.selector,proofStatus:verifiedPlan.proofStatus,packId:verifiedPlan.packId,weekReviewId:verifiedPlan.weekReviewId,conversionDigest:bundle.normalized.conversionDigest,bundleManifestDigest:bundle.bundleRef.manifestDigest,normDigest:verifiedPlan.verifiedProfile.normRef.digest,memberIds:people.map(m=>m.id),dayMeals};
  return freeze({admissionMode:CAP,proofStatus:verifiedPlan.proofStatus,selector:verifiedPlan.selector,capabilityDigest:await sourceDigest(binding),binding,sourceCatalog:verifiedPlan.sourceCatalog,reviewByProductId:verifiedPlan.reviewByProductId,adapted:verifiedPlan.adapted,activationAllowed:false,canPersist:false});
+}
+
+// Branded review-only details accessor; no pack ranking/fingerprint implied.
+export function getGeneralNativeReviewedDetails(verifiedPlan){
+ const b=planBrands.get(verifiedPlan);if(!b)reject('general_plan_unbranded');
+ const reviewed=bundleBrands.get(b.bundle);if(!reviewed)reject('general_bundle_unbranded');
+ const ids=[...new Set(b.pack.pack.days.flatMap(d=>d.meals.map(m=>m.recipeId)))];
+ return freeze({pack:b.pack.pack,weekReviewId:reviewed.packReviews.get(b.pack.pack.id),
+ recipeDetails:ids.map(id=>({...b.bundle.recipes.find(r=>r.id===id),reviewId:reviewed.recipeReviews.get(id)})),
+ activationAllowed:false,canPersist:false});
 }
