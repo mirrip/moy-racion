@@ -2,6 +2,9 @@
 // Uses trusted binary manifests and separately pinned release approval, never trusts server claims alone.
 import {adaptReviewedCatalog,createPackIndex,bindSelectionRequest,selectWeek,validateAdaptation} from './pack-selector.mjs';
 import {boundedRolePortionAdapter} from './bounded-role-adapter.mjs';
+// Browser-local non-enumerable provenance: only a successful verified prepare result is branded.
+const PREPARED_RELEASES=new WeakMap();
+export function getPreparedReleaseRef(prepared){return prepared&&typeof prepared==='object'?PREPARED_RELEASES.get(prepared)??null:null}
 const SELECTOR=['version','meals','tier','allergen','allergenIds','style'],REFS=['releaseId','catalogVersion','catalogHash','recipeManifestHash','reviewManifestHash'];
 const GROUPS=Object.freeze({none:[],milk:['milk'],egg:['eggs'],nuts:['nuts','peanut'],fish:['fish','seafood']});
 const TIERS=['economy','basic','premium','vip'],STYLES=['classic','healthy'],ROLES=['breakfast','lunch','dinner','snack'];
@@ -61,6 +64,20 @@ function validateDocs(catalog,recipe,review,ref,defs){
  for(const p of recipe.recipes){const r=review.reviewByRecipeId[p.id];if(!exact(p,['id','title','role','activeMinutes','totalMinutes','servingGrams','ingredients','steps'])||!Array.isArray(p.ingredients)||p.ingredients.some(i=>!exact(i,['productId','grams']))||!exact(r,['approved','catalog','id','editorialReviewRef','portionScale'])||r.approved!==true||r.catalog!=='standard'||!token(r.id)||!token(r.editorialReviewRef))reject('unreviewed_or_unsupported_recipe');}
  const laneRanks=new Set();for(const p of recipe.packs){const r=review.reviewByPackId[p.id],refs=review.classReviewRefsByPackId[p.id],rank=review.rankByPackId[p.id];if(!exact(p,['id','tier','mealsPerDay','allergy','style','days'])||!Array.isArray(p.days)||p.days.some(d=>!exact(d,['day','meals'])||!Array.isArray(d.meals)||d.meals.some(m=>!exact(m,['role','recipeId'])))||!exact(r,['approved','id'])||r.approved!==true||!token(r.id)||!Array.isArray(refs)||!refs.length||refs.length>16||!uniq(refs)||refs.some(x=>!token(x))||!Number.isInteger(rank)||rank<0||rank>7||['portionVariants','recipeOptions','dressingOptions','ingredientOptions','servingVariants','options','dressingPolicy'].some(k=>own(p,k)))reject('unreviewed_pack');const key=JSON.stringify([p.tier,p.mealsPerDay,p.allergy,p.style,rank]);if(laneRanks.has(key))reject('duplicate_lane_rank');laneRanks.add(key);}
 }
+// Verifies exact bytes/records only. Caller MUST independently verify trusted release/admission evidence first.
+export async function decodeReviewedBundle(refs,docs,defs,{assertCurrent=()=>{}}={}){
+ if(!exact(refs,REFS)||!token(refs.releaseId)||!token(refs.catalogVersion)||!REFS.slice(2).every(k=>sha(refs[k]))||!Array.isArray(defs)||defs.length!==67||!uniq(defs.map(n=>n.id))||defs.some(n=>!token(n.id)||!token(n.unit)))reject('invalid_release_refs');
+ if(!exact(docs,['catalogBytes','recipeManifestBytes','reviewManifestBytes']))reject('manifest_unavailable');
+ // Copy immutable bytes before asynchronous hashing to avoid mutable cache races.
+ const sourceKeys=['catalogBytes','recipeManifestBytes','reviewManifestBytes'],max=[32*1024*1024,32*1024*1024,8*1024*1024],copies=[];
+ for(let i=0;i<sourceKeys.length;i++){const b=docs[sourceKeys[i]];if(!(b instanceof Uint8Array)||!b.byteLength||b.byteLength>max[i])reject('invalid_manifest_bytes');copies.push(new Uint8Array(b));}
+ const hashes=await Promise.all(copies.map(digest));assertCurrent();
+ if(!same(hashes,[refs.catalogHash,refs.recipeManifestHash,refs.reviewManifestHash]))reject('manifest_digest_mismatch');
+ const [catalog,recipe,review]=copies.map((b,i)=>strictJSON(b,max[i]));validateDocs(catalog,recipe,review,refs,defs);
+ let index;try{const data=adaptReviewedCatalog({catalog,recipes:recipe.recipes,packs:recipe.packs,reviewByProductId:review.reviewByProductId,reviewByRecipeId:review.reviewByRecipeId,reviewByPackId:review.reviewByPackId});index=createPackIndex(data,{styleMode:'combined',maxPerLane:16});if(index.coverage.some(r=>r.styles.classic>8||r.styles.healthy>8))reject('lane_capacity')}catch{reject('invalid_reviewed_index')}
+
+ return Object.freeze({catalog:freeze(catalog),recipe:freeze(recipe),review:freeze(review),index});
+}
 export function createSelectionV2Prepare({readLane,verifyTrustedRelease,loadTrustedRelease,loadTrustedProfile,isCurrentTicket,expectedNutrientDefs,portionAdapter=boundedRolePortionAdapter}={}){
  if(![readLane,verifyTrustedRelease,loadTrustedRelease,loadTrustedProfile,isCurrentTicket,portionAdapter].every(f=>typeof f==='function')||!Array.isArray(expectedNutrientDefs)||expectedNutrientDefs.length!==67||!uniq(expectedNutrientDefs.map(n=>n.id))||expectedNutrientDefs.some(n=>!token(n.id)||!token(n.unit)))throw new TypeError('verified dependencies and exact nutrient schema required');
  const defs=freeze(expectedNutrientDefs.map(n=>({id:n.id,unit:n.unit})));
@@ -81,14 +98,7 @@ export function createSelectionV2Prepare({readLane,verifyTrustedRelease,loadTrus
   // Separate provider must return pinned expected descriptor, not simply echo request. Real signature/approval verification is injected.
   if(!exact(trustedRef,REFS)||!REFS.every(k=>trustedRef[k]===refs[k]))reject('release_not_trusted');
   let docs;try{docs=await loadTrustedRelease(refs)}catch{reject('manifest_unavailable')}assertCurrent();
-  if(!exact(docs,['catalogBytes','recipeManifestBytes','reviewManifestBytes']))reject('manifest_unavailable');
-  // Copy immutable bytes before asynchronous hashing to avoid mutable cache races.
-  const sourceKeys=['catalogBytes','recipeManifestBytes','reviewManifestBytes'],max=[32*1024*1024,32*1024*1024,8*1024*1024],copies=[];
-  for(let i=0;i<sourceKeys.length;i++){const b=docs[sourceKeys[i]];if(!(b instanceof Uint8Array)||!b.byteLength||b.byteLength>max[i])reject('invalid_manifest_bytes');copies.push(new Uint8Array(b));}
-  const hashes=await Promise.all(copies.map(digest));assertCurrent();
-  if(!same(hashes,[refs.catalogHash,refs.recipeManifestHash,refs.reviewManifestHash]))reject('manifest_digest_mismatch');
-  const [catalog,recipe,review]=copies.map((b,i)=>strictJSON(b,max[i]));validateDocs(catalog,recipe,review,refs,defs);
-  let index;try{const data=adaptReviewedCatalog({catalog,recipes:recipe.recipes,packs:recipe.packs,reviewByProductId:review.reviewByProductId,reviewByRecipeId:review.reviewByRecipeId,reviewByPackId:review.reviewByPackId});index=createPackIndex(data,{styleMode:'combined',maxPerLane:16});if(index.coverage.some(r=>r.styles.classic>8||r.styles.healthy>8))reject('lane_capacity')}catch{reject('invalid_reviewed_index')}
+  const {catalog,recipe,review,index}=await decodeReviewedBundle(refs,docs,defs,{assertCurrent});assertCurrent();
   const lane=index.getLane(selector.tier,selector.meals,selector.allergen).filter(e=>e.pack.style===selector.style);
   if(lane.length!==packs.length||lane.length>8)reject('lane_manifest_mismatch');
   for(const p of packs){const e=lane.find(e=>e.pack.id===p.packId);if(!e||e.pack.weekReviewId!==p.weekReviewId||e.fingerprint!==p.fingerprint||e.repeatClass!==p.repeatClass||!same(e.pack.days.map(d=>({day:d.day,meals:d.meals.map(m=>({role:m.role,recipeId:m.recipeId}))})),p.days)||!same(review.classReviewRefsByPackId[p.packId],p.classReviewRefs)||review.rankByPackId[p.packId]!==p.rank)reject('lane_manifest_mismatch');}
@@ -99,6 +109,6 @@ export function createSelectionV2Prepare({readLane,verifyTrustedRelease,loadTrus
   const scales=Object.fromEntries(selection.people.map(p=>[p.memberId,p.days.map(d=>d.meals.map(m=>m.scale))])),verified=validateAdaptation(index,index.getPack(selection.packId),profile,scales);
   if(!verified.ok||!same(verified.people,selection.people))reject('adaptation_verification_failed');
   assertCurrent();
-  return Object.freeze({ticket,profile,index,catalog:freeze(catalog),selection:freeze(selection)});
+  const prepared=Object.freeze({ticket,profile,index,catalog:freeze(catalog),selection:freeze(selection)});PREPARED_RELEASES.set(prepared,refs);return prepared;
  };
 }
