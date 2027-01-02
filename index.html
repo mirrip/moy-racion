@@ -3845,6 +3845,42 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 }
 @media(prefers-reduced-motion:reduce){:root #sheet.full .meal-detail730 .meal-detail-nav730>button{transition:none;}}
 
+/* V732 cooking artwork — meal detail only. No global feed or recipe-step layout changes. */
+:root #sheet.full .meal-cook730 .cooking-artwork731{
+ display:flex;align-items:center;justify-content:center;gap:6px;max-width:100%;margin:8px 0 14px;
+}
+:root #sheet.full .meal-cook730 .cooking-action731{
+ display:grid;place-items:center;flex:0 1 62px;width:62px;min-width:40px;aspect-ratio:1;
+ border-radius:14px;overflow:hidden;
+}
+:root #sheet.full .meal-cook730 .cooking-action731>.cooking-glyph{
+ width:100%;height:100%;padding:8px;border:1px solid #a7bd9130;border-radius:14px;background:#082a2060;
+ color:#dce7c8;box-sizing:border-box;
+}
+:root #sheet.full .meal-cook730 .cooking-action-sprite731,
+:root #sheet.full .meal-cook730 .cooking-product-sprite731{
+ display:block;width:100%;height:100%;background-repeat:no-repeat;
+}
+:root #sheet.full .meal-cook730 .cooking-product-stack731{
+ display:flex;flex-direction:column;justify-content:center;gap:3px;flex:0 1 34px;min-width:27px;
+}
+:root #sheet.full .meal-cook730 .cooking-product-badge731{
+ display:block;aspect-ratio:1;width:100%;max-width:34px;border-radius:8px;overflow:hidden;box-shadow:0 0 0 1px #b6cba330;
+}
+:root #sheet.full .meal-cook730 .cooking-product-stack731:has(>.cooking-product-badge731:only-child){flex-basis:40px}
+:root #sheet.full .meal-cook730 .cooking-product-stack731:has(>.cooking-product-badge731:only-child)>.cooking-product-badge731{max-width:40px}
+@media(max-width:360px){
+ :root #sheet.full .meal-cook730 .cooking-artwork731{gap:4px;}
+ :root #sheet.full .meal-cook730 .cooking-action731{flex-basis:56px;width:56px;}
+ :root #sheet.full .meal-cook730 .cooking-product-stack731{flex-basis:30px;}
+ :root #sheet.full .meal-cook730 .cooking-product-badge731{max-width:30px;}
+ :root #sheet.full .meal-cook730 .cooking-product-stack731:has(>.cooking-product-badge731:only-child){flex-basis:36px}
+ :root #sheet.full .meal-cook730 .cooking-product-stack731:has(>.cooking-product-badge731:only-child)>.cooking-product-badge731{max-width:36px}
+}
+
+:root #sheet.full .meal-cook730 .cooking-product-more732{
+ color:var(--muted);font:600 10px/1.1 var(--body);text-align:center;max-width:100%;
+}
 </style>
 </head><body>
 <a class="skip-link" href="#view">К содержимому</a>
@@ -3858,10 +3894,10 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 <script src="packaging-data.js?v=1797949990"></script>
 <script src="pantry.js?v=1797949990"></script>
 <script src="stock-index-v585.js?v=20270101-v710"></script>
-<script src="atelier.js?v=20270102-v727"></script>
+<script src="atelier.js?v=20270102-v732"></script>
 <script src="monthly-packs.js?v=1797949990"></script>
 <script src="dish-photos.js?v=1797949990"></script>
 <script src="pack-photos.js?v=1797949990"></script>
-<script type="module" src="main-idb-bootstrap-v579.mjs?v=20261231-v701" data-racion-main-bootstrap data-state-key="moy-racion-v1" data-app-src="app.js?v=20270102-v731"></script>
+<script type="module" src="main-idb-bootstrap-v579.mjs?v=20261231-v701" data-racion-main-bootstrap data-state-key="moy-racion-v1" data-app-src="app.js?v=20270102-v732"></script>
 </body>
 </html>

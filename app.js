@@ -3200,7 +3200,7 @@ function mealPage(day, i, pane730='dish') { // meal — scoped full-screen route
     <div class="facts meal-facts730">${recipeTimeFact(d)}</div>
     ${equip?`<p class="hint" aria-label="Техника по рецепту">${equip.map(x=>x.label+': '+(x.required?'нужна':'не нужна')).join(' · ')}</p>`:''}
     ${S.marks.notes[d.id]?`<p class="note">${ic('heart','sm')} ${esc(S.marks.notes[d.id])}</p>`:''}
-    ${stepsOf(d).length?`<section class="recipe-block recipe-method meal-method730"><h4>${ic('cooking')}Как готовить</h4>${RacionAtelier.cookingGuide(stepsOf(d))}</section>`:''}
+    ${stepsOf(d).length?`<section class="recipe-block recipe-method meal-method730"><h4>${ic('cooking')}Как готовить</h4>${RacionAtelier.cookingGuide(stepsOf(d),d.ing)}</section>`:''}
     ${S.people.length>1?`<h4>Порции по людям</h4><ul class="ing">${S.people.map((p,k)=>`<li><span>${esc(p.name)}</span><b>${r0(base.g*fs[k])} г · ${r0(base.kcal*fs[k])} ккал</b></li>`).join('')}</ul>`:''}
    </div>
    <nav class="meal-detail-nav730" aria-label="Разделы блюда">
