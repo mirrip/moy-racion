@@ -1,0 +1,17 @@
+{
+  "base": {
+    "repo": "mirrip/moy-racion",
+    "ref": "9c197245f2d64fa31dd2e0a74c7063d5b20b0b1d",
+    "appBlob": "b6a2c3fc5b1f52f937895434ca1f6349d5287567"
+  },
+  "edits": [
+    {
+      "before": "function selectionV2NativeInstall(provider){",
+      "after": "/* Synthetic-only fixed-portion compile entry. Not installed as the live provider.\n   No user route invokes this; a detached source harness may enable the fixture.\n   A future real V8 provider needs a distinct reviewed native acceptance seal. */\nconst SELECTION_V2_FIXED_PORTION_FIXTURE=false;\nasync function selectionV2CollectFixedPortionFixture(fixtureRoute){\n if(!SELECTION_V2_CANDIDATE||!SELECTION_V2_FIXED_PORTION_FIXTURE||!selectionV2LocalAccess()||S.ui.tab!=='collect'||S.plan||S.weeklyForecast||S.feed?.active||verifiedBusy||!Array.isArray(S.people)||S.people.length<1||S.people.length>5||fixtureRoute?.syntheticOnly!==true||fixtureRoute.activationAllowed!==false||fixtureRoute.canPersist!==false||typeof fixtureRoute.preview!=='function')return {ok:false,code:'portion_fixture_disabled_or_held'};\n const q=selectionV2Request(S,null);if(!q.ok)return {ok:false,code:q.reason};\n const owner=S,identity=apiIdentity(),signature=selectionV2NativeProfileSignature(S),start=menuToday(),ticket=crypto.randomUUID();\n const deriveNativePeople=state=>state.people.map(p=>{const t=personTargets(p),m=microNorm(p,state.settings.norms);return{id:p.id,name:p.name,targets:RacionAnalytics.targets(p,t,m,state.settings.norms),limits:RacionAnalytics.limits(p,t,m,state.settings.norms)};});\n const live=()=>S===owner&&S.ui.tab==='collect'&&apiIdentity()===identity&&selectionV2LocalAccess()&&menuToday()===start&&!S.plan&&!S.weeklyForecast&&!S.feed?.active&&!verifiedBusy&&selectionV2NativeProfileSignature(S)===signature&&JSON.stringify(selectionV2Request(S,null).request)===JSON.stringify(q.request);\n const result=await fixtureRoute.preview({ticket,request:q.request,localState:owner,deriveNativePeople,profileSignature:selectionV2NativeProfileSignature,start,isCurrent:live});\n if(!live()||!result?.ok||result.syntheticOnly!==true||result.activationAllowed!==false||result.canPersist!==false||Object.hasOwn(result,'plan'))return {ok:false,code:'portion_fixture_held'};\n const mod=await import('./candidate-selection-v2/v8-fixed-portion-route-fixture-r11.mjs');\n if(!live()||!mod.readV8PortionDraftFixture(result,'ration'))return {ok:false,code:'portion_fixture_held'};\n // Return memory-only draft; never call verifiedMutation, selectionV2NativeAccept, save or render the real ration.\n return result;\n}\nfunction selectionV2NativeInstall(provider){"
+    }
+  ],
+  "activationAllowed": false,
+  "syntheticOnly": true,
+  "canPersist": false,
+  "notes": "Exact source-only compile hook, fourth flag remains false. No actual view or live provider installs."
+}
