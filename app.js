@@ -2898,7 +2898,7 @@ function moreDestinations(){
  ['shopping-list','Список покупок','shop'],['prices','Цены рациона','price'],
  ['settings/family','Семья','family'],settings.key,
  settings.life,settings.diet,
- ['settings/weekly-selection','Настройки подбора','collect'],settings.tastes,
+ ['settings/weekly-selection','Настройки подбора','collect'],SELECTION_V2_CANDIDATE?null:settings.tastes,
  settings.health,settings.look,
  settings.privacy,['settings','Настройки','gear']
  ].filter(Boolean);
@@ -2979,7 +2979,7 @@ function weeklyMedicalHold711(){
 function weeklyMedicalReason711(){return Object.values(S.settings?.medical||{}).some(v=>v===true)?'Автоматический подбор при отмеченном состоянии здоровья не подходит.':'Настройки здоровья не совпадают с условиями сохранённого рациона.';}
 function weeklyMedicalHoldNotice711(){return weeklyMedicalHold711()?'<section class="warn box" role="status">'+weeklyMedicalReason711()+' Текущий рацион сохранён, но для изменённых настроек здоровья не подтверждён.</section>':'';}
 // Accepted weekly factors are bound to the exact original profile and roster.
-function weeklyProfileLocked648(){return V578_COLLECTION&&!!S.plan?.days?.some(d=>d.slots?.some(Boolean));}
+function weeklyProfileLocked648(){const p=S.plan;return p?.selectionVersion===2||V578_COLLECTION&&!!(Array.isArray(p?.days)&&p.days.some(d=>Array.isArray(d?.slots)&&d.slots.some(Boolean)));}
 function allowWeeklyProfileEdit648(){if(!weeklyProfileLocked648())return true;toast('Текущий рацион сохранён. Измените профиль после завершения недели.');return false;}
 function bindLife(root, after) {
   root.querySelectorAll('[data-life] select').forEach(sel => sel.onchange = () => {
@@ -3049,8 +3049,9 @@ function selectionV2Request(state,estimates){
  const p=state?.settings?.selectionV2,safe=selectionV2Safety(state,p);
  if(!safe.ok)return safe;
  const people=state.people;if(!Array.isArray(people)||people.length<1||people.length>8||people.some(x=>typeof x?.id!=='string'||!x.id)||new Set(people.map(x=>x.id)).size!==people.length)return {ok:false,reason:'family_invalid'};
- const tier=p.priceMode==='auto'?selectionV2NearestTier(p.budgetReference,estimates):p.priceTier;
- if(!tier)return {ok:false,reason:'price_reference_unavailable'};
+ // The registration reference is a one-time suggestion; saved tier is authoritative.
+ const tier=p.priceTier;
+ if(!sel2match(SEL2_TIERS,tier))return {ok:false,reason:'invalid_profile'};
  return {ok:true,request:{version:2,meals:p.meals,tier,allergen:p.allergen,allergenIds:[...SEL2_IDS[p.allergen]],style:p.cuisine},budgetReference:p.budgetReference,priceMode:p.priceMode};
 }
 function selectionV2Message(code){
@@ -3059,60 +3060,80 @@ function selectionV2Message(code){
 function selectionV2Estimates(state){
  try{return typeof selectionV2Adapter?.tierEstimates==='function'?selectionV2Adapter.tierEstimates(state):null;}catch{return null;}
 }
-function selectionV2ActivePlan(state){return !!state?.plan?.days?.some(d=>d?.slots?.some(Boolean));}
+function selectionV2ActivePlan(state){const p=state?.plan;return p?.selectionVersion===2||!!(Array.isArray(p?.days)&&p.days.some(d=>Array.isArray(d?.slots)&&d.slots.some(Boolean)));}
 function selectionV2Form(state,{onboarding=false,locked=false}={}){
- const p=selectionV2Draft(state),safe=selectionV2Safety(state,p),nearest=p.priceMode==='auto'?selectionV2NearestTier(p.budgetReference,selectionV2Estimates(state)):null,displayTier=nearest||p.priceTier;
+ const p=selectionV2Draft(state),safe=selectionV2Safety(state,p),activeRequest=state.plan?.selectionVersion===2?state.plan.selectionBinding?.request:null,activeTier=activeRequest?.tier,activeMeals=activeRequest?.meals,displayTier=locked&&sel2match(SEL2_TIERS,activeTier)?activeTier:p.priceTier,displayMeals=locked&&[3,4].includes(activeMeals)&&activeMeals===state.plan?.meals?activeMeals:p.meals;
  const opt=(rows,value)=>rows.map(([k,t])=>`<option value="${k}"${k===value?' selected':''}>${esc(t)}</option>`).join('');
  const disable=locked||!safe.ok?' disabled':'',legacy=selectionV2Legacy(state);
  return `<div class="panel selection-v2-settings">
-  <label class="field"><span><em>Приёмов пищи в день</em><select id="sel2-meals"${disable}>${opt([[3,'3'],[4,'4']],p.meals)}</select></span></label>
+  <label class="field"><span><em>Приёмов пищи в день</em><select id="sel2-meals"${disable}>${opt([[3,'3'],[4,'4']],displayMeals)}</select></span></label>
   <label class="field"><span><em>Кухня</em><select id="sel2-style"${disable}>${opt(SEL2_STYLES,p.cuisine)}</select></span></label>
   <label class="field"><span><em>Аллергия в семье</em><select id="sel2-allergen"${disable}>${SEL2_GROUPS.map(([k,t])=>`<option value="${k}"${p.allergen===k?' selected':''}${legacy.ok&&legacy.allergen!=='none'&&k!==legacy.allergen?' disabled':''}>${esc(t)}</option>`).join('')}</select></span></label>
   ${onboarding?`<label class="field"><span><em>Примерный бюджет на неделю, ₽ (необязательно)</em><input id="sel2-budget" type="number" inputmode="numeric" min="0" max="500000" step="1" value="${p.budgetReference??''}"${disable}></span></label><p class="hint">Это ориентир для уровня стоимости, а не предел расходов.</p>`:''}
-  ${onboarding||p.budgetReference!==null?`<label class="field"><span><em>Выбор уровня</em><select id="sel2-mode"${disable}>${opt([['auto','По ориентиру'],['manual','Вручную']],onboarding&&p.budgetReference===null?'auto':p.priceMode)}</select></span></label>`:''}
   <label class="field"><span><em>Уровень стоимости</em><select id="sel2-tier"${disable}>${opt(SEL2_TIERS,displayTier)}</select></span></label>
-  ${!onboarding&&p.priceMode==='auto'&&!nearest?'<p class="hint">Для автоматического уровня пока нет подтверждённых цен. Выберите уровень вручную.</p>':''}
   <p class="hint">Поддерживается одна аллергическая группа. При иных или нескольких аллергиях, либо если вам назначено особое питание, новый подбор не подходит.</p>
   ${!safe.ok?`<p class="warn box" role="alert">${esc(selectionV2Message(safe.reason))}</p>`:''}
   ${locked?'<p class="hint">Текущий рацион сохранён. Новые настройки доступны после его завершения.</p>':''}
  </div>`;
 }
+function selectionV2BudgetInput(raw){
+ if(typeof raw!=='string'||(raw.trim()!==''&&!/^\d+$/.test(raw.trim())))return {ok:false};
+ const value=raw.trim()===''||Number(raw)===0?null:Number(raw);
+ return sel2budget(value)?{ok:true,value}:{ok:false};
+}
+const selectionV2BudgetKey=value=>value===null?'':String(value);
 function selectionV2ReadForm(state,root,onboarding){
- const val=id=>root.querySelector('#'+id)?.value;
- let budget=selectionV2Draft(state).budgetReference;
- if(onboarding){const raw=val('sel2-budget');if(typeof raw!=='string'||(raw.trim()!==''&&!/^\d+$/.test(raw.trim())))return {ok:false,reason:'invalid_profile'};budget=raw.trim()===''||Number(raw)===0?null:Number(raw);}
- const mode=val('sel2-mode'),tier=val('sel2-tier');
- const data={version:2,meals:Number(val('sel2-meals')),cuisine:val('sel2-style'),allergen:val('sel2-allergen'),priceTier:tier,priceMode:mode==='auto'&&budget!==null?'auto':'manual',budgetReference:budget};
+ const val=id=>root.querySelector('#'+id)?.value,draft=selectionV2Draft(state);
+ let budget=draft.budgetReference,tier=val('sel2-tier');
+ if(onboarding){
+  const parsed=selectionV2BudgetInput(val('sel2-budget'));if(!parsed.ok)return {ok:false,reason:'invalid_profile'};budget=parsed.value;
+  // A changed initial reference can suggest once, only if not handled by
+  // the change/manual select handler. A saved reference is never re-priced.
+  const tierEl=root.querySelector('#sel2-tier'),handled=tierEl?.dataset?.sel2BudgetHandled;
+  if(budget!==draft.budgetReference&&budget!==null&&handled!==selectionV2BudgetKey(budget)){
+   const suggested=selectionV2NearestTier(budget,selectionV2Estimates(state));if(suggested)tier=suggested;
+  }
+ }
+ const data={version:2,meals:Number(val('sel2-meals')),cuisine:val('sel2-style'),allergen:val('sel2-allergen'),priceTier:tier,priceMode:'manual',budgetReference:budget};
  const safe=selectionV2Safety(state,data);return safe.ok?{ok:true,data}:safe;
 }
-function selectionV2BindTier(root){
- const tier=root.querySelector('#sel2-tier'),mode=root.querySelector('#sel2-mode');
- if(tier&&mode)tier.onchange=()=>{mode.value='manual';};
+function selectionV2BindTier(root,onboarding=false,state=S){
+ if(!onboarding)return;
+ const tier=root.querySelector('#sel2-tier'),budget=root.querySelector('#sel2-budget');
+ if(!tier||!budget||tier.disabled||budget.disabled)return;
+ const initial=selectionV2BudgetInput(budget.value);let last=initial.ok?initial.value:selectionV2Draft(state).budgetReference;
+ tier.dataset.sel2BudgetHandled=selectionV2BudgetKey(last);
+ budget.onchange=()=>{
+  const parsed=selectionV2BudgetInput(budget.value);if(!parsed.ok||parsed.value===last)return;
+  last=parsed.value;const suggested=last===null?null:selectionV2NearestTier(last,selectionV2Estimates(state));
+  if(suggested)tier.value=suggested;tier.dataset.sel2BudgetHandled=selectionV2BudgetKey(last);
+ };
+ tier.onchange=()=>{const parsed=selectionV2BudgetInput(budget.value);if(parsed.ok){last=parsed.value;tier.dataset.sel2BudgetHandled=selectionV2BudgetKey(last);}};
 }
 function selectionV2OnboardStep(){
  if(S.ui.selectionOnbV2!==true){const old=Number(S.ui.onb)||0;S.ui.onb=old>0?(S.people.length?2:1):0;S.ui.selectionOnbV2=true;}
  let n=Number(S.ui.onb)||0;if(![0,1,2,3].includes(n))n=S.people.length?2:1;
  if(n>1&&!S.people.length)n=1;
- if(n===3&&!selectionV2Safety(S,S.settings.selectionV2).ok)n=2;
+ if(n===3&&(!selectionV2Safety(S,S.settings.selectionV2).ok||selectionV2ActivePlan(S)))n=2;
  S.ui.onb=n;return n;
 }
 function viewOnboardV2(){
  onbStyle();const n=selectionV2OnboardStep(),top=k=>`<div class="onb-top"><p class="eyebrow">Шаг ${k} из 3</p><button class="btn ghost sm" id="onb-back">Назад</button></div>`,next=(id,t='Далее',disabled=false)=>`<button class="btn primary wide" id="${id}"${disabled?' disabled':''}>${t}</button>`;
  if(n===0)return `<section class="onb"><div class="crest">${ic('leaf')}</div><p class="eyebrow">Мой рацион</p><h1 class="gt">Рацион на неделю под вашу семью</h1><p class="lead">Несколько вопросов — и всё готово к настройке недели.</p>${next('onb-start','Настроить профиль')}</section>`;
  if(n===1)return `<section class="onb">${top(1)}<h1 class="gt">О вас</h1><p class="lead">Для расчёта индивидуальных порций.</p>${personForm(S.people[0]||{sex:'m'})}${next('onb-next')}</section>`;
- if(n===2){const p=selectionV2Draft(S);return `<section class="onb">${top(2)}<h1 class="gt">Настройки рациона</h1>${selectionV2Form(S,{onboarding:true})}${next('onb-next','Далее',!selectionV2Safety(S,p).ok)}</section>`;}
+ if(n===2){const p=selectionV2Draft(S),locked=selectionV2ActivePlan(S);return `<section class="onb">${top(2)}<h1 class="gt">Настройки рациона</h1>${selectionV2Form(S,{onboarding:true,locked})}${next('onb-next','Далее',locked||!selectionV2Safety(S,p).ok)}</section>`;}
  if(MINI_APP)return `<section class="onb">${top(3)}<h1 class="gt">Подписка подтверждена</h1><p class="lead">Ключ вводить не нужно.</p>${next('onb-mini-start','Начать')}</section>`;
  return `<section class="onb">${top(3)}<h1 class="gt">Ключ доступа</h1><p class="lead">Вставьте ключ из Telegram-бота.</p><label class="field col"><em>Имя для подписки · необязательно</em><input id="onb-sub-name" maxlength="80" value="${esc(S.people[0]?.name||'')}"></label><label class="field col"><input id="onb-key" type="password" autocomplete="off" placeholder="Ключ доступа" value="${esc(S.settings.accessKey||'')}"></label><p class="hint onb-err err" id="onb-kerr" hidden></p>${next('onb-keygo','Подключить')}<div class="onb-muted"><a class="btn ghost sm" href="${esc(S.settings.botUrl||'https://t.me/Moy_racionnbot')}" target="_blank" rel="noopener">Открыть Telegram-бота</a></div></section>`;
 }
 function bindOnboardV2(){
  const n=selectionV2OnboardStep(),root=$('#view'),on=(id,f)=>{const b=root.querySelector('#'+id);if(b)b.onclick=f;},go=k=>{S.ui.onb=k;save();render();const sc=$('#scroller');if(sc)sc.scrollTop=0;};
- const finish=()=>{if(!selectionV2Safety(S,S.settings.selectionV2).ok){go(2);return;}S.onboarded=true;delete S.ui.onb;delete S.ui.selectionOnbV2;save();render();};
+ const finish=()=>{if(selectionV2ActivePlan(S)||!selectionV2Safety(S,S.settings.selectionV2).ok){go(2);return;}S.onboarded=true;delete S.ui.onb;delete S.ui.selectionOnbV2;save();render();};
  on('onb-back',()=>go(Math.max(0,n-1)));on('onb-start',()=>go(1));
  if(n===1)on('onb-next',()=>{if(!allowWeeklyProfileEdit648())return;const p=readPersonMerged(S.people[0]||null);if(!p)return;S.people[0]=p;go(2);});
- if(n===2){selectionV2BindTier(root);on('onb-next',()=>{const result=selectionV2ReadForm(S,root,true);if(!result.ok){toast(selectionV2Message(result.reason));return;}if(selectionV2ActivePlan(S)){toast('Текущий рацион сохранён.');return;}const before=S.settings.selectionV2;S.settings.selectionV2=result.data;if(save()===false){if(before===undefined)delete S.settings.selectionV2;else S.settings.selectionV2=before;return;}go(3);});}
+ if(n===2){selectionV2BindTier(root,true,S);on('onb-next',()=>{const result=selectionV2ReadForm(S,root,true);if(!result.ok){toast(selectionV2Message(result.reason));return;}if(selectionV2ActivePlan(S)){toast('Текущий рацион сохранён.');return;}const before=S.settings.selectionV2;S.settings.selectionV2=result.data;if(save()===false){if(before===undefined)delete S.settings.selectionV2;else S.settings.selectionV2=before;return;}go(3);});}
  if(n===3&&MINI_APP)on('onb-mini-start',finish);
  if(n===3&&!MINI_APP){const inp=root.querySelector('#onb-key'),err=root.querySelector('#onb-kerr'),btn=root.querySelector('#onb-keygo');
-  const run=async()=>{if(!inp||!btn||btn.disabled||S.ui.onb!==3||!selectionV2Safety(S,S.settings.selectionV2).ok)return;const owner=S;S.settings.accessKey=inp.value.trim();if(save()===false)return;const identity=apiIdentity();err.hidden=true;btn.disabled=true;btn.textContent='Проверяю…';
+  const run=async()=>{if(!inp||!btn||btn.disabled||S.ui.onb!==3||selectionV2ActivePlan(S)||!selectionV2Safety(S,S.settings.selectionV2).ok)return;const owner=S;S.settings.accessKey=inp.value.trim();if(save()===false)return;const identity=apiIdentity();err.hidden=true;btn.disabled=true;btn.textContent='Проверяю…';
    try{await checkKey(false);if(S!==owner||apiIdentity()!==identity||S.ui.onb!==3||!root.contains(btn))return;const display=root.querySelector('#onb-sub-name')?.value.trim();if(display)try{const p=await Server.call('/v1/key/profile',{name:display,request_id:crypto.randomUUID()});if(S===owner&&apiIdentity()===identity&&S.access)S.access.display_name=p.display_name;}catch{}if(S===owner&&apiIdentity()===identity&&S.ui.onb===3&&root.contains(btn))finish();}
    catch(e){if(S!==owner||apiIdentity()!==identity||!root.contains(btn))return;btn.disabled=false;btn.textContent='Подключить';err.textContent=e?.message||'Не удалось проверить ключ';err.hidden=false;}
   };if(btn)btn.onclick=run;if(inp)inp.onkeydown=e=>{if(e.key==='Enter')run();};
@@ -3154,10 +3175,22 @@ function selectionV2CloseableHeld(p=S.plan){
  return SELECTION_V2_CANDIDATE&&p?.selectionVersion===2&&selectionV2NativeStructural(p)==='safe'&&menuToday()>=s2nDate(p.start,7)&&typeof selectionV2Adapter?.close==='function';
 }
 
+function selectionV2CollectDisplay(state,q){
+ const p=state.plan;
+ if(!p)return {tier:q.ok?q.request.tier:null,meals:q.ok?q.request.meals:null};
+ if(p.selectionVersion===2){
+  const b=p.selectionBinding?.request;
+  if(!b||b.version!==2||![3,4].includes(b.meals)||b.meals!==p.meals||!sel2match(SEL2_TIERS,b.tier))return {tier:null,meals:null};
+  return {tier:b.tier,meals:b.meals};
+ }
+ // An old non-V2 plan has no reviewed cost tier; don't invent one from new settings.
+ return {tier:null,meals:[3,4,5].includes(p.meals)?p.meals:null};
+}
+
 function viewCollectV2(){
  if(selectionV2RenderDressing($('#view')))return;
- const due=selectionV2CloseableHeld(),legacyDue=selectionV2LegacyCloseable();const profile=S.settings.selectionV2,q=selectionV2Request(S,selectionV2Estimates(S)),active=!!S.plan,tier=q.ok?SEL2_TIERS.find(([k])=>k===q.request.tier)?.[1]:'';
- $('#view').innerHTML=appbar('Ваша неделя','Подбор')+`<div class="collect-summary"><span><b>7 дней</b><small>${q.ok?q.request.meals+' приёмов в день':'Настройте рацион'}</small></span><span><b>${esc(tier||'—')}</b><small>Уровень стоимости</small></span></div>${!q.ok&&profile?'<p class="hint">'+esc(selectionV2Message(q.reason))+'</p>':''}${active?'<p class="hint">Текущий рацион сохранён. Сначала завершите его.</p>':''}<section class="collect-setup"><button class="btn ghost wide" id="c-pack-settings">Настройки подбора</button><button class="btn primary wide big" id="c-auto"${active||!!autoRun||!!verifiedBusy?' disabled':''}>Собрать неделю</button>${due?'<button class="btn primary wide" id="c-close-v2">Завершить неделю</button>':''}${legacyDue?'<button class="btn primary wide" id="c-close-legacy">Завершить предыдущую неделю</button>':''}</section>`;
+ const due=selectionV2CloseableHeld(),legacyDue=selectionV2LegacyCloseable();const profile=S.settings.selectionV2,q=selectionV2Request(S,selectionV2Estimates(S)),active=!!S.plan,display=selectionV2CollectDisplay(S,q),tier=SEL2_TIERS.find(([k])=>k===display.tier)?.[1]||'';
+ $('#view').innerHTML=appbar('Ваша неделя','Подбор')+`<div class="collect-summary"><span><b>7 дней</b><small>${display.meals?display.meals+' приёмов в день':active?'Рацион сохранён':'Настройте рацион'}</small></span><span><b>${esc(tier||'—')}</b><small>Уровень стоимости</small></span></div>${!q.ok&&profile?'<p class="hint">'+esc(selectionV2Message(q.reason))+'</p>':''}${active?'<p class="hint">Текущий рацион сохранён. Сначала завершите его.</p>':''}<section class="collect-setup"><button class="btn ghost wide" id="c-pack-settings">Настройки подбора</button><button class="btn primary wide big" id="c-auto"${active||!!autoRun||!!verifiedBusy?' disabled':''}>Собрать неделю</button>${due?'<button class="btn primary wide" id="c-close-v2">Завершить неделю</button>':''}${legacyDue?'<button class="btn primary wide" id="c-close-legacy">Завершить предыдущую неделю</button>':''}</section>`;
  $('#c-pack-settings').onclick=()=>openSettingsPage('weekly-selection');$('#c-auto').onclick=selectionV2Collect;if(due)$('#c-close-v2').onclick=()=>selectionV2Adapter.close();if(legacyDue)$('#c-close-legacy').onclick=selectionV2CloseLegacy;
 }
 async function selectionV2Collect(){
