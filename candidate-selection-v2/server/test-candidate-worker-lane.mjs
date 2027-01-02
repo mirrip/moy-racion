@@ -1,7 +1,7 @@
 import {createLaneHandler,LANE_PATH,LANE_SQL} from './candidate-worker-lane.mjs';
 import assert from 'node:assert/strict';
 const origin='https://mirrip.github.io', url='https://fixture.invalid'+LANE_PATH, slots=Array.from({length:7},(_,i)=>['breakfast','lunch','dinner','snack'].map(role=>({day:i+1,role,recipeId:role+'-'+(i+1)}))).flat();
-const row=(rank=0)=>({release_id:'fixture-release',catalog_version:'fixture-catalog',catalog_hash:'fixture-catalog-hash',recipe_manifest_hash:'fixture-recipe-hash',review_manifest_hash:'fixture-review-hash',pack_id:'fixture-pack-'+rank,tier:'basic',meals:4,allergy:'egg',style:'healthy',rank,week_review_id:'fixture-review-'+rank,fingerprint:'fixture-fp-'+rank,repeat_class:'fixture-class-'+rank,slots_json:JSON.stringify(slots),class_review_refs_json:JSON.stringify(['fixture-class-review'])});
+const row=(rank=0)=>({release_id:'fixture-release',catalog_version:'fixture-catalog',catalog_hash:'a'.repeat(64),recipe_manifest_hash:'b'.repeat(64),review_manifest_hash:'c'.repeat(64),pack_id:'fixture-pack-'+rank,tier:'basic',meals:4,allergy:'egg',style:'healthy',rank,week_review_id:'fixture-review-'+rank,fingerprint:'fixture-fp-'+rank,repeat_class:'fixture-class-'+rank,slots_json:JSON.stringify(slots),class_review_refs_json:JSON.stringify(['fixture-class-review'])});
 const body={version:2,meals:4,tier:'basic',allergen:'egg',allergenIds:['eggs'],style:'healthy',key:'SYNTHETIC_KEY_ONLY',device:'SYNTHETIC_DEVICE'};
 let calls=[],authCalls=[],metrics=[],rows=[row(0),row(1)],active=[{release_id:'fixture-release'}],auth={ok:true,weeklyEnabled:true},throwAuth=false,throwDb=false,writeRows=0,n=0;
 const db={prepare(sql){return {bind(...args){calls.push({sql,args});return {all:async()=>{if(throwDb)throw Error('SECRET_DB');return {success:true,results:rows,meta:{rows_read:rows.length+2,rows_written:writeRows}}}}},all:async()=>{calls.push({sql,args:[]});return {success:true,results:active,meta:{rows_read:2,rows_written:0}}}}}};
@@ -16,6 +16,7 @@ await code(await request('x'.repeat(8193),{raw:true}),413,'request_too_large');a
 auth={ok:false};await code(await request(),401,'unauthorized');auth={ok:true,weeklyEnabled:false};await code(await request(),403,'selection_unavailable');throwAuth=true;await code(await request(),503,'auth_unavailable');throwAuth=false;auth={ok:true,weeklyEnabled:true};check(calls.length===before);
 const {key,device,...selection}=body;res=await request({...selection,miniapp_session:'SYNTHETIC_MINIAPP_TOKEN'});check(res.status===200&&Object.keys(authCalls.at(-1)).join(',')==='miniapp_session');before=calls.length;
 rows=[];await code(await request(),422,'lane_unavailable');check(calls.length===before+2);active=[];await code(await request(),503,'catalog_unavailable');check(calls.length===before+4);active=[{release_id:'fixture-release'}];
+rows=[{...row(),catalog_hash:'x'}];await code(await request(),503,'catalog_unavailable');
 rows=[{...row(),tier:'vip'}];await code(await request(),503,'catalog_unavailable');
 rows=[{...row(),slots_json:'[]'}];await code(await request(),503,'catalog_unavailable');
 rows=[row(0),{...row(1),catalog_version:'wrong'}];await code(await request(),503,'catalog_unavailable');
