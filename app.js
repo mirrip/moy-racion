@@ -2882,7 +2882,7 @@ function render() {
   resetBottomNavScroll.run?.setEndOnly?.(null);
   if(S.ui.tab!=='analytics'||!['analytics-macro','analytics-micro'].includes(S.ui.set)||S.feed?.active)analyticsRingSession721(null);
   if(S.ui.tab!=='fridge')fridgeFreshMode698=null;
-  if(S.ui.tab!=='plan'&&!autoRun)weeklyReadyPulseTicket=null;const pendingFreezer665=$('#freezer-pending665');if(pendingFreezer665)pendingFreezer665.innerHTML=S.ui.tab==='fridge'?freezerAdvicePendingMarkup665():'';
+  if(S.ui.tab!=='plan'&&!autoRun)weeklyReadyPulseTicket=null;const pendingFreezer665=$('#freezer-pending665');if(pendingFreezer665)pendingFreezer665.innerHTML=S.ui.tab==='fridge'&&!selectionV2OrdinarySurface()?freezerAdvicePendingMarkup665():'';
   if(!['shop','shopping-list','prices'].includes(S.ui.tab))marketVisit=false;
   if(!navSync())return;
   if(weekSettingsDraft&&!(S.ui.tab==='settings'&&S.ui.set==='weekly-selection'))weekSettingsDraft=null;
@@ -2930,7 +2930,7 @@ function moreDestinations(){
  return [
  ['collect','Сбор','collect'],['stream','Лента','stream'],
  ['shop','Продукты','shop'],['fridge','Холодильник','fridge'],
- ['shopping-list','Список покупок','shop'],['prices','Цены рациона','price'],
+ ['shopping-list','Список покупок','shop'],selectionV2OrdinarySurface()?null:['prices','Цены рациона','price'],
  ['settings/family','Семья','family'],settings.key,
  settings.life,settings.diet,
  ['settings/weekly-selection','Настройки подбора','collect'],SELECTION_V2_CANDIDATE?null:settings.tastes,
@@ -3225,11 +3225,11 @@ function selectionV2CollectDisplay(state,q){
 function viewCollectV2(){
  if(selectionV2RenderDressing($('#view')))return;
  const due=selectionV2CloseableHeld(),legacyDue=selectionV2LegacyCloseable();const profile=S.settings.selectionV2,q=selectionV2Request(S,selectionV2Estimates(S)),active=!!S.plan,display=selectionV2CollectDisplay(S,q),tier=SEL2_TIERS.find(([k])=>k===display.tier)?.[1]||'';
- $('#view').innerHTML=appbar('Ваша неделя','Подбор')+`<div class="collect-summary"><span><b>7 дней</b><small>${display.meals?display.meals+' приёмов в день':active?'Рацион сохранён':'Настройте рацион'}</small></span><span><b>${esc(tier||'—')}</b><small>Уровень стоимости</small></span></div>${!q.ok&&profile?'<p class="hint">'+esc(selectionV2Message(q.reason))+'</p>':''}${active?'<p class="hint">Текущий рацион сохранён. Сначала завершите его.</p>':''}<section class="collect-setup"><button class="btn ghost wide" id="c-pack-settings">Настройки подбора</button><button class="btn primary wide big" id="c-auto"${active||!!autoRun||!!verifiedBusy?' disabled':''}>Собрать неделю</button>${due?'<button class="btn primary wide" id="c-close-v2">Завершить неделю</button>':''}${legacyDue?'<button class="btn primary wide" id="c-close-legacy">Завершить предыдущую неделю</button>':''}</section>`;
+ $('#view').innerHTML=appbar('Ваша неделя','Подбор')+`<div class="collect-summary"><span><b>7 дней</b><small>${display.meals?display.meals+' приёмов в день':active?'Рацион сохранён':'Настройте рацион'}</small></span><span><b>${esc(tier||'—')}</b><small>Уровень стоимости</small></span></div>${!q.ok&&profile?'<p class="hint">'+esc(selectionV2Message(q.reason))+'</p>':''}${active?'<p class="hint">Текущий рацион сохранён. Сначала завершите его.</p>':''}<section class="collect-setup"><button class="btn ghost wide" id="c-pack-settings">Настройки подбора</button><button class="btn primary wide big" id="c-auto"${active||!!autoRun||!!autoCollect.pending||!!verifiedBusy||!!S.weeklyForecast||!!S.feed?.active||!q.ok?' disabled':''}>Собрать неделю</button>${due?'<button class="btn primary wide" id="c-close-v2">Завершить неделю</button>':''}${legacyDue?'<button class="btn primary wide" id="c-close-legacy">Завершить предыдущую неделю</button>':''}</section>`;
  $('#c-pack-settings').onclick=()=>openSettingsPage('weekly-selection');$('#c-auto').onclick=selectionV2Collect;if(due)$('#c-close-v2').onclick=()=>selectionV2Adapter.close();if(legacyDue)$('#c-close-legacy').onclick=selectionV2CloseLegacy;
 }
 async function selectionV2Collect(){
- if(autoRun||autoCollect.pending||verifiedBusy||S.plan)return;
+ if(autoRun||autoCollect.pending||verifiedBusy||S.plan||S.weeklyForecast||S.feed?.active)return;
  if(!Array.isArray(S.people)||S.people.length>5)return toast('Этот проверенный подбор пока поддерживает семью до 5 человек. Профиль сохранён.');
  const q=selectionV2Request(S,null);
  if(!q.ok){openSettingsPage('weekly-selection');toast(selectionV2Message(q.reason));return;}
@@ -3476,14 +3476,90 @@ function selectionV2NativeInstall(provider){
  };
  return true;
 }
+// Ordinary reviewed pack flow never reads or deducts physical pantry stock.
+function selectionV2OrdinarySurface(state=S){
+ return SELECTION_V2_CANDIDATE&&!state.weeklyForecast&&!state.feed?.active&&(state.plan==null||state.plan.selectionVersion===2);
+}
+function selectionV2OrdinaryShopping(v,kind){
+ const owner=S,p=S.plan,home=kind==='shop',safe=!!p&&p.selectionVersion===2&&selectionV2OrdinarySurface()&&selectionV2NativeCurrentState(S,selectionV2Safety)==='safe',
+  fmt=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2});
+ let q=null;if(safe){try{q=selectionV2NativeRows(p);}catch{q=null;}}
+ const header=appbar(home?'Продукты':'Список покупок','На неделю',home?{}:{back:true});
+ const empty='<section class="panel"><h3>Рацион пока не собран</h3><button class="btn primary wide" id="sel2-shop-collect">Собрать неделю</button></section>';
+ const held='<section class="panel"><p>Рацион сохранён, но сейчас не подтверждён.</p></section>';
+ const list=q?'<section class="panel"><h3>На неделю · ≈ '+fmt.format(q.totalCost)+' ₽</h3>'+q.rows.map(x=>'<div class="row"><span>'+esc(x.name)+'</span><span>'+fmt.format(x.grams)+' г · ≈ '+fmt.format(x.cost)+' ₽</span></div>').join('')+'</section>':p?held:empty;
+ const fridge='<button class="fridge-entry" id="sel2-shop-fridge"><span class="medal">'+ic('fridge')+'</span><span><b>Мой холодильник</b><small>Продуктов: '+fridgeVisibleItems().length+'</small></span>'+ic('chev')+'</button>';
+ v.innerHTML=header+(home?(q?'<button class="shopping-entry" id="sel2-shop-list">'+ic('shop')+'<span><strong>Список покупок</strong><small>На неделю · ≈ '+fmt.format(q.totalCost)+' ₽</small></span>'+ic('chev')+'</button>':list)+fridge:list);
+ const current=()=>S===owner&&S.plan===p&&S.ui.tab===kind&&selectionV2OrdinarySurface()&&!autoRun&&!verifiedBusy;
+ const on=(id,fn)=>{const b=v.querySelector('#'+id);if(b)b.onclick=()=>{if(current())fn();};};
+ on('sel2-shop-collect',()=>{S.ui.tab='collect';S.ui.set=null;save();render();});
+ on('sel2-shop-list',()=>{S.ui.tab='shopping-list';S.ui.set=null;save();render();});
+ on('sel2-shop-fridge',()=>openFridge('shop'));
+}
+// Raw physical ledger only. Do not call readWeeklyPantry, canonicalize or attachWeeklyLedger:
+ // these legacy helpers intentionally requalify/tighten other lots for the old solver.
+function selectionV2ManualStockPut(fridge,index,product,total,{editing=null,eventId}={}){
+ const eps=1e-5,finite=x=>typeof x==='number'&&Number.isFinite(x),err=m=>{throw Error(m);};
+ if(fridge?.v!==2||!Array.isArray(fridge.items)||!Number.isSafeInteger(fridge.revision)||fridge.revision<0||fridge.revision>=Number.MAX_SAFE_INTEGER||!finite(total)||total<0||typeof eventId!=='string'||!eventId)err('Остатки не подтверждены.');
+ const raw=fridge.weeklyLots;
+ if(raw!=null&&(raw.v!==1||!Array.isArray(raw.lots)||!Array.isArray(raw.eventIds)))err('История остатков не подтверждена.');
+ const lots=raw?.lots||[],lotIds=lots.map(l=>l?.lotId),protectedLot=l=>l.storage==='frozen'||l.managedFreeze698||l.managedStorage;
+ // Detach target-facing containers/records before delegating an explicit legacy identity correction.
+ // A historical receipt may alias any of these in an in-memory object graph.
+ const detached=()=>({...fridge,items:fridge.items.map(i=>({...i})),...(raw==null?{}:{weeklyLots:{...raw,lots:lots.map(l=>({...l}))}}),...(fridge.packs?{packs:{...fridge.packs}}:{})});
+ if(lotIds.some(id=>typeof id!=='string'||!id)||new Set(lotIds).size!==lotIds.length)err('История партий не подтверждена.');
+ let at=editing===null?-1:fridge.items.indexOf(editing);
+ if(editing!==null&&at<0)err('Остаток изменился.');
+ // Keep an explicit unresolved legacy deletion or unit correction in its already
+ // target-scoped existing operation; never normalize the entire pantry.
+ if(editing!==null&&!index.compatible(editing,index.identify(editing,fridge))){
+  if(lots.some(l=>l.id===editing.id&&l.g>eps&&protectedLot(l)))err('Сначала уточните количество в морозилке.');
+  if(total<=eps&&!product)return index.removeUnresolvedStock651(detached(),at);
+  if(!product||index.byId.get(product.id)!==product)err('Выберите продукт из списка.');
+  if(editing.id===product.id)return index.correctKnownUnit651(detached(),at,product,total).fridge;
+  const rebound=index.reidentifyLegacy(detached(),at,product,i=>RacionPantry.key(i));
+  return selectionV2ManualStockPut(rebound,index,product,total,{editing:rebound.items[at],eventId});
+ }
+ if(!product||index.byId.get(product.id)!==product||index.archived.has(product.id)&&editing===null)err('Выберите продукт из списка.');
+ const id=product.id,owners=fridge.items.map((row,j)=>({row,j})).filter(({row})=>row.id===id||index.identify(row,fridge)?.id===id);
+ if(owners.length>1||owners.some(({row})=>!index.compatible(row,product)||index.noIdHistoryConflict650(fridge,row,product)))err('У продукта несколько или неподтверждённые карточки. Уточните остаток отдельно.');
+ if(editing!==null&&owners[0]?.j!==at)err('Остаток изменился.');
+ at=owners[0]?.j??-1;const item=at>=0?fridge.items[at]:null;
+ if(item&&item.amount!==null&&!finite(item.amount)||item&&finite(item.amount)&&item.amount<0)err('Количество остатка не подтверждено.');
+ const target=lots.filter(l=>l.id===id);
+ if(target.some(l=>!finite(l.g)||l.g<0||typeof l.verified!=='boolean'))err('История продукта не подтверждена.');
+ const live=target.filter(l=>l.g>eps),sum=live.reduce((n,l)=>n+l.g,0);
+ if(!finite(sum)||sum>eps&&(!item||!finite(item.amount)||Math.abs(sum-item.amount)>eps))err('Количество карточки и партий различается. Уточните историю.');
+ const prior=item&&finite(item.amount)?item.amount:0;
+ if(total<prior-eps&&live.some(protectedLot))err('Сначала уточните количество в морозилке.');
+ // A partial aggregate correction across distinct dated/verified batches cannot
+ // identify the removed batch. Unknown undated batches may be reduced without
+ // inventing usable dates; retain batch IDs and prior metadata.
+ if(total>eps&&total<prior-eps&&live.length>1&&live.some(l=>l.verified===true||Number.isInteger(l.acquiredDay)||Number.isInteger(l.openedDay)||Number.isInteger(l.usableThroughDay)||l.storage||l.consumedG>eps||l.lotId.startsWith('purchase:')))err('У продукта несколько партий с разной историей. Уточните их количество отдельно.');
+ if(item&&finite(item.amount)&&Math.abs(total-prior)<=eps&&(sum>eps||total<=eps))return fridge;
+ if(!item&&total<=eps)return fridge;
+ const out=structuredClone(fridge);out.items=out.items.slice();
+ const ledger=out.weeklyLots?{...out.weeklyLots,lots:out.weeklyLots.lots.slice()}:{v:1,lots:[],eventIds:[]};out.weeklyLots=ledger;
+ // Existing physical amount without any lot proof is represented as unknown
+ // only after this explicit edit; never synthesize purchase or expiry evidence.
+ if(total>sum+eps){
+  const lotId='ordinary-manual:'+eventId;if(lotIds.includes(lotId))err('Повторная запись остатка.');
+  ledger.lots.push({id,g:total-sum,lotId,acquiredDay:null,openedDay:null,opened:null,usableThroughDay:null,verified:false,dateSource:'manual_unknown'});
+ }else if(total<sum-eps){
+  let remove=sum-total;ledger.lots=ledger.lots.map(l=>{if(l.id!==id||l.g<=eps||remove<=eps)return l;const d=Math.min(l.g,remove);remove-=d;return {...l,g:l.g-d};});if(remove>eps)err('Не удалось подтвердить количество.');
+ }
+ if(total<=eps){if(at>=0)out.items.splice(at,1);}
+ else if(at>=0)out.items[at]={...out.items[at],amount:total};
+ else out.items.push({id,name:product.name,unit:product.unit,pcs_g:product.pcs_g,price:product.price,amount:total});
+ out.revision=fridge.revision+1;return out;
+}
+function selectionV2ManualFridgeRows(items){
+ return items.length?items.map((i,index)=>'<article class="stock-card"><div><h3>'+esc(i.name)+'</h3><b>'+stockAmount(i.amount,i)+'</b></div><div class="stock-actions"><button class="btn ghost sm" data-stock-edit="'+index+'">Изменить</button><button class="iconbtn" data-stock-remove="'+index+'" aria-label="'+esc('Удалить '+i.name)+'">'+fic('skip')+'</button></div></article>').join(''):'<div class="empty"><h3>Пока нет остатков</h3><p>Добавьте продукты, которые есть дома.</p></div>';
+}
 function selectionV2LocalAdapter(){
  const access=selectionV2LocalAccess;
  return {
-  showShopping(v,kind){
-   if(selectionV2NativeCurrentState(S,selectionV2Safety)!=='safe'){v.innerHTML=appbar('Покупки','Список на неделю',{back:true})+'<p class="hint">Рацион не подтверждён.</p>';return;}
-   const q=selectionV2NativeRows(S.plan),fmt=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2});
-   v.innerHTML=appbar('Покупки','Список на неделю',{back:true})+'<section class="panel"><h3>На неделю · '+fmt.format(q.totalCost)+' ₽</h3>'+q.rows.map(x=>'<div class="row"><span>'+esc(x.name)+'</span><span>'+fmt.format(x.grams)+' г · '+fmt.format(x.cost)+' ₽</span></div>').join('')+'</section>';
-  },
+  showShopping(v,kind){return selectionV2OrdinaryShopping(v,kind);},
   async close(){
    const p=S.plan,owner=S,today=menuToday(),identity=apiIdentity();
    if(!access()||p?.selectionVersion!==2||verifiedBusy||today<s2nDate(p.start,7))return false;
@@ -3680,15 +3756,15 @@ function bindPlanDateRibbon(root,strip,off,choose,previousPosition=null,previous
 }
 function viewPlan() {
   const v = $('#view'), ti = todayIdx(), off = planDateOffset(S.ui.off||0), today=menuToday();
-  const freezerAdvice665=SELECTION_V2_CANDIDATE&&S.plan?.selectionVersion===2?'':freezerAdviceMarkup665(off<0);
+  const freezerAdvice665=selectionV2OrdinarySurface()||SELECTION_V2_CANDIDATE&&S.plan?.selectionVersion===2?'':freezerAdviceMarkup665(off<0);
   const oldStrip=v.querySelector('.plan-date-strip'),sameDate=oldStrip?.dataset.planToday===today;
   const previousPosition=sameDate&&oldStrip.clientWidth>0?oldStrip.scrollLeft/oldStrip.clientWidth:null;
   const activeChip=document.activeElement?.closest?.('.daychip[data-off]');
   const previousFocus=sameDate&&activeChip&&oldStrip.contains(activeChip)?Number(activeChip.dataset.off):null;
   const inPlan = k => S.plan && k >= 0 && k < S.plan.len;
   const dayRecord=j=>{const k=ti+j;if(inPlan(k))return {d:S.plan.days[k],pat:PATTERNS[S.plan.meals]||pattern(),current:true,historyPlan:S.plan};if(j<0){const p=pastDay(j);if(p)return {...p,current:false};}return null;};
-  const chip = j => { const ds=addDays(menuToday(),j),dt=new Date(ds+'T12:00:00'),d=dayRecord(j)?.d,meta=v2HistoricMeta(j),filled=d?d.slots.filter(Boolean).length:meta?.meta?.planned||0,bought=!!S.shop.bought[ds];
-    const archived=j<0&&filled>0,state=archived?'archive':filled?(bought?'ready':'shopping'):'unplanned',stateLabel=archived?'История рациона':filled?(bought?'Покупки отмечены':'Есть блюда, покупки не отмечены'):'Меню не собрано';
+  const chip = j => { const ds=addDays(menuToday(),j),dt=new Date(ds+'T12:00:00'),rec=dayRecord(j),d=rec?.d,meta=v2HistoricMeta(j),filled=d?d.slots.filter(Boolean).length:meta?.meta?.planned||0,bought=!!S.shop.bought[ds];
+    const ordinary=SELECTION_V2_CANDIDATE&&rec?.historyPlan?.selectionVersion===2,archived=j<0&&filled>0,state=archived?'archive':filled?(ordinary||bought?'ready':'shopping'):'unplanned',stateLabel=archived?'История рациона':filled?(ordinary?'Меню собрано':bought?'Покупки отмечены':'Есть блюда, покупки не отмечены'):'Меню не собрано';
     const name=j===-1?'Вчера':j===0?'Сегодня':j===1?'Завтра':DOW[dt.getDay()],date=dt.getDate()+' '+MON[dt.getMonth()];
     const cls=(j===off?' on':'')+(j===0?' today':'')+(j<0?' past':'')+' day-'+state;
     return `<button type="button" class="daychip${cls}" data-off="${j}" tabindex="${j===off?0:-1}" aria-pressed="${j===off}" aria-label="${name}, ${DOW[dt.getDay()]} ${date}: ${stateLabel}"><span>${name}</span><b>${date}</b></button>`; };
@@ -4406,6 +4482,7 @@ function analyticsCatalogReady693(c){
  })&&keys.every(k=>positiveMicro.has(k));
 }
 function analyticsCatalogHydrate693(){
+ if(selectionV2OrdinarySurface()&&S.plan?.selectionVersion===2)return;
  if(typeof navigator==='object'&&navigator.onLine===false)return;
  if(!durableStateReadable||verifiedBusy||autoRun||autoCollect.pending||!hasAccessCredential()||!Server.on()||S.ui.tab!=='analytics'||S.feed?.active||analyticsCatalogReady693(S.productCatalog)||analyticsCatalogPending693)return analyticsCatalogPending693;
  const owner=S,identity=apiIdentity(),plan=S.plan;
@@ -5228,7 +5305,7 @@ function stockCatalog() {
   const map=new Map(); [...Object.values(ING),...Object.values(S.dishStore).flatMap(d=>d.ing||[]),...S.fridge.items,...(S.productCatalog?.products||[])].forEach(i=>{if(i?.name)map.set(RacionPantry.key(i),i);});
   return [...map.values()].sort((a,b)=>a.name.localeCompare(b.name,'ru'));
 }
-function openFridge(from='shop') { S.ui.fridgeReturn=from; S.ui.tab='fridge'; S.ui.set=null; save(); const pending=!weeklyModules?weeklyImports():null; render(); if(pending)pending.then(()=>{if(S.ui.tab==='fridge'&&$('#fridge-editor')?.hidden!==false)render();},()=>{if(S.ui.tab==='fridge'&&$('#fridge-editor')?.hidden!==false)render();}); }
+function openFridge(from='shop') { S.ui.fridgeReturn=from; S.ui.tab='fridge'; S.ui.set=null; save(); const pending=!selectionV2OrdinarySurface()&&!weeklyModules?weeklyImports():null; render(); if(pending)pending.then(()=>{if(S.ui.tab==='fridge'&&$('#fridge-editor')?.hidden!==false)render();},()=>{if(S.ui.tab==='fridge'&&$('#fridge-editor')?.hidden!==false)render();}); }
 function fridgeVisibleItems(items=S.fridge.items){return items.filter(i=>i.amount===null||Number.isFinite(i.amount)&&i.amount>1e-5);}
 function fridgeHtml() { return `<button class="fridge-entry" id="s-fridge"><span class="medal">${ic('fridge')}</span><span><b>Мой холодильник</b><small>Продуктов: ${fridgeVisibleItems().length} · остатки и упаковки</small></span>${ic('chev')}</button>`; }
 function bindFridge() { const b=$('#s-fridge'); if(b)b.onclick=()=>openFridge(); const prices=$('#s-prices');if(prices)prices.onclick=()=>{S.ui.tab='prices';save();render();};bindStore(); }
@@ -5494,7 +5571,7 @@ async function openFreezer684(button){
     const live=S.fridge,rev=live.revision,day=menuToday(),cat=stockIdentityCatalog();
     const rows=confirmedFreezerRows684(live,cat,m,weekDayNumber(day));
     if(body!==$('#sheet-body')||!body.isConnected||S!==owner||S.ui.tab!=='fridge'||S.fridge!==live||live.revision!==rev||menuToday()!==day||stockIdentityCatalog()!==cat)return;
-    dst.innerHTML=freezerRowsMarkup684(rows);const pending=body.querySelector('#freezer-pending665');if(pending)pending.innerHTML=freezerAdvicePendingMarkup665();
+    dst.innerHTML=freezerRowsMarkup684(rows);const pending=body.querySelector('#freezer-pending665');if(pending)pending.innerHTML=selectionV2OrdinarySurface()?'':freezerAdvicePendingMarkup665();
    }catch{}
   };
   sheet('<button class="iconbtn" data-back aria-label="Назад">'+ic('back')+'</button><h2>Морозилка</h2><p class="hint">Только заводские замороженные продукты с подтверждённым хранением. Они уже учтены в общем списке.</p><div id="freezer-rows684"></div><div id="freezer-pending665"></div>',mount,{full:true,navKey:'freezer-confirmed'});
@@ -5504,26 +5581,26 @@ async function openFreezer684(button){
 // Explicit visit-only fresh purchase mode, never a saved preference or inferred date.
 var fridgeFreshMode698=null;
 function viewFridge() {
- const readinessR15=stockViewReadinessR15('fridge');
+ const manual=selectionV2OrdinarySurface(),readinessR15=manual?'ready':stockViewReadinessR15('fridge');
  if(readinessR15==='loading'){$('#view').innerHTML=appbar('Мой холодильник','Остатки для следующих рационов',{back:true})+stockViewStatusR15(readinessR15,'fridge');return;}
  const fridgeAtRender=S.fridge,revisionAtRender=fridgeAtRender.revision;
  const items=fridgeVisibleItems().sort((a,b)=>a.name.localeCompare(b.name,'ru'));
- $('#view').innerHTML=`${appbar('Мой холодильник','Остатки для следующих рационов',{back:true})}<button class="btn primary wide" id="fridge-add-product">${ic('plus')} Добавить продукт</button>
+ $('#view').innerHTML=`${appbar('Мой холодильник',manual?'Остатки дома':'Остатки для следующих рационов',{back:true})}<button class="btn primary wide" id="fridge-add-product">${ic('plus')} Добавить продукт</button>
  <section class="panel gap" id="fridge-editor" hidden><h2 class="stock-form-title">Остаток продукта</h2><form id="fridge-form">
  <label>Продукт<input id="fridge-name" maxlength="100" autocomplete="off" required placeholder="Название продукта" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="fridge-results"></label><div class="stock-suggestions" id="fridge-results" role="listbox" aria-label="Продукты из каталога"></div>
  <div class="row2"><label>Сколько осталось<input id="fridge-amount" type="text" inputmode="decimal" maxlength="18" required placeholder="600"></label><label>Единица<select id="fridge-unit" required></select></label></div>
- <label id="fridge-fresh-label698"><input id="fridge-fresh698" type="checkbox"> Новая покупка сегодня (правильное хранение, без более короткого срока на упаковке; замороженное не размораживалось)</label>
+ <label id="fridge-fresh-label698"${manual?' hidden':''}><input id="fridge-fresh698" type="checkbox"${manual?' disabled':''}> Новая покупка сегодня (правильное хранение, без более короткого срока на упаковке; замороженное не размораживалось)</label>
  <p id="fridge-note" class="hint" aria-live="polite"></p><button class="linkbtn" id="fridge-actual-amount" type="button" hidden>Оставить фактическое количество</button><p id="fridge-error" role="alert"></p><button class="btn primary wide" type="submit">Сохранить остаток</button><button class="btn ghost wide" id="fridge-cancel" type="button">Отмена</button></form></section>
- ${weeklyStockNotice()}${readinessR15==='unavailable'?stockViewStatusR15(readinessR15,'fridge'):''}<section class="stock-list" aria-label="Продукты в холодильнике">${fridgeStockGroups(items,readinessR15==='ready')}</section><button class="btn ghost wide" id="fridge-freezer684" type="button">Морозилка ${ic('chev')}</button>`;
+ ${manual?'':weeklyStockNotice()}${readinessR15==='unavailable'?stockViewStatusR15(readinessR15,'fridge'):''}<section class="stock-list" aria-label="Продукты в холодильнике">${manual?selectionV2ManualFridgeRows(items):fridgeStockGroups(items,readinessR15==='ready')}</section><button class="btn ghost wide" id="fridge-freezer684" type="button">Морозилка ${ic('chev')}</button>${manual?'<button class="btn ghost wide" type="button" disabled>Разбор холодильника · пока недоступен</button>':''}`;
  let editing=null,selected=null;
  const name=$('#fridge-name'),unit=$('#fridge-unit'),results=$('#fridge-results'),amountInput=$('#fridge-amount'),err=$('#fridge-error');
  const note=$('#fridge-note'),actual=$('#fridge-actual-amount'),freshChoice698=$('#fridge-fresh698');let excess=null,override=null,submitting=false;
- const freshActive698=()=>!editing&&freshChoice698.checked===true&&fridgeFreshMode698?.owner===S&&fridgeFreshMode698.day===menuToday();
+ const freshActive698=()=>!manual&&!editing&&freshChoice698.checked===true&&fridgeFreshMode698?.owner===S&&fridgeFreshMode698.day===menuToday();
  // A checked stale box is a failed assertion, never permission to book today.
  const clearStaleFresh698=()=>{if(!formStillCurrent())return;freshChoice698.checked=false;fridgeFreshMode698=null;resetNotice();err.textContent='Подтвердите новую покупку ещё раз.';};
  const selectedFreshToken698=()=>{if(freshChoice698.checked!==true)return null;if(!freshActive698()){clearStaleFresh698();throw Error('Подтвердите новую покупку ещё раз.');}return fridgeFreshMode698;};
  const freshSelectionCurrent698=t=>{if(t!==null){if(!freshActive698()||fridgeFreshMode698!==t){clearStaleFresh698();return false;}return true;}return freshChoice698.checked!==true;};
- freshChoice698.onchange=()=>{fridgeFreshMode698=!editing&&freshChoice698.checked===true?Object.freeze({owner:S,day:menuToday()}):null;resetNotice();};
+ freshChoice698.onchange=()=>{fridgeFreshMode698=!manual&&!editing&&freshChoice698.checked===true?Object.freeze({owner:S,day:menuToday()}):null;resetNotice();};
  const formStillCurrent=()=>name===$('#fridge-name');
  const resetNotice=()=>{excess=null;override=null;note.textContent='';actual.hidden=true;};
  const currentProof=(q)=>!!q&&q.product===selected&&q.owner===S&&q.revision===S.fridge.revision&&q.day===menuToday()&&q.profile===fridgeInputProfile609()?.key&&q.freshMode698===freshActive698()&&freshChoice698.checked===q.freshMode698&&(q.freshToken698??null)===(freshActive698()?fridgeFreshMode698:null);
@@ -5536,7 +5613,7 @@ function viewFridge() {
  const highlightSuggestion=()=>{const options=[...results.querySelectorAll('[data-fridge-product]')];options.forEach((b,i)=>b.setAttribute('aria-selected',i===activeSuggestion?'true':'false'));if(activeSuggestion>=0){name.setAttribute('aria-activedescendant','fridge-option-'+suggestions[activeSuggestion].id);options[activeSuggestion]?.scrollIntoView?.({block:'nearest'});}else name.removeAttribute('aria-activedescendant');};
  const showResults=(allowEmpty=false)=>{selected=null;resetNotice();unit.innerHTML='';if(!allowEmpty&&!RacionStockIndex.norm(name.value)){results.innerHTML='';closeResults();return;}results.hidden=false;name.setAttribute('aria-expanded','true');activeSuggestion=-1;suggestions=RacionStockIndex.search(name.value,18);results.innerHTML=suggestions.length?suggestions.map(p=>`<div class="stock-suggestion" id="fridge-option-${esc(p.id)}" role="option" aria-selected="false" data-fridge-product="${esc(p.id)}"><span>${esc(p.name)}</span></div>`).join(''):'<p class="hint">Нет совпадений</p>';results.querySelectorAll('[data-fridge-product]').forEach(b=>b.onclick=()=>{setProduct(RacionStockIndex.byId.get(b.dataset.fridgeProduct));amountInput.focus();});};
  name.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeResults();return;}if(name.readOnly||!['ArrowDown','ArrowUp','Enter'].includes(e.key))return;if(e.key==='Enter'){if(results.hidden||!suggestions.length)return;e.preventDefault();const exact=RacionStockIndex.exactSelection(name.value),p=activeSuggestion>=0?suggestions[activeSuggestion]:exact&&!RacionStockIndex.archived.has(exact.id)&&suggestions.some(x=>x.id===exact.id)?exact:null;if(!p){err.textContent='Выберите продукт из списка';return;}setProduct(p);amountInput.focus();return;}e.preventDefault();if(results.hidden)showResults(true);if(!suggestions.length)return;activeSuggestion=e.key==='ArrowDown'?Math.min(suggestions.length-1,activeSuggestion+1):Math.max(0,activeSuggestion<0?suggestions.length-1:activeSuggestion-1);highlightSuggestion();};
- const open=(item=null)=>{editing=item;selected=null;resetNotice();freshChoice698.disabled=!!item;if(fridgeFreshMode698&&(fridgeFreshMode698.owner!==S||fridgeFreshMode698.day!==menuToday()))fridgeFreshMode698=null;freshChoice698.checked=!item&&fridgeFreshMode698?.owner===S&&fridgeFreshMode698.day===menuToday();$('#fridge-fresh-label698').hidden=!!item;$('#fridge-editor').hidden=false;name.readOnly=false;name.value='';amountInput.value='';err.textContent='';unit.innerHTML='';results.innerHTML='';results.hidden=true;
+ const open=(item=null)=>{editing=item;selected=null;resetNotice();if(manual)fridgeFreshMode698=null;freshChoice698.disabled=manual||!!item;if(fridgeFreshMode698&&(fridgeFreshMode698.owner!==S||fridgeFreshMode698.day!==menuToday()))fridgeFreshMode698=null;freshChoice698.checked=!manual&&!item&&fridgeFreshMode698?.owner===S&&fridgeFreshMode698.day===menuToday();$('#fridge-fresh-label698').hidden=manual||!!item;$('#fridge-editor').hidden=false;name.readOnly=false;name.value='';amountInput.value='';err.textContent='';unit.innerHTML='';results.innerHTML='';results.hidden=true;
  if(item){const p=stockIdentity(item),known=RacionStockIndex.byId.get(item.id);
  if(!p&&known&&!RacionStockIndex.compatible(item,known)&&!RacionStockIndex.archived.has(known.id)){setProduct(known);name.readOnly=true;amountInput.value='';note.textContent='У старого остатка другая единица. Введите фактическое количество в правильной единице.';amountInput.focus();return;}
  if(p){setProduct(p);name.readOnly=true;}else{name.value=item.name;showResults();}
@@ -5545,18 +5622,19 @@ function viewFridge() {
  };
  $('#fridge-add-product').onclick=()=>open();name.oninput=()=>showResults();const freezer=$('#fridge-freezer684');freezer.onclick=()=>openFreezer684(freezer);
  $('#fridge-form').onsubmit=async e=>{e.preventDefault();if(submitting)return;submitting=true;try{
-  const owner=S,p=selected,form=$('#fridge-form'),edit=editing,raw=amountInput.value,revision=S.fridge.revision,day=menuToday(),profile=fridgeInputProfile609()?.key;if(!p||name.value!==p.name||RacionStockIndex.byId.get(p.id)!==p||(RacionStockIndex.archived.has(p.id)&&(!editing||stockIdentity(editing)?.id!==p.id)))throw Error('Выберите продукт из списка');
+  const owner=S,p=selected,form=$('#fridge-form'),edit=editing,raw=amountInput.value,revision=S.fridge.revision,day=menuToday(),profile=manual?null:fridgeInputProfile609()?.key;if(!p||name.value!==p.name||RacionStockIndex.byId.get(p.id)!==p||(RacionStockIndex.archived.has(p.id)&&(!editing||stockIdentity(editing)?.id!==p.id)))throw Error('Выберите продукт из списка');
   const u=unit.value,allowedUnits=p.unit==='ml'?['ml','l']:p.unit==='pcs'?['pcs','g','kg']:p.unit==='g'?['g','kg']:[];if(!allowedUnits.includes(u)||u==='pcs'&&(!Number.isFinite(p.pcs_g)||p.pcs_g<=0))throw Error('Выберите единицу измерения');
   const rawAmount=amountInput.value.trim().replace(',','.');if(!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(rawAmount)||!Number.isFinite(+rawAmount)||+rawAmount<0||+rawAmount>1000000)throw Error('Укажите количество от 0 до 1 000 000');
   if(u==='pcs'&&!Number.isInteger(+rawAmount))throw Error('Укажите целое число штук или граммы.');
   const freshToken698=selectedFreshToken698(),freshMode698=freshToken698!==null,amount=RacionPantry.toBase(rawAmount,u,p),acquiredDay=freshMode698?weekDayNumber(freshToken698.day):null;
-  const current=()=>freshSelectionCurrent698(freshToken698)&&owner===S&&form===$('#fridge-form')&&edit===editing&&p===selected&&name.value===p.name&&raw===amountInput.value&&u===unit.value&&revision===S.fridge.revision&&day===menuToday()&&profile===fridgeInputProfile609()?.key;
+  const current=()=>freshSelectionCurrent698(freshToken698)&&owner===S&&form===$('#fridge-form')&&edit===editing&&p===selected&&name.value===p.name&&raw===amountInput.value&&u===unit.value&&revision===S.fridge.revision&&day===menuToday()&&selectionV2OrdinarySurface()===manual&&(manual||profile===fridgeInputProfile609()?.key);
   // Re-check the actual current input before commit after all asynchronous imports.
   if(excess&&amountInput.value===excess.value&&unit.value===excess.unit&&!sameInput(excess)){amountInput.value=excess.originalRaw;unit.value=excess.originalUnit;resetNotice();note.textContent='Количество будет проверено заново.';return;}
-  if(!sameInput(override)&&!sameInput(excess)&&(!editing||stockIdentity(editing)?.id===p.id)){
+  if(!manual&&!sameInput(override)&&!sameInput(excess)&&(!editing||stockIdentity(editing)?.id===p.id)){
    const bound=await fridgeInputLimit609(p,raw,u,acquiredDay);if(!current())return;const c=fridgeInputClamp609(raw,u,p,bound);
    if(c){const q={...c,product:p,owner,revision,day,profile,freshMode698,freshToken698};amountInput.value=c.value;unit.value=c.unit;excess=q;actual.hidden=false;const maximumLabel=fridgeInputLimitLabel654(c);note.textContent=(maximumLabel?(bound.jointLimited609?'С учётом остальных остатков максимум для подбора — ':'Для рациона семьи максимум ')+maximumLabel+'.':'Количество скорректировано.')+' Если у вас больше, сохраните фактическое количество.';return;}
   }
+  if(manual){if(!current())return;await verifiedMutation(()=>{if(!current())throw Error('Остаток изменился. Проверьте количество.');S.fridge=selectionV2ManualStockPut(S.fridge,RacionStockIndex,p,amount,{editing:edit,eventId:crypto.randomUUID()});syncFridgeHome();return true;});render();return;}
   await weeklyImports();if(!current())return;
   const cat=stockIdentityCatalog(),today=weekDayNumber(menuToday()),canonical=RacionStockIndex.canonicalize(S.fridge).fridge,ledger=weeklyModules.readWeeklyPantry(canonical,cat,today),lots=ledger.lots.filter(l=>l.id===p.id),existing=lots.reduce((a,l)=>a+l.g,0);
   if(freshMode698&&!(amount>existing+1e-5))throw Error('Для новой покупки укажите общий остаток после добавления. Чтобы изменить старый остаток, откройте его карточку.');
@@ -5574,7 +5652,7 @@ function viewFridge() {
  $('#fridge-cancel').onclick=()=>{fridgeFreshMode698=null;render();};
  document.querySelectorAll('[data-stock-edit]').forEach(b=>b.onclick=()=>open(items[+b.dataset.stockEdit]));
  document.querySelectorAll('[data-stock-pack]').forEach(b=>b.onclick=()=>packageSheet(items[+b.dataset.stockPack]));document.querySelectorAll('[data-stock-storage]').forEach(b=>b.onclick=()=>weeklyStorageSheet(items[+b.dataset.stockStorage]));
- document.querySelectorAll('[data-stock-remove]').forEach(b=>b.onclick=async()=>{try{const item=items[+b.dataset.stockRemove];if(!item)throw Error('Продукт уже удалён.');await weeklyImports();await verifiedMutation(()=>{if(S.fridge!==fridgeAtRender||S.fridge.revision!==revisionAtRender)throw Error('Остатки изменились. Повторите удаление.');weeklyManualPut(item,0);syncFridgeHome();return true;});render();}catch(e){if(S.fridge!==fridgeAtRender||S.fridge.revision!==revisionAtRender)render();toast(e.message);}});
+ document.querySelectorAll('[data-stock-remove]').forEach(b=>b.onclick=async()=>{try{const item=items[+b.dataset.stockRemove];if(!item)throw Error('Продукт уже удалён.');if(!manual)await weeklyImports();await verifiedMutation(()=>{if(S.fridge!==fridgeAtRender||S.fridge.revision!==revisionAtRender||selectionV2OrdinarySurface()!==manual)throw Error('Остатки изменились. Повторите удаление.');if(manual){const p=stockIdentity(item);S.fridge=selectionV2ManualStockPut(S.fridge,RacionStockIndex,p,0,{editing:item,eventId:crypto.randomUUID()});}else weeklyManualPut(item,0);syncFridgeHome();return true;});render();}catch(e){if(S.fridge!==fridgeAtRender||S.fridge.revision!==revisionAtRender)render();toast(e.message);}});
 }
 
 function selectedPriceStore() { const id=activeShopStore();return {id,name:SHOP_NETWORKS[id].name}; }
@@ -5691,6 +5769,7 @@ function toggleDishLike(d){const index=S.marks.like.indexOf(d.name);if(index>=0)
 function canRemovePrice(day,slot){if(currentWeekly())return false;const sl=S.plan?.days[day]?.slots[slot];if(!sl||sl.status||sl.leftover||S.shop.bought[dayDate(day)])return false;const next=S.plan.days[day+1]?.slots[slot];return !(next?.leftover&&next.dish.id===sl.dish.id&&(next.status||S.shop.bought[dayDate(day+1)]));}
 function removePriceMeal(day,slot){if(!canRemovePrice(day,slot))return;const plan=S.plan,old=plan.days[day].slots[slot];sheet(`<h2>Убрать блюдо?</h2><p>${esc(old.dish.name)}</p><p class="hint">Блюдо исчезнет из меню и расчёта покупок. Его можно будет подобрать снова.</p><div class="actions two"><button class="btn ghost" id="price-remove-cancel">Оставить</button><button class="btn primary" id="price-remove-confirm">Убрать</button></div>`,root=>{root.querySelector('#price-remove-cancel').onclick=closeSheet;root.querySelector('#price-remove-confirm').onclick=()=>{if(S.plan!==plan||plan.days[day].slots[slot]!==old||!canRemovePrice(day,slot)){closeSheet();return;}const next=plan.days[day+1]?.slots[slot];plan.days[day].slots[slot]=null;if(next?.leftover&&next.dish.id===old.dish.id)plan.days[day+1].slots[slot]=null;S.shop.checked={};feedback(old.dish,'skip');save();closeSheet();render();};});}
 function viewPrices() {
+  if(selectionV2OrdinarySurface())return selectionV2OrdinaryShopping($('#view'),'prices');
   if(S.plan?.selectionVersion===2)return selectionV2ShoppingView('prices');
   const meals=priceMeals(),store=selectedPriceStore();
   $('#view').innerHTML=`${appbar('Цены рациона',store.name+' · ориентировочно',{back:true})}<p class="hint price-intro">Цены на семью · ориентировочно</p><div class="price-meals">${meals.length?meals.map(({day,slot,sl,price})=>`<article class="price-meal"><button class="price-open" data-price-open="${day}:${slot}" aria-label="Открыть ${esc(sl.dish.name)}">${dishVisual(sl.dish,'price-photo')}<span class="price-info"><small>${esc(fmtDates([day],true))} · ${pattern()[slot][1]}</small><h2>${esc(sl.dish.name)}</h2><b>≈ ${r0(price)} ₽</b></span></button><div class="price-actions"><button class="price-side" data-price-remove="${day}:${slot}" aria-label="Убрать ${esc(sl.dish.name)} из рациона"${canRemovePrice(day,slot)?'':' disabled'}>${ic('remove')}</button><button class="btn ghost price-replace" data-price-replace="${day}:${slot}"${currentWeekly()||sl.status||sl.leftover||S.shop.bought[addDays(S.plan.start,day)]||Object.values(S.settings.medical).some(Boolean)?' disabled':''}>${currentWeekly()?'Единая неделя':sl.leftover?'Повтор блюда':S.shop.bought[addDays(S.plan.start,day)]?'Уже закуплено':'Заменить блюдо'}</button><button class="price-side price-heart" data-price-like="${day}:${slot}" aria-label="Нравится ${esc(sl.dish.name)}" aria-pressed="${S.marks.like.includes(sl.dish.name)}">${ic('heart')}</button></div></article>`).join(''):'<div class="empty"><h2>Рацион ещё не собран</h2></div>'}</div><p id="price-message" role="status" aria-live="polite"></p>`;
@@ -5739,6 +5818,7 @@ function renderWeeklyShoppingReadinessR15(v,entry){
  return true;
 }
 function viewShop(){
+  if(selectionV2OrdinarySurface())return selectionV2OrdinaryShopping($('#view'),'shop');
   if(S.plan?.selectionVersion===2)return selectionV2ShoppingView('shop');
  if(renderWeeklyShoppingReadinessR15($('#view'),true))return;
  const days=S.plan?shopDays().sel:[],list=S.plan?shopList(days):[],total=list.reduce((sum,x)=>sum+(x.has?0:x.price||0),0),budget=S.collect.budget;
@@ -5749,6 +5829,7 @@ function viewShop(){
  bindStore();bindFridge();$('#s-prices').onclick=()=>{S.ui.tab='prices';save();render();};$('#shop-budget').onclick=budgetPage;$('#open-shopping-list').onclick=()=>{S.ui.tab='shopping-list';save();render();};
 }
 function viewShoppingList() {
+  if(selectionV2OrdinarySurface())return selectionV2OrdinaryShopping($('#view'),'shopping-list');
   if(S.plan?.selectionVersion===2)return selectionV2ShoppingView('shopping-list');
   const v = $('#view');
   if(renderWeeklyShoppingReadinessR15(v,false))return;
