@@ -3106,11 +3106,33 @@ function selectionV2Estimates(state){
  try{return SELECTION_V2_CANDIDATE&&typeof selectionV2Adapter?.tierEstimates==='function'?selectionV2Adapter.tierEstimates(state):null;}catch{return null;}
 }
 function selectionV2FamilyMax(state=S){return selectionV2OrdinarySurface(state)?5:8;}
-// Estimate only the actual form context; provider's approved local anchor proof may be absent.
+// Approved policy map 55d13ace...: approximate product-category preference only.
+// Not a market price, actual weekly cost, clinical estimate, cap, or catalog value.
+function selectionV2RegistrationAnchors(state){
+ const p=selectionV2Draft(state),n=state.people?.length;
+ if(!SELECTION_V2_CANDIDATE||selectionV2ActivePlan(state)||!selectionV2Safety(state,p).ok||!Number.isInteger(n)||n<1||n>5||![3,4].includes(p.meals))return null;
+ const approved=selectionV2Estimates(state);
+ if(selectionV2NearestTier(1,approved)!==null)return {kind:'reviewed',amounts:approved};
+ const mealHundredths=235+(p.meals===4?20:0),main={economy:200,basic:500,premium:850,vip:1500};
+ return {kind:'preference',amounts:Object.fromEntries(Object.entries(main).map(([k,v])=>[k,Math.round(v*7*n*mealHundredths/100)]))};
+}
+function selectionV2FormContextKey(state,root,budget){
+ const val=id=>root.querySelector('#'+id)?.value;
+ // Current roster/targets can change a reviewed anchor; the fallback itself
+ // uses count only. Never include the provisional tier in its own context.
+ return JSON.stringify([budget,Number(val('sel2-meals')),val('sel2-style'),val('sel2-allergen'),state.people.map(p=>[p.id,p.sex,p.age,p.height,p.weight,p.work,p.trN,p.trMin,p.sport,p.goal]),state.settings.norms]);
+}
 function selectionV2FormEstimate(state,root,budget){
  const p=selectionV2Draft(state),val=id=>root.querySelector('#'+id)?.value,tier=val('sel2-tier');
  const draft={...p,meals:Number(val('sel2-meals')),cuisine:val('sel2-style'),allergen:val('sel2-allergen'),priceTier:sel2match(SEL2_TIERS,tier)?tier:p.priceTier,priceMode:'manual',budgetReference:budget};
- return selectionV2Estimates({...state,settings:{...state.settings,selectionV2:draft}});
+ const context={...state,settings:{...state.settings,selectionV2:draft}};
+ return {key:selectionV2FormContextKey(state,root,budget),anchor:selectionV2RegistrationAnchors(context)};
+}
+function selectionV2RememberSuggestion(tier,estimate,value){
+ tier.value=value;tier.dataset.sel2TierMode='auto';tier.dataset.sel2SuggestionKey=estimate.key;tier.dataset.sel2SuggestedTier=value;tier.dataset.sel2SuggestionKind=estimate.anchor.kind;
+}
+function selectionV2ClearSuggestion(tier){
+ tier.dataset.sel2TierMode='unselected';delete tier.dataset.sel2SuggestionKey;delete tier.dataset.sel2SuggestedTier;delete tier.dataset.sel2SuggestionKind;
 }
 function selectionV2ActivePlan(state){const p=state?.plan;return p?.selectionVersion===2||!!(Array.isArray(p?.days)&&p.days.some(d=>Array.isArray(d?.slots)&&d.slots.some(Boolean)));}
 function selectionV2Form(state,{onboarding=false,locked=false}={}){
@@ -3121,7 +3143,7 @@ function selectionV2Form(state,{onboarding=false,locked=false}={}){
   <label class="field"><span><em>Приёмов пищи в день</em><select id="sel2-meals"${disable}>${opt([[3,'3'],[4,'4']],displayMeals)}</select></span></label>
   <label class="field"><span><em>Кухня</em><select id="sel2-style"${disable}>${opt(SEL2_STYLES,p.cuisine)}</select></span></label>
   <label class="field"><span><em>Аллергия в семье</em><select id="sel2-allergen"${disable}>${SEL2_GROUPS.map(([k,t])=>`<option value="${k}"${p.allergen===k?' selected':''}${legacy.ok&&legacy.allergen!=='none'&&k!==legacy.allergen?' disabled':''}>${esc(t)}</option>`).join('')}</select></span></label>
-  ${onboarding?`<label class="field"><span><em>Примерный бюджет на неделю, ₽ (необязательно)</em><input id="sel2-budget" type="number" inputmode="numeric" min="0" max="500000" step="1" value="${p.budgetReference??''}"${disable}></span></label><p class="hint">${selectionV2Estimates(state)?'Ориентир поможет выбрать уровень стоимости.':'Ориентир сохранится. Уровень выберите вручную.'}</p>`:''}
+  ${onboarding?`<label class="field"><span><em>Примерный бюджет на неделю, ₽ (необязательно)</em><input id="sel2-budget" type="number" inputmode="numeric" min="0" max="500000" step="1" value="${p.budgetReference??''}"${disable}></span></label><p class="hint">Ориентир поможет предложить примерный уровень, а не цену покупок.</p>`:''}
   <label class="field"><span><em>Уровень стоимости</em><select id="sel2-tier"${disable}><option value="" disabled${displayTier===''?' selected':''}>Выберите уровень</option>${opt(SEL2_TIERS,displayTier)}</select></span></label>
   <p class="hint">Поддерживается одна аллергическая группа. При иных или нескольких аллергиях, либо если вам назначено особое питание, новый подбор не подходит.</p>
   ${!safe.ok?`<p class="warn box" role="alert">${esc(selectionV2Message(safe.reason))}</p>`:''}
@@ -3145,11 +3167,16 @@ function selectionV2ReadForm(state,root,onboarding){
   // Provisional automatic choices are requalified against today's actual form
   // context immediately before save. A deliberate manual choice is not re-priced.
   if(mode==='auto'){
-   const suggested=selectionV2NearestTier(budget,selectionV2FormEstimate(state,root,budget));
-   if(!suggested){tierEl.value='';tierEl.dataset.sel2TierMode='unselected';return {ok:false,reason:'price_reference_unavailable'};}
-   tier=suggested;tierEl.value=suggested;
+   const key=selectionV2FormContextKey(state,root,budget);
+   if(tierEl.dataset.sel2SuggestionKey!==key||tierEl.dataset.sel2SuggestedTier!==tier||!sel2match(SEL2_TIERS,tier)){
+    const estimate=selectionV2FormEstimate(state,root,budget),suggested=selectionV2NearestTier(budget,estimate.anchor?.amounts);
+    if(!suggested){tierEl.value='';selectionV2ClearSuggestion(tierEl);return {ok:false,reason:'price_reference_unavailable'};}
+    tier=suggested;selectionV2RememberSuggestion(tierEl,estimate,tier);
+   }
+   // Same context: preserve the visible provisional choice, even if a local
+   // reviewed anchor becomes available late. No background category changes.
   }else if(budget!==draft.budgetReference&&budget!==null&&handled!==selectionV2BudgetKey(budget)){
-   const suggested=selectionV2NearestTier(budget,selectionV2FormEstimate(state,root,budget));if(suggested){tier=suggested;if(tierEl){tierEl.value=suggested;tierEl.dataset.sel2TierMode='auto';}}
+   const estimate=selectionV2FormEstimate(state,root,budget),suggested=selectionV2NearestTier(budget,estimate.anchor?.amounts);if(suggested){tier=suggested;if(tierEl)selectionV2RememberSuggestion(tierEl,estimate,tier);}
   }
  }
  if(!sel2match(SEL2_TIERS,tier))return {ok:false,reason:'tier_required'};
@@ -3164,18 +3191,18 @@ function selectionV2BindTier(root,onboarding=false,state=S){
  tier.dataset.sel2BudgetHandled=selectionV2BudgetKey(last);
  tier.dataset.sel2TierMode=sel2match(SEL2_TIERS,tier.value)?'manual':'unselected';
  const suggest=(reference,clearProvisional)=>{
-  const inferred=reference===null?null:selectionV2NearestTier(reference,selectionV2FormEstimate(state,root,reference));
-  if(inferred){tier.value=inferred;tier.dataset.sel2TierMode='auto';}
-  else if(clearProvisional||tier.dataset.sel2TierMode==='auto'){tier.value='';tier.dataset.sel2TierMode='unselected';}
+  const estimate=reference===null?null:selectionV2FormEstimate(state,root,reference),inferred=estimate?selectionV2NearestTier(reference,estimate.anchor?.amounts):null;
+  if(inferred)selectionV2RememberSuggestion(tier,estimate,inferred);
+  else if(clearProvisional||tier.dataset.sel2TierMode==='auto'){tier.value='';selectionV2ClearSuggestion(tier);}
  };
  budget.onchange=()=>{
   const parsed=selectionV2BudgetInput(budget.value);if(!parsed.ok||parsed.value===last)return;
   last=parsed.value;suggest(last,false);tier.dataset.sel2BudgetHandled=selectionV2BudgetKey(last);
  };
- tier.onchange=()=>{tier.dataset.sel2TierMode=sel2match(SEL2_TIERS,tier.value)?'manual':'unselected';const parsed=selectionV2BudgetInput(budget.value);if(parsed.ok){last=parsed.value;tier.dataset.sel2BudgetHandled=selectionV2BudgetKey(last);}};
+ tier.onchange=()=>{selectionV2ClearSuggestion(tier);tier.dataset.sel2TierMode=sel2match(SEL2_TIERS,tier.value)?'manual':'unselected';const parsed=selectionV2BudgetInput(budget.value);if(parsed.ok){last=parsed.value;tier.dataset.sel2BudgetHandled=selectionV2BudgetKey(last);}};
  for(const id of ['sel2-meals','sel2-style','sel2-allergen']){
   const control=root.querySelector('#'+id);if(!control)continue;
-  control.onchange=()=>{if(tier.dataset.sel2TierMode!=='auto')return;const parsed=selectionV2BudgetInput(budget.value);if(!parsed.ok){tier.value='';tier.dataset.sel2TierMode='unselected';return;}last=parsed.value;suggest(last,true);tier.dataset.sel2BudgetHandled=selectionV2BudgetKey(last);};
+  control.onchange=()=>{if(tier.dataset.sel2TierMode!=='auto')return;const parsed=selectionV2BudgetInput(budget.value);if(!parsed.ok){tier.value='';selectionV2ClearSuggestion(tier);return;}last=parsed.value;suggest(last,true);tier.dataset.sel2BudgetHandled=selectionV2BudgetKey(last);};
  }
 }
 function selectionV2OnboardStep(){
