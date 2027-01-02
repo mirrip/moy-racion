@@ -1,0 +1,21 @@
+import {createPackIndex,selectWeek,validateAdaptation,proportionalPortionAdapter} from './pack-selector.mjs';
+import {boundedRolePortionAdapter} from './bounded-role-adapter.mjs';
+const src='SYNTHETIC_ONLY';
+const roles=['breakfast','lunch','dinner'];
+const food=(id,p,c,fe=1)=>({id,allergensComplete:true,allergenGroups:[],allergenSource:src,nutrients:[['kcal','kcal',100],['p','g',p],['f','g',5],['c','g',c],['fe','mg',fe]].map(([id,unit,valuePer100g])=>({id,unit,valuePer100g,source:src}))});
+const products=[food('b',25,5),food('l',2,20),food('d',2,20)];
+const recipes=roles.map((role,i)=>({id:role,role,title:role,activeMinutes:10,totalMinutes:20,servingGrams:100,ingredients:[{productId:products[i].id,grams:100}],steps:['Fixture only'],catalog:'standard',qualityReviewId:src,portionScale:{min:.75,max:1.3}}));
+const packs=[{id:'one',tier:'economy',style:'classic',mealsPerDay:3,allergy:'none',weekReviewId:src,days:Array.from({length:7},(_,i)=>({day:i+1,meals:roles.map(role=>({role,recipeId:role}))}))}];
+const profile={mealsPerDay:3,allergy:'none',style:'classic',eligibilityReviewed:true,legacyRestrictions:[],requiresSpecialDiet:false,members:[{id:'m',requirementsComplete:true,requiresSpecialDiet:false,allergyGroups:[],requirementsSource:src,energyTargetKcal:300,energyTargetSource:src,limits:[{period:'week',id:'kcal',unit:'kcal',min:2037,max:2163},{period:'week',id:'p',unit:'g',min:140,max:182},{period:'week',id:'f',unit:'g',min:75,max:140},{period:'week',id:'c',unit:'g',min:210,max:400}]}]};
+let n=0;function assert(v){if(!v)throw Error('assert '+n);n++}
+const idx=createPackIndex({products,recipes,packs}),pack=idx.getPack('one'),pick=(index=idx,q=profile,adapter=boundedRolePortionAdapter)=>selectWeek(index,{profile:q,manualTier:'economy',portionAdapter:(p,pr)=>adapter(index,p,pr)});
+assert(!pick(idx,profile,proportionalPortionAdapter).ok);
+let out=pick();assert(out.ok);assert(out.people[0].days[0].meals[0].scale<1);assert(out.people[0].days[0].meals[1].scale>1);
+assert(JSON.stringify(out)===JSON.stringify(pick()));
+assert(validateAdaptation(idx,pack,profile,boundedRolePortionAdapter(idx,pack,profile)).ok);
+const bad={...profile,members:[{...profile.members[0],energyTargetKcal:700}]};assert(!pick(idx,bad).ok);
+const unknown=createPackIndex({products:[{...products[0],nutrients:products[0].nutrients.map(n=>n.id==='p'?{...n,valuePer100g:null}:n)},...products.slice(1)],recipes,packs});assert(!pick(unknown).ok);
+const tight=createPackIndex({products,recipes:recipes.map(r=>({...r,portionScale:{min:1,max:1}})),packs});assert(!pick(tight).ok);
+const second={...profile.members[0],id:'m2',energyTargetKcal:315,limits:profile.members[0].limits.map(l=>l.id==='kcal'?{...l,min:2100,max:2300}:l.id==='p'?{...l,max:195}:l)};
+let both=pick(idx,{...profile,members:[profile.members[0],second]});assert(both.ok);assert(both.people.length===2);assert(both.people[0].days[0].meals[0].scale!==both.people[1].days[0].meals[0].scale);
+const start=performance.now();for(let i=0;i<200;i++)if(!pick().ok)throw Error('benchmark failure');console.log(JSON.stringify({assertions:n,calls:200,elapsedMs:performance.now()-start}));
