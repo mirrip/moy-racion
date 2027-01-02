@@ -216,6 +216,27 @@ globalThis.RacionAtelier=(()=>{
  });
  return {raw,mode,rows,normLabel,normDescription};
 }
+ // V727: graph choices only. Stable split by the actual rendered series colors.
+ // Each immutable render snapshot has its own cache, reused by local chart selection.
+ const dynamicsRenderSeries727=new WeakMap();
+ function dynamicsCachedSeries727(visible,scope,id){
+  const cache=dynamicsRenderSeries727.get(visible)?.get(scope);
+  if(!cache)return dynamicsSeries720(visible,scope,id);
+  if(!cache.has(id))cache.set(id,dynamicsSeries720(visible,scope,id));
+  return cache.get(id);
+ }
+ function dynamicsOrderedChoices727(visible,scope){
+  const choices=dynamicsOptions720(scope),byScope=dynamicsRenderSeries727.get(visible)||new Map();
+  dynamicsRenderSeries727.set(visible,byScope);byScope.set(scope,new Map());
+  if(!visible.length)return choices;
+  const front=[],gray=[];
+  for(const choice of choices){
+   if(choice.id==='all'){front.push(choice);continue;}
+   const rows=dynamicsCachedSeries727(visible,scope,choice.id).rows;
+   (rows.length&&rows.every(row=>row.color==='gray')?gray:front).push(choice);
+  }
+  return front.concat(gray);
+ }
  function dynamicsPercentText724(value,upper){
  if(upper&&(!Number.isFinite(value)||(value>100+1e-8&&Math.round(value)<=100)))return '>100%';
  if(!upper&&value<25&&Math.round(value)>=25)return '<25%';
@@ -254,7 +275,7 @@ globalThis.RacionAtelier=(()=>{
   };
   const grid671='<div class="analytics-chart-grid671" aria-hidden="true">'+[90,75,50,25,15].map(p=>'<div class="analytics-grid-line671" style="--analytics-grid-top671:'+(100-p)+'%"><span>'+p+'%</span><span>'+p+'%</span></div>').join('')+'</div>';
   const trend=function(scope,label){
- const choices=dynamicsOptions720(scope),state=dynamics720?.[scope],selectedId=choices.some(x=>x.id===state?.id)?state.id:'all',series=dynamicsSeries720(visible,scope,selectedId),raw=series.raw;
+ const choices=dynamicsOrderedChoices727(visible,scope),state=dynamics720?.[scope],selectedId=choices.some(x=>x.id===state?.id)?state.id:'all',series=dynamicsCachedSeries727(visible,scope,selectedId),raw=series.raw;
  const bars=visible.map(({start:date,end:last},i)=>{
   const progress=series.rows[i],p=progress.p,description=`${date} — ${last}: ${progress.text}`;
   return `<div class="trend-column analytics-week-point664" role="img" tabindex="0" data-trend-date="${esc(date)}" data-dynamics-open720="${esc(scope)}" data-trend-state="${p==null?'unknown':p===0?'zero':'rated'}" data-trend-color720="${progress.color}" aria-label="${esc(description)}" title="${esc(description)}"><span class="trend-track" aria-hidden="true"><i style="height:${p==null?0:Math.min(100,Math.max(0,p))}%"></i></span><span class="analytics-trend-date671" aria-hidden="true">${esc(dateLabel671(date,last))}</span></div>`;
@@ -274,5 +295,5 @@ globalThis.RacionAtelier=(()=>{
   }).join('')}</div>`;
  }
  function reports(){return `<section class="reports-hero"><p class="eyebrow">Личное пространство</p><h2>Больше понимания.<br>Больше заботы.</h2><p>Разборы вашего рациона —<br>в одном спокойном месте.</p></section><section class="report-empty"><span class="report-emblem">${art('stream')}</span><p class="eyebrow">Ваши отчёты</p><h3>История начинается с вас</h3><p>Персональных разборов пока нет. Уже сейчас можно посмотреть состав собранного меню в аналитике.</p><button class="btn primary wide" id="reports-analytics">Открыть аналитику ${art('chev')}</button><details><summary>Как появятся персональные разборы</summary><p>Здесь планируется чат с отчётами по вашему запросу. Сервис разборов и лимиты обращений ещё не подключены.</p></details></section>`;}
- return {icons,art,artCatalog,componentArt,componentMark,sourceFoods,foodSources,stateFor,referenceRating689DisplayR1,ringRating717,referenceCounts689DisplayR1,inScope,cookingActions,cookingMatches,cookingGuide,cookingStep,categories,counts,overview,analyticsWeeks664,analyticsOverview664,analyticsGroups664,analyticsRingDetail665,visualProgress671,dynamicsOptions720,dynamicsSeries720,analyticsRingSegments722,reports};
+ return {icons,art,artCatalog,componentArt,componentMark,sourceFoods,foodSources,stateFor,referenceRating689DisplayR1,ringRating717,referenceCounts689DisplayR1,inScope,cookingActions,cookingMatches,cookingGuide,cookingStep,categories,counts,overview,analyticsWeeks664,analyticsOverview664,analyticsGroups664,analyticsRingDetail665,visualProgress671,dynamicsOptions720,dynamicsSeries720:dynamicsCachedSeries727,analyticsRingSegments722,reports};
 })();
