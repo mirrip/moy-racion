@@ -81,6 +81,53 @@ const V578_COLLECTION=true;
 const SELECTION_V2_CANDIDATE=false;
 let selectionV2Adapter=null;
 
+/* Candidate-only inline measured salad preview; no accepted-plan edits. */
+const SELECTION_V2_DRESSING_CANDIDATE=false;
+let selectionV2DressingPending=null;
+function selectionV2DressingExtension(prepared){
+ const names=['dressingPolicy','dressingGroups','dressingVariantRecipes','verifyTrustedPolicy'],record=prepared&&typeof prepared==='object'?prepared:{};
+ // Optional extension must be wholly omitted. Null/undefined own properties
+ // (and inherited extension fields) are malformed, never a silent plain fallback.
+ if(names.some(k=>k in record&&!Object.hasOwn(record,k)))return {ok:false,code:'dressing_incomplete'};
+ const supplied=names.filter(k=>Object.hasOwn(record,k));
+ if(supplied.length===0)return {ok:true,present:false};
+ if(supplied.length!==names.length||names.some(k=>record[k]===null||record[k]===undefined)||typeof record.verifyTrustedPolicy!=='function')return {ok:false,code:'dressing_incomplete'};
+ if(!SELECTION_V2_DRESSING_CANDIDATE)return {ok:false,code:'dressing_disabled'};
+ return {ok:true,present:true};
+}
+function selectionV2DressingLive(p){
+ try{return !!p&&p===selectionV2DressingPending&&SELECTION_V2_CANDIDATE&&SELECTION_V2_DRESSING_CANDIDATE&&durableStateReadable&&v2ArchiveReady()&&S.ui.tab==='collect'&&p.owner===S&&p.live();}catch{return false;}
+}
+function selectionV2FinishDressing(p,result,repaint=false){
+ if(!p||selectionV2DressingPending!==p)return false;
+ selectionV2DressingPending=null;
+ if(!result?.ok)p.preview.cancel();
+ p.resolve(result?.ok?result:{ok:false,cancelled:true});
+ if(repaint)render();return true;
+}
+function selectionV2CheckDressing(){
+ const p=selectionV2DressingPending;if(p&&!selectionV2DressingLive(p))selectionV2FinishDressing(p,{ok:false},false);
+}
+function selectionV2ShowDressing(preview,live){
+ if(!SELECTION_V2_CANDIDATE||!SELECTION_V2_DRESSING_CANDIDATE||S.ui.tab!=='collect'||selectionV2DressingPending||!live()){preview.cancel();return Promise.resolve({ok:false,cancelled:true});}
+ return new Promise(resolve=>{
+  const p={owner:S,preview,live,resolve,host:null};selectionV2DressingPending=p;
+  try{render();if(selectionV2DressingPending===p&&!p.host?.isConnected)selectionV2FinishDressing(p,{ok:false},false);}catch{selectionV2FinishDressing(p,{ok:false},false);}
+ });
+}
+function selectionV2RenderDressing(v){
+ const p=selectionV2DressingPending;if(!p)return false;
+ if(!selectionV2DressingLive(p)){selectionV2FinishDressing(p,{ok:false},false);return false;}
+ if(p.host?.isConnected&&v.contains(p.host))return true;
+ try{
+  v.innerHTML=appbar('Ваша неделя','Подбор')+'<div id="sel2-dressing-preview"></div>';
+  p.host=v.querySelector('#sel2-dressing-preview');
+  p.preview.mount(p.host,{onConfirm:out=>{if(!selectionV2DressingLive(p)){selectionV2FinishDressing(p,{ok:false},true);return;}selectionV2FinishDressing(p,out,false);},onCancel:()=>selectionV2FinishDressing(p,{ok:false},true)});
+  return true;
+ }catch{selectionV2FinishDressing(p,{ok:false},false);return false;}
+}
+
+
 /* Reader-first archive candidate. Reader supports older compact states on rollback;
    writing compact new weeks remains a separate disabled capability. */
 const SELECTION_V2_ARCHIVE_WRITE_CANDIDATE=false;
@@ -2795,6 +2842,7 @@ function syncAnalyticsNavigation724(scope,score=false){
 }
 function render() {
   if(verifiedBusy)return;
+  selectionV2CheckDressing();
   if(v2ArchiveHold||!v2ArchiveReady()){$('#nav').hidden=true;$('#view').innerHTML='<section class="panel warn" role="alert"><p>Локальная история не подтверждена. Данные не удалены. Обновите страницу.</p></section>';return;}
   resetBottomNavScroll.run?.setEndOnly?.(null);
   if(S.ui.tab!=='analytics'||!['analytics-macro','analytics-micro'].includes(S.ui.set)||S.feed?.active)analyticsRingSession721(null);
@@ -3107,6 +3155,7 @@ function selectionV2CloseableHeld(p=S.plan){
 }
 
 function viewCollectV2(){
+ if(selectionV2RenderDressing($('#view')))return;
  const due=selectionV2CloseableHeld(),legacyDue=selectionV2LegacyCloseable();const profile=S.settings.selectionV2,q=selectionV2Request(S,selectionV2Estimates(S)),active=!!S.plan,tier=q.ok?SEL2_TIERS.find(([k])=>k===q.request.tier)?.[1]:'';
  $('#view').innerHTML=appbar('Ваша неделя','Подбор')+`<div class="collect-summary"><span><b>7 дней</b><small>${q.ok?q.request.meals+' приёмов в день':'Настройте рацион'}</small></span><span><b>${esc(tier||'—')}</b><small>Уровень стоимости</small></span></div>${!q.ok&&profile?'<p class="hint">'+esc(selectionV2Message(q.reason))+'</p>':''}${active?'<p class="hint">Текущий рацион сохранён. Сначала завершите его.</p>':''}<section class="collect-setup"><button class="btn ghost wide" id="c-pack-settings">Настройки подбора</button><button class="btn primary wide big" id="c-auto"${active||!!autoRun||!!verifiedBusy?' disabled':''}>Собрать неделю</button>${due?'<button class="btn primary wide" id="c-close-v2">Завершить неделю</button>':''}${legacyDue?'<button class="btn primary wide" id="c-close-legacy">Завершить предыдущую неделю</button>':''}</section>`;
  $('#c-pack-settings').onclick=()=>openSettingsPage('weekly-selection');$('#c-auto').onclick=selectionV2Collect;if(due)$('#c-close-v2').onclick=()=>selectionV2Adapter.close();if(legacyDue)$('#c-close-legacy').onclick=selectionV2CloseLegacy;
@@ -3333,10 +3382,22 @@ function selectionV2NativeInstall(provider){
    if(!live())throw Error('Настройки изменились.');
    const bound=selector.bindSelectionRequest(request,prepared.profile);
    if(!bound.ok)throw Error('Проверьте параметры семьи.');
-   const result=selectionV2NativeBuild({request,profile:bound.profile,index:prepared.index,selection:prepared.selection,catalog:prepared.catalog,nativePeople,profileSignature:signature,start,nonce:ticket,api:RacionAnalytics,verifyAdaptation:selector.validateAdaptation});
+   const baselineArgs={request,profile:bound.profile,index:prepared.index,selection:prepared.selection,catalog:prepared.catalog,nativePeople,profileSignature:signature,start,nonce:ticket,api:RacionAnalytics,verifyAdaptation:selector.validateAdaptation};
+   let result=selectionV2NativeBuild(baselineArgs);
    if(!result.ok)throw Error('Недельная пачка не прошла проверку.');
-   const accepted=await verifiedMutation(()=>{if(!live())return false;const a=selectionV2NativeAccept(S,result.plan);if(!a.ok)return false;S=a.state;return true;});
-   if(accepted){render();return true;}toast('Рацион не изменён.');
+   const extension=selectionV2DressingExtension(prepared);
+   if(!extension.ok)throw Error('Варианты заправки не подтверждены.');
+   if(extension.present){
+     const mod=await import('./candidate-selection-v2/measured-dressing-preview-r21.mjs');
+     if(!live())return false;
+     const preview=await mod.createMeasuredDressingPreview({baselineArgs,policy:prepared.dressingPolicy,groups:prepared.dressingGroups,variantRecipes:prepared.dressingVariantRecipes,verifyTrustedPolicy:prepared.verifyTrustedPolicy,isCurrent:live});
+     if(!preview.ok)throw Error('Варианты заправки не подтверждены.');
+     if(!live()){preview.cancel();return false;}
+     const picked=await selectionV2ShowDressing(preview,live);
+     if(!picked.ok||!live()){if(live())render();return false;}result=picked;
+   }
+   let accepted;try{accepted=await verifiedMutation(()=>{if(!live())return false;const a=selectionV2NativeAccept(S,result.plan);if(!a.ok)return false;S=a.state;return true;});}catch(e){if(SELECTION_V2_DRESSING_CANDIDATE)render();throw e;}
+   if(accepted){render();return true;}if(SELECTION_V2_DRESSING_CANDIDATE)render();toast('Рацион не изменён.');
   },
   showShopping(v,kind){
    if(selectionV2NativeCurrentState(S,selectionV2Safety)!=='safe'){v.innerHTML=appbar('Покупки','Список на неделю',{back:true})+'<p class="hint">Рацион не подтверждён.</p>';return;}
