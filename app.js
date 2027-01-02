@@ -2540,8 +2540,11 @@ function navOpenSheet(html,onMount,opts){if(!navReady)return;let id=navRestoreId
 }
 function navDismissSheets(){if(!navReady||navRestoring)return;navSheetIds=[];navRecord(navSnapshot(),true);}
 function navRestoreSheets(entries){navRestoring=true;navSheetIds=entries.map(e=>e.id);let entry=entries.at(-1);if(entry){const cached=navSheets.get(entry.id);navRestoreId=entry.id;
- if(entry.route?.type==='completed'){completedMealsPage(entry.route.day);}else if(cached){sheet(cached.html,cached.onMount,cached.opts);sheet.returnFocus=cached.opener;$('#sheet-body').scrollTop=cached.scroll||0;}
- else if(entry.route?.type==='meal')mealPage(entry.route.day,entry.route.slot);
+ if(entry.route?.type==='completed'){completedMealsPage(entry.route.day);}else if(entry.route?.type==='meal'){
+  if(mealPage(entry.route.day,entry.route.slot,cached?.opts.mealPane730)){if(cached){sheet.returnFocus=cached.opener;$('#sheet-body').scrollTop=cached.scroll||0;}}
+  else if(entries.length>1)navRestoreSheets(entries.slice(0,-1));
+  else {navSheetIds=[];navHideSheet();}
+ }else if(cached){sheet(cached.html,cached.onMount,cached.opts);sheet.returnFocus=cached.opener;$('#sheet-body').scrollTop=cached.scroll||0;}
 
  else {navSheetIds=[];navHideSheet();}
  navRestoreId=null;}else navHideSheet();navRestoring=false;navInitialOverlays=[];
@@ -3165,29 +3168,83 @@ function portionSheet(day, i) {
   sheet(`<h3>Порции: ${esc(d.name)}</h3><p class="hint">Блюдо одно на всех, порции рассчитаны по нормам каждого.</p>
   <ul class="ing">${S.people.map((p, k) => `<li><span>${esc(p.name)}</span><b>${r0(fs[k] / tot * 100)}% · ${r0(base.g * fs[k])} г · ${r0(base.kcal * fs[k])} ккал</b></li>`).join('')}</ul>`);
 }
-function mealPage(day, i) { // блюдо — отдельное полноэкранное окно
-  if(foodPlanBlockedR10()){toast(foodPlanMessageR10());return;}
-  const sl = S.plan.days[day].slots[i]; if (!sl) return;
-  const d = sl.dish, m = pattern()[i], ff = famFactor(d, i), n = nut(d, ff), ti = todayIdx();
-  const dt = new Date(addDays(S.plan.start, day) + 'T12:00:00'), fs = slotFactor(d, i), tot = fs.reduce((a, b) => a + b, 0), base = nut(d);
-  const equip=recipeEquipmentMarks(d.equipmentMask), band=PORTION_LABEL[portionBand(base,m[0])];
+function mealPage(day, i, pane730='dish') { // meal — scoped full-screen route
+  const session730=()=>!MINI_APP||!!telegramSession&&Date.parse(telegramSession.expires_at)>Date.now();
+  if(!session730()||!S.onboarded||!S.people.length||autoRun||verifiedBusy)return false;
+  if(foodPlanBlockedR10()){toast(foodPlanMessageR10());return false;}
+  if(!Number.isInteger(day)||day<0||!Number.isInteger(i)||i<0)return false;
+  const owner=S, plan=S.plan, sl=plan?.days?.[day]?.slots?.[i];
+  if(!sl||sl.unsafe||!sl.dish)return false;
+  const m=pattern()[i];if(!m)return false;
+  const semantic730=()=>{try{const p=S.plan,x=p?.days?.[day]?.slots?.[i];return x?.dish?.id?JSON.stringify([apiIdentity(),S.people.map(y=>y.id),p.start,p.meals,p.weekRequestId,x.weekRequestId,x.dish.id]):null;}catch{return null;}};
+  const mealIdentity730=semantic730();
+  const d=sl.dish, ff=famFactor(d,i), n=nut(d,ff), ti=todayIdx();
+  const dt=new Date(addDays(plan.start,day)+'T12:00:00'), fs=slotFactor(d,i),base=nut(d);
+  const equip=recipeEquipmentMarks(d.equipmentMask),band=PORTION_LABEL[portionBand(base,m[0])];
   const gaps=sl.status==='skipped'?[]:portionNeeds(base,m[0],portions(i)).map((x,k)=>({...x,name:S.people[k].name})).filter(x=>x.missingKcal>=50);
-  sheet(`<p class="eyebrow">${m[1]} · ${DOW[dt.getDay()]}, ${dt.getDate()} ${MON[dt.getMonth()]}${sl.status === 'eaten' ? ' · съедено' : sl.status === 'skipped' ? ' · пропущено' : ''}</p>
-   <section class="recipe-hero">${dishVisual(d, 'recipe-photo')}<h2 class="pg-title">${esc(d.name)}</h2></section>
-   <div class="grid4"><div><b>${r0(n.kcal)}</b><span>ккал</span></div><div><b>${r0(n.p)}</b><span>белки, грамм</span></div><div><b>${r0(n.f)}</b><span>жиры, грамм</span></div><div><b>${r0(n.c)}</b><span>углеводы, грамм</span></div></div>
-   <div class="facts">${recipeTimeFact(d)}<div><em>Стоимость</em><b>≈ ${r0(dishPrice(d,i))} ₽</b></div></div>
-   ${band?`<p class="hint">Обычная порция: <b>${band}</b></p>`:''}
-   ${equip?`<p class="hint" aria-label="Техника по рецепту">${equip.map(x=>x.label+': '+(x.required?'нужна':'не нужна')).join(' · ')}</p>`:'<p class="hint">Для этого сохранённого рецепта требования к технике не указаны.</p>'}
-   ${gaps.length?`<p class="hint">До ориентира этого приёма: ${gaps.map(x=>esc(x.name)+' · '+r0(x.missingKcal)+' ккал').join('; ')}. Можно выбрать более сытное блюдо или дополнение отдельно.</p>`:''}
-   ${S.marks.notes[d.id] ? `<p class="note">${ic('heart', 'sm')} ${esc(S.marks.notes[d.id])}</p>` : ''}
-   ${d.nutritionMissing?.length?'<p class="hint">Для части ингредиентов состав указан не полностью. Соответствующие показатели аналитики помечены как неполные.</p>':''}<section class="recipe-block recipe-ingredients"><h4>${ic('pantry')}Ингредиенты на всех · ${r0(n.g)} г до готовки</h4><ul class="ing">${d.ing.map(x => `<li><span>${esc(x.name)}</span><b>${fmtAmt(x, x.g * ff)}</b></li>`).join('')}${d.salt || d.saltOrig ? '<li><span>Соль</span><b>по вкусу</b></li>' : ''}</ul></section>
-   ${stepsOf(d).length ? `<section class="recipe-block recipe-method"><h4>${ic('cooking')}Как готовить</h4>${RacionAtelier.cookingGuide(stepsOf(d))}</section>` : ''}
-   ${S.people.length > 1 ? `<h4>Порции по людям</h4><ul class="ing">${S.people.map((p, k) => `<li><span>${esc(p.name)}</span><b>${r0(base.g * fs[k])} г · ${r0(base.kcal * fs[k])} ккал</b></li>`).join('')}</ul>` : ''}
-   ${day <= ti ? `<div class="actions two"><button class="btn${sl.status === 'skipped' ? ' primary' : ' ghost'}" data-st="skipped">${ic('skip')} Пропущено</button><button class="btn${sl.status === 'eaten' ? ' primary' : ' ghost'}" data-st="eaten">${ic('take')} Съедено</button></div>` : ''}
-   <button class="btn ghost wide" id="mp-replace"${sl.status||S.shop.bought[dayDate(day)]?' disabled':''}>Заменить блюдо</button>`, b => {
-    b.querySelectorAll('[data-st]').forEach(x => x.onclick = async () => {try{const ok=await verifiedMutation(()=>{if(foodPlanBlockedR10())return false;const now=S.plan?.days[day]?.slots[i];if(!now||now!==sl||now.unsafe||day>todayIdx())return false;if(V578_COLLECTION&&now.weekRequestId)return weeklyMealStatus(day,i,x.dataset.st);now.status=now.status===x.dataset.st?null:x.dataset.st;return true;});if(ok){render();mealPage(day,i);}}catch(e){toast(e.message);}});
-    $('#mp-replace', b).onclick = () => replaceSlot(day, i);
-  }, {full: true,navKey:'meal:'+day+':'+i,route:{type:'meal',day,slot:i}});
+  const strict=RacionAnalytics.dish(d),macro=(key,label,unit)=>{
+    const value=n[key],known=strict.known?.[key]===true,shown=Number.isFinite(value)&&value>=0&&(known||value>0)?(known?'':'≈ ')+r0(value):'—';
+    return `<div class="meal-macro730"><div class="meal-macro-value730"><b>${shown}</b><small>${unit}</small></div><span>${label}</span></div>`;
+  };
+  let selected=pane730==='cook'?'cook':'dish';
+  const options={full:true,navKey:'meal:'+day+':'+i,route:{type:'meal',day,slot:i},mealPane730:selected};
+  sheet(`<div class="meal-detail730">
+   <h2 class="eyebrow meal-kicker730">${m[1]} · ${DOW[dt.getDay()]}, ${dt.getDate()} ${MON[dt.getMonth()]}${sl.status==='eaten'?' · съедено':sl.status==='skipped'?' · пропущено':''}</h2>
+   <div class="meal-dish730" ${selected==='dish'?'':'hidden'}>
+    <div class="grid4 meal-macros730">${macro('kcal','Калории','ккал')}${macro('p','Белки','г')}${macro('f','Жиры','г')}${macro('c','Углеводы','г')}</div>
+    <section class="recipe-hero">${dishVisual(d,'recipe-photo')}<h2 class="pg-title">${esc(d.name)}</h2></section>
+    <div class="facts meal-facts730">${recipeTimeFact(d)}<div><em>Стоимость</em><b>≈ ${r0(dishPrice(d,i))} ₽</b></div></div>
+    ${band?`<p class="hint">Обычная порция: <b>${band}</b></p>`:''}
+    ${equip?`<p class="hint" aria-label="Техника по рецепту">${equip.map(x=>x.label+': '+(x.required?'нужна':'не нужна')).join(' · ')}</p>`:'<p class="hint">Для этого сохранённого рецепта требования к технике не указаны.</p>'}
+    ${gaps.length?`<p class="hint">До ориентира этого приёма: ${gaps.map(x=>esc(x.name)+' · '+r0(x.missingKcal)+' ккал').join('; ')}. Можно выбрать более сытное блюдо или дополнение отдельно.</p>`:''}
+    ${S.marks.notes[d.id]?`<p class="note">${ic('heart','sm')} ${esc(S.marks.notes[d.id])}</p>`:''}
+    ${d.nutritionMissing?.length?'<p class="hint">Для части ингредиентов состав указан не полностью. Соответствующие показатели аналитики помечены как неполные.</p>':''}
+    ${day<=ti?`<div class="actions two"><button class="btn${sl.status==='skipped'?' primary':' ghost'}" data-st="skipped">${ic('skip')} Пропущено</button><button class="btn${sl.status==='eaten'?' primary':' ghost'}" data-st="eaten">${ic('take')} Съедено</button></div>`:''}
+    <button class="btn ghost wide" id="mp-replace"${sl.status||S.shop.bought[dayDate(day)]?' disabled':''}>Заменить блюдо</button>
+   </div>
+   <div class="meal-cook730" ${selected==='cook'?'':'hidden'}>
+    <section class="recipe-block recipe-ingredients meal-ingredients730"><h4>${ic('pantry')}Ингредиенты на всех · ${r0(n.g)} г до готовки</h4><ul class="ing">${d.ing.map(x=>`<li><span>${esc(x.name)}</span><b>${fmtAmt(x,x.g*ff)}</b></li>`).join('')}${d.salt||d.saltOrig?'<li><span>Соль</span><b>по вкусу</b></li>':''}</ul></section>
+    <div class="facts meal-facts730">${recipeTimeFact(d)}</div>
+    ${stepsOf(d).length?`<section class="recipe-block recipe-method meal-method730"><h4>${ic('cooking')}Как готовить</h4>${RacionAtelier.cookingGuide(stepsOf(d))}</section>`:''}
+    ${S.people.length>1?`<h4>Порции по людям</h4><ul class="ing">${S.people.map((p,k)=>`<li><span>${esc(p.name)}</span><b>${r0(base.g*fs[k])} г · ${r0(base.kcal*fs[k])} ккал</b></li>`).join('')}</ul>`:''}
+   </div>
+   <nav class="meal-detail-nav730" aria-label="Разделы блюда">
+    <button type="button" class="meal-detail-tab730" data-meal-tab730="back"><span class="tab-label">Назад</span></button>
+    <button type="button" class="meal-detail-tab730" data-meal-tab730="dish" aria-current="${selected==='dish'?'page':'false'}"><span class="tab-label">Блюдо</span></button>
+    <button type="button" class="meal-detail-tab730" data-meal-tab730="cook" aria-current="${selected==='cook'?'page':'false'}"><span class="tab-label">Готовить</span></button>
+   </nav>
+  </div>`,b=>{
+    const wrapper=b.querySelector('.meal-detail730'),nav=wrapper.querySelector('.meal-detail-nav730');
+    const panels={dish:wrapper.querySelector('.meal-dish730'),cook:wrapper.querySelector('.meal-cook730')},positions={dish:0,cook:0};
+    const mounted=()=>$('#sheet')?.hidden===false&&b===$('#sheet-body')&&wrapper.isConnected&&b.contains(wrapper);
+    const current=()=>mounted()&&session730()&&S.onboarded&&S.people.length&&S===owner&&S.plan===plan&&S.plan?.days?.[day]?.slots?.[i]===sl&&!sl.unsafe&&!foodPlanBlockedR10();
+    const recover730=refresh=>{
+      if(!mounted()||verifiedBusy||navPendingRoot)return;
+      if((refresh||!current())&&mealIdentity730&&semantic730()===mealIdentity730&&session730()&&S.onboarded&&S.people.length&&!foodPlanBlockedR10()&&!S.plan?.days?.[day]?.slots?.[i]?.unsafe){
+        try{if(mealPage(day,i,selected))return true;}catch{}
+      }else if(!refresh&&current())return;
+      appBack();
+    };
+    nav.querySelectorAll('[data-meal-tab730]').forEach(button=>button.onclick=()=>{
+      if(!mounted()||autoRun||verifiedBusy)return;const next=button.dataset.mealTab730;
+      if(next==='back'){appBack();return;}
+      if(!current()||!panels[next]||next===selected)return;
+      positions[selected]=b.scrollTop;selected=next;options.mealPane730=next;
+      Object.entries(panels).forEach(([key,panel])=>panel.hidden=key!==next);
+      nav.querySelectorAll('[data-meal-tab730="dish"],[data-meal-tab730="cook"]').forEach(x=>x.setAttribute('aria-current',x.dataset.mealTab730===next?'page':'false'));
+      b.scrollTop=positions[next];
+    });
+    b.querySelectorAll('[data-st]').forEach(x=>x.onclick=async()=>{
+      if(!current()||autoRun||verifiedBusy||day>todayIdx())return;
+      try{const ok=await verifiedMutation(()=>{if(!current()||foodPlanBlockedR10())return false;const now=S.plan?.days[day]?.slots[i];if(!now||now!==sl||now.unsafe||day>todayIdx())return false;if(V578_COLLECTION&&now.weekRequestId)return weeklyMealStatus(day,i,x.dataset.st);now.status=now.status===x.dataset.st?null:x.dataset.st;return true;});
+       const wasMounted=mounted(),notice=$('#toast'),message=!ok&&wasMounted&&notice?.hidden===false?notice.textContent:null;
+       if(ok)render();const refreshed=wasMounted&&recover730(!!ok);
+       if(refreshed&&message&&$('#toast')?.hidden)toast(message);
+      }catch(e){recover730(false);toast(e.message);}
+    });
+    $('#mp-replace',b).onclick=()=>{if(current()&&!autoRun&&!verifiedBusy&&!sl.status&&!S.shop.bought[dayDate(day)])replaceSlot(day,i);};
+  },options);
+  return true;
 }
 function familyMicro() { const t = {}; Object.keys(MICRO).forEach(k => t[k] = 0); S.people.forEach(p => { const m = microNorm(p, S.settings.norms); Object.keys(t).forEach(k => t[k] += m[k]); }); return t; }
 function dayTotals(day) {

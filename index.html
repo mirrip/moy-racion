@@ -3741,6 +3741,109 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
  :root #nav.analytics-score-nav724>div{padding:5px 7px;}
 }
 
+/* V730. Meal detail only: independent page within the existing full-screen sheet. */
+:root #sheet.full:has(.meal-detail730) .sheet-grip{display:none;}
+:root #sheet.full:has(.meal-detail730) .sheet-card{
+ grid-template-rows:minmax(0,1fr);padding-top:calc(8px + env(safe-area-inset-top,0px));padding-bottom:0;
+}
+:root #sheet.full:has(.meal-detail730) #sheet-body{
+ min-width:0;min-height:0;grid-template-rows:max-content;gap:0;overflow-x:hidden;
+ padding-bottom:calc(112px + env(safe-area-inset-bottom,0px));scroll-padding-bottom:calc(112px + env(safe-area-inset-bottom,0px));
+}
+:root #sheet.full .meal-detail730{display:grid;align-content:start;min-width:0;gap:12px;}
+:root #sheet.full .meal-detail730 .meal-kicker730{
+ margin:0;padding:0;min-width:0;color:var(--muted);font:500 12px/1.35 var(--body);letter-spacing:.015em;
+}
+:root #sheet.full .meal-detail730 :is(.meal-dish730,.meal-cook730){display:grid;min-width:0;gap:12px;align-content:start;}
+:root #sheet.full .meal-detail730 :is(.meal-dish730,.meal-cook730)[hidden]{display:none!important;}
+:root #sheet.full .meal-detail730 .meal-macros730{
+ display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:0;
+}
+:root #sheet.full .meal-detail730 .meal-macros730>.meal-macro730{
+ min-width:0;container-type:inline-size;display:flex;flex-direction:column;justify-content:center;align-items:center;
+ gap:3px;padding:8px 3px;border-radius:12px;border:1px solid #c9cecb;
+ background:linear-gradient(145deg,#f1f3f2,#e3e7e5);color:#29332f;box-shadow:none;
+}
+:root[data-theme="garden"] #sheet.full .meal-detail730 .meal-macros730>.meal-macro730,
+:root[data-theme="dark"] #sheet.full .meal-detail730 .meal-macros730>.meal-macro730{
+ background:linear-gradient(145deg,#47504c,#343d39);border-color:#71817a;color:#f0f3f0;
+}
+:root #sheet.full .meal-detail730 .meal-macro-value730{
+ display:flex;align-items:baseline;justify-content:center;flex-wrap:wrap;gap:2px;max-width:100%;
+ font:600 16px/1.13 var(--body);color:inherit;
+}
+:root #sheet.full .meal-detail730 .meal-macro-value730 b{
+ min-width:0;max-width:100%;font:650 clamp(14px,4.7vw,26px)/1.13 var(--body);
+ font-size:clamp(14px,25cqi,26px);font-variant-numeric:tabular-nums;letter-spacing:-.02em;
+ color:inherit;background:none;-webkit-text-fill-color:currentColor;overflow-wrap:anywhere;
+}
+:root #sheet.full .meal-detail730 .meal-macro-value730 small{
+ font:500 10px/1.2 var(--body);opacity:.83;white-space:nowrap;color:inherit;
+}
+:root #sheet.full .meal-detail730 .meal-macros730>.meal-macro730:first-child .meal-macro-value730{
+ flex-direction:column;align-items:center;gap:1px;
+}
+:root #sheet.full .meal-detail730 .meal-macro730>span{
+ max-width:100%;font:500 clamp(10px,2.7vw,13px)/1.2 var(--body);color:inherit;opacity:.86;text-align:center;overflow-wrap:normal;
+}
+:root #sheet.full .meal-detail730 .meal-facts730{
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:0;
+}
+:root #sheet.full .meal-detail730 .meal-cook730 .meal-facts730{grid-template-columns:minmax(0,1fr);}
+:root #sheet.full .meal-detail730 .meal-facts730>div{
+ min-width:0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 8px;padding:12px;
+ border:1px solid var(--line);border-radius:12px;background:var(--surface2);box-shadow:none;
+}
+:root #sheet.full .meal-detail730 .meal-facts730 :is(b,em){
+ color:var(--fg);font-family:var(--body);line-height:1.35;white-space:normal;overflow-wrap:anywhere;
+}
+:root #sheet.full .meal-detail730 .meal-facts730 em{color:var(--muted);font-size:12px;}
+:root #sheet.full .meal-detail730 .meal-facts730 b{font-size:clamp(13px,3.8vw,16px);font-weight:650;}
+:root #sheet.full .meal-detail730 .meal-ingredients730{min-width:0;padding:14px;}
+:root #sheet.full .meal-detail730 .meal-ingredients730 .ing li{min-width:0;gap:8px;}
+:root #sheet.full .meal-detail730 .meal-ingredients730 .ing li span{min-width:0;overflow-wrap:anywhere;}
+:root #sheet.full .meal-detail730 .meal-ingredients730 .ing li b{font-family:var(--body);white-space:normal;text-align:right;}
+/* Keep the existing edge-to-edge garden photograph and title unchanged. */
+:root[data-theme="garden"] #sheet.full:has(.meal-detail730) .sheet-card{padding-inline:0;}
+:root[data-theme="garden"] #sheet.full:has(.meal-detail730) #sheet-body{
+ --recipe-bleed:20px;padding-inline:var(--recipe-bleed);
+}
+:root[data-theme="garden"] #sheet.full .meal-detail730 .recipe-hero{
+ width:calc(100% + var(--recipe-bleed)*2);max-width:none;margin-inline:calc(-1*var(--recipe-bleed));
+ border:0;border-top:1px solid #c5b07a80;border-bottom:1px solid #c5b07a80;border-radius:0;box-shadow:none;
+}
+/* Separate sheet-local bottom navigation mirrors the three analytics tabs. */
+:root #sheet.full .meal-detail730 .meal-detail-nav730{
+ position:fixed;z-index:3;left:max(12px,env(safe-area-inset-left,0px));right:max(12px,env(safe-area-inset-right,0px));
+ bottom:calc(2px + env(safe-area-inset-bottom,0px));margin-inline:auto;width:auto;max-width:306px;
+ display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px 5px;
+ border:1px solid #b9a87559;border-radius:21px;background:rgba(9,41,31,.85);
+ background-image:linear-gradient(145deg,#154b36b8,#081f18b8);box-shadow:inset 0 1px 0 #f7ddb326,0 12px 30px -9px #0007;
+ backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
+}
+:root #sheet.full .meal-detail730 .meal-detail-nav730>button{
+ display:grid;place-items:center;min-width:0;min-height:66px;padding:7px 3px;border:0;border-radius:16px;
+ background:transparent;color:#dce7dc;font:650 clamp(12px,3.55vw,14px)/1.18 var(--body);white-space:nowrap;
+ transition:background-color .18s ease,color .18s ease;
+}
+:root #sheet.full .meal-detail730 .meal-detail-nav730>button .tab-label{display:block;color:inherit;text-align:center;white-space:nowrap;line-height:1.18;}
+:root #sheet.full .meal-detail730 .meal-detail-nav730>button[aria-current="page"]{
+ background:linear-gradient(145deg,#255d43,#103a2c);color:#eaf3e9;
+ box-shadow:inset 0 0 0 .7px #d4ae6e9c,inset 0 1px 0 #f7dba43c;
+}
+:root #sheet.full .meal-detail730 .meal-detail-nav730>button:focus-visible{
+ outline:2px solid #e1c98d;outline-offset:-3px;
+}
+@media(min-width:860px){
+ :root #sheet.full .meal-detail730 .meal-detail-nav730{max-width:472px;bottom:calc(20px + env(safe-area-inset-bottom,0px));padding:6px 12px;}
+ :root[data-theme="garden"] #sheet.full .meal-detail730 .meal-detail-nav730{max-width:712px;}
+ :root #sheet.full .meal-detail730 .meal-detail-nav730>button{min-height:64px;}
+}
+@media(max-height:360px){
+ :root #sheet.full .meal-detail730 .meal-detail-nav730>button{min-height:44px;}
+}
+@media(prefers-reduced-motion:reduce){:root #sheet.full .meal-detail730 .meal-detail-nav730>button{transition:none;}}
+
 </style>
 </head><body>
 <a class="skip-link" href="#view">К содержимому</a>
@@ -3758,6 +3861,6 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 <script src="monthly-packs.js?v=1797949990"></script>
 <script src="dish-photos.js?v=1797949990"></script>
 <script src="pack-photos.js?v=1797949990"></script>
-<script type="module" src="main-idb-bootstrap-v579.mjs?v=20261231-v701" data-racion-main-bootstrap data-state-key="moy-racion-v1" data-app-src="app.js?v=20270102-v728"></script>
+<script type="module" src="main-idb-bootstrap-v579.mjs?v=20261231-v701" data-racion-main-bootstrap data-state-key="moy-racion-v1" data-app-src="app.js?v=20270102-v730"></script>
 </body>
 </html>
