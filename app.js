@@ -77,6 +77,9 @@ function weeklyCapabilityActive(){return weeklyCapability?.identity===apiIdentit
 const MINI_APP=false;
 /* Included in the actual app closure by patch-client.py, only in the opt-in test path. */
 const V578_COLLECTION=true;
+/* This switch must remain false outside an isolated, validated candidate. */
+const SELECTION_V2_CANDIDATE=false;
+let selectionV2Adapter=null;
 const WEEKLY_MICRO_FEEDBACK=false; // Enable only after core and nutrient validation.
 const modulePath='weekly-test/';
 let weeklyModules=null,weeklyV513=null,mixedV515=null,earlyV517=null,earlyPolicy=null;
@@ -751,6 +754,7 @@ function budgetOnlyProbeContext684(before,after,policy){
  return normalize(before)===normalize(after);
 }
 async function weeklyCollect({forceRefresh=false}={}){
+ if(SELECTION_V2_CANDIDATE)return selectionV2Collect();
  if(autoRun||autoCollect.pending||Object.values(S.settings.medical).some(Boolean))return;
  weeklyReadyPulseTicket=null;
  if(!S.settings.weekSettingsVersion||S.settings.weekSettingsVersion<93)return weekWizardStart();
@@ -2463,7 +2467,7 @@ function backgroundPool(){
  if(packBackgroundError?.sig===sig&&['pack_unavailable','bad_request','equipment_missing',...KEY_ERRORS].includes(packBackgroundError.code))return;
  return Promise.resolve(poolFill()).then(()=>{if(packBackgroundError?.sig===sig)packBackgroundError=null;}).catch(e=>{if(sig===poolSig())packBackgroundError={sig,code:e.code||'net'};});
 }
-function schedulePool() { if(V578_COLLECTION)return; clearTimeout(schedulePool.t); schedulePool.t = setTimeout(() => { if (S.pool && S.pool.sig === poolSig() && !poolWant(S.pool)) return; backgroundPool(); }, 1200); }
+function schedulePool() { if(SELECTION_V2_CANDIDATE||V578_COLLECTION)return; clearTimeout(schedulePool.t); schedulePool.t = setTimeout(() => { if (S.pool && S.pool.sig === poolSig() && !poolWant(S.pool)) return; backgroundPool(); }, 1200); }
 function poolPick(ctx, peek) { // первое подходящее блюдо запаса: сначала без повтора основы дня
   const P = poolState(), q = (P.q[ctx.type] || []).filter(id => getDish(id));
   for (const strict of [true, false]) for (const id of q) {
@@ -2718,7 +2722,7 @@ function render() {
     const waiting=telegramGate==='loading',paid=telegramGate==='miniapp_paid_required'||telegramGate==='expired';
     syncAnalyticsNavigation724(null);$('#nav').hidden=true;$('#view').innerHTML=`<section class="onb"><h1 class="gt">Мой рацион</h1><p class="lead">${waiting?'Проверяем подписку Telegram…':paid?'Для входа нужен действующий оплаченный доступ.':'Откройте приложение из Telegram-бота, чтобы подтвердить вход.'}</p>${waiting?'':`<a class="btn primary wide" href="https://t.me/Moy_racionnbot" rel="noopener">Открыть бота</a>`}</section>`;return;
   }
-  applyTheme(); if(rollWeek()===false)return;
+  applyTheme(); if(!SELECTION_V2_CANDIDATE&&rollWeek()===false)return;
   const vk = (S.feed && S.feed.active) ? 'feed' : S.ui.tab + (S.ui.set || ''); const changed = vk !== lastView; if(changed||autoRun)resetBottomNavScroll(); if (changed) { if(vk==='analytics')S.ui.analyticsTrendOffset=0; const sc = $('#scroller'); if (sc) sc.scrollTop = 0; window.scrollTo(0, 0); lastView = vk; }
   const primaryTab=['plan','analytics'].includes(S.ui.tab)?S.ui.tab:'more';
   document.querySelectorAll('.tab:not(.analytics-detail-tab721):not(.analytics-score-tab724)').forEach(b => { b.setAttribute('aria-current', b.dataset.tab === primaryTab ? 'page' : 'false'); b.disabled = !!autoRun; });
@@ -2731,6 +2735,7 @@ function render() {
   const safeAnalyticsNav724=!feeding&&foodStateR10==='safe';
   syncAnalyticsNavigation724(safeAnalyticsNav724?analyticsDetailNavScope721():null,safeAnalyticsNav724&&S.ui.tab==='analytics'&&S.ui.set==='analytics-score');
   if(!$('#nav').classList.contains('analytics-detail-nav721')&&!$('#nav').classList.contains('analytics-score-nav724'))analyticsDetailNavNormal721.forEach(b=>{b.setAttribute('aria-current',b.dataset.tab===primaryTab?'page':'false');b.disabled=!!autoRun;});
+  if(SELECTION_V2_CANDIDATE&&feeding){v.innerHTML=appbar('Сохранённый подбор','Рацион')+'<p class="hint">Прежние блюда сохранены. Для нового подбора сначала закройте незавершённый экран.</p><button class="btn primary wide" id="sel2-close-old">К настройкам недели</button>';$('#sel2-close-old').onclick=()=>{if(S.feed)S.feed.active=false;S.ui.tab='collect';save();render();};return;}
   if (feeding) { const old = $('#feedwrap');
     if (old) { const t = document.createElement('div'); t.innerHTML = viewFeed(); const nw = t.firstElementChild; ['.ftop', '.deck'].forEach(q => { const a = old.querySelector(q), b = nw.querySelector(q); if (a && b) { const promoted=q==='.deck'?preservePreparedCard(a,b):null;a.replaceWith(b);if(promoted&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches)promoted.animate([{transform:'translateY(11px)'},{transform:'translateY(0)'}],{duration:260,easing:'cubic-bezier(.2,.7,.25,1)'}); } }); }
     else v.innerHTML = viewFeed();
@@ -2866,7 +2871,150 @@ function onbStyle() {
 .onb-add{display:flex;gap:8px}.onb-add input{flex:1;min-width:0}`;
   document.head.appendChild(s);
 }
+/* ---------- Selection V2: isolated-copy registration/selector contract ---------- */
+const SEL2_TIERS=[['economy','Эконом'],['basic','Базовый'],['premium','Премиум'],['vip','VIP']];
+const SEL2_STYLES=[['classic','Домашняя классика'],['healthy','ЗОЖ']];
+const SEL2_GROUPS=[['none','Без аллергии'],['milk','Молочный белок'],['egg','Яйца'],['nuts','Арахис / древесные орехи'],['fish','Рыба / морепродукты']];
+const SEL2_IDS=Object.freeze({none:[],milk:['milk'],egg:['eggs'],nuts:['nuts','peanut'],fish:['fish','seafood']});
+const SEL2_GROUP_BY_ID=Object.freeze({milk:'milk',eggs:'egg',nuts:'nuts',peanut:'nuts',fish:'fish',seafood:'fish'});
+const sel2object=x=>!!x&&typeof x==='object'&&!Array.isArray(x);
+const sel2budget=x=>x===null||Number.isSafeInteger(x)&&x>0&&x<=500000;
+const sel2match=(rows,x)=>rows.some(([k])=>k===x);
+function selectionV2Legacy(state){
+ const st=state?.settings;
+ if(!sel2object(st)||!Array.isArray(st.allergens)||!Array.isArray(st.forbidden)||!sel2object(st.medical)||Object.values(st.medical).some(v=>typeof v!=='boolean'||v))return {ok:false,reason:'medical_or_invalid'};
+ if(st.allergens.some(x=>typeof x!=='string'||!Object.hasOwn(SEL2_GROUP_BY_ID,x)))return {ok:false,reason:'unsupported_allergy'};
+ const groups=[...new Set(st.allergens.map(x=>SEL2_GROUP_BY_ID[x]))];
+ if(groups.length>1)return {ok:false,reason:'multiple_allergies'};
+ if(st.diet!=='all'||st.forbidden.length||(Array.isArray(state.marks?.allergy)&&state.marks.allergy.length))return {ok:false,reason:'legacy_restriction'};
+ return {ok:true,allergen:groups[0]||'none'};
+}
+function selectionV2ProfileValid(p){
+ return sel2object(p)&&p.version===2&&[3,4].includes(p.meals)&&sel2match(SEL2_TIERS,p.priceTier)&&['auto','manual'].includes(p.priceMode)&&sel2budget(p.budgetReference)&&sel2match(SEL2_GROUPS,p.allergen)&&sel2match(SEL2_STYLES,p.cuisine)&&!(p.priceMode==='auto'&&p.budgetReference===null);
+}
+function selectionV2Draft(state){
+ const st=state.settings,legacy=selectionV2Legacy(state),stored=st.selectionV2;
+ if(selectionV2ProfileValid(stored))return {...stored};
+ return {version:2,meals:!st.mealsAuto&&[3,4].includes(st.meals)?st.meals:4,priceTier:'basic',priceMode:'manual',budgetReference:null,allergen:legacy.ok?legacy.allergen:'none',cuisine:'classic'};
+}
+function selectionV2NearestTier(reference,estimates){
+ if(!sel2budget(reference)||reference===null||!sel2object(estimates))return null;
+ const keys=SEL2_TIERS.map(([k])=>k),numbers=keys.map(k=>estimates[k]);
+ if(numbers.some((v,i)=>!Number.isFinite(v)||v<=0||i>0&&v<=numbers[i-1]))return null;
+ return keys.reduce((best,k)=>Math.abs(estimates[k]-reference)<Math.abs(estimates[best]-reference)?k:best,keys[0]);
+}
+function selectionV2Safety(state,p){
+ const legacy=selectionV2Legacy(state);
+ if(!legacy.ok)return legacy;
+ if(state.settings.selectionV2!=null&&!selectionV2ProfileValid(state.settings.selectionV2))return {ok:false,reason:'invalid_saved_profile'};
+ if(!selectionV2ProfileValid(p))return {ok:false,reason:'invalid_profile'};
+ if(legacy.allergen!=='none'&&p.allergen!==legacy.allergen)return {ok:false,reason:'legacy_allergy_change'};
+ return {ok:true};
+}
+function selectionV2Request(state,estimates){
+ const p=state?.settings?.selectionV2,safe=selectionV2Safety(state,p);
+ if(!safe.ok)return safe;
+ const people=state.people;if(!Array.isArray(people)||people.length<1||people.length>8||people.some(x=>typeof x?.id!=='string'||!x.id)||new Set(people.map(x=>x.id)).size!==people.length)return {ok:false,reason:'family_invalid'};
+ const tier=p.priceMode==='auto'?selectionV2NearestTier(p.budgetReference,estimates):p.priceTier;
+ if(!tier)return {ok:false,reason:'price_reference_unavailable'};
+ return {ok:true,request:{version:2,meals:p.meals,tier,allergen:p.allergen,allergenIds:[...SEL2_IDS[p.allergen]],style:p.cuisine},budgetReference:p.budgetReference,priceMode:p.priceMode};
+}
+function selectionV2Message(code){
+ return ({medical_or_invalid:'При заболевании или состоянии, требующем особого питания, этот подбор не подходит. Сохранённые данные не изменены.',unsupported_allergy:'Сохранённая аллергия не поддерживается новым подбором. Ограничение не снято.',multiple_allergies:'Подбор для нескольких разных аллергических групп пока не поддерживается. Ограничения не сняты.',legacy_restriction:'В прежнем профиле есть отдельная диета или исключения, которые новый подбор пока не поддерживает. Они сохранены.',legacy_allergy_change:'Сохранённую аллергию нельзя снять или заменить при переходе на новый подбор.',invalid_saved_profile:'Сохранённые настройки не распознаны. Подбор заблокирован, данные сохранены.',invalid_profile:'Выберите допустимые параметры подбора.',family_invalid:'Необходимо проверить состав семьи.',price_reference_unavailable:'Для автоматического уровня недостаточно подтверждённых цен. Выберите один из уровней вручную.'})[code]||'Проверьте параметры подбора.';
+}
+function selectionV2Estimates(state){
+ try{return typeof selectionV2Adapter?.tierEstimates==='function'?selectionV2Adapter.tierEstimates(state):null;}catch{return null;}
+}
+function selectionV2ActivePlan(state){return !!state?.plan?.days?.some(d=>d?.slots?.some(Boolean));}
+function selectionV2Form(state,{onboarding=false,locked=false}={}){
+ const p=selectionV2Draft(state),safe=selectionV2Safety(state,p),nearest=p.priceMode==='auto'?selectionV2NearestTier(p.budgetReference,selectionV2Estimates(state)):null,displayTier=nearest||p.priceTier;
+ const opt=(rows,value)=>rows.map(([k,t])=>`<option value="${k}"${k===value?' selected':''}>${esc(t)}</option>`).join('');
+ const disable=locked||!safe.ok?' disabled':'',legacy=selectionV2Legacy(state);
+ return `<div class="panel selection-v2-settings">
+  <label class="field"><span><em>Приёмов пищи в день</em><select id="sel2-meals"${disable}>${opt([[3,'3'],[4,'4']],p.meals)}</select></span></label>
+  <label class="field"><span><em>Кухня</em><select id="sel2-style"${disable}>${opt(SEL2_STYLES,p.cuisine)}</select></span></label>
+  <label class="field"><span><em>Аллергия в семье</em><select id="sel2-allergen"${disable}>${SEL2_GROUPS.map(([k,t])=>`<option value="${k}"${p.allergen===k?' selected':''}${legacy.ok&&legacy.allergen!=='none'&&k!==legacy.allergen?' disabled':''}>${esc(t)}</option>`).join('')}</select></span></label>
+  ${onboarding?`<label class="field"><span><em>Примерный бюджет на неделю, ₽ (необязательно)</em><input id="sel2-budget" type="number" inputmode="numeric" min="0" max="500000" step="1" value="${p.budgetReference??''}"${disable}></span></label><p class="hint">Это ориентир для уровня стоимости, а не предел расходов.</p>`:''}
+  ${onboarding||p.budgetReference!==null?`<label class="field"><span><em>Выбор уровня</em><select id="sel2-mode"${disable}>${opt([['auto','По ориентиру'],['manual','Вручную']],onboarding&&p.budgetReference===null?'auto':p.priceMode)}</select></span></label>`:''}
+  <label class="field"><span><em>Уровень стоимости</em><select id="sel2-tier"${disable}>${opt(SEL2_TIERS,displayTier)}</select></span></label>
+  ${!onboarding&&p.priceMode==='auto'&&!nearest?'<p class="hint">Для автоматического уровня пока нет подтверждённых цен. Выберите уровень вручную.</p>':''}
+  <p class="hint">Поддерживается одна аллергическая группа. При иных или нескольких аллергиях, либо если вам назначено особое питание, новый подбор не подходит.</p>
+  ${!safe.ok?`<p class="warn box" role="alert">${esc(selectionV2Message(safe.reason))}</p>`:''}
+  ${locked?'<p class="hint">Текущий рацион сохранён. Новые настройки доступны после его завершения.</p>':''}
+ </div>`;
+}
+function selectionV2ReadForm(state,root,onboarding){
+ const val=id=>root.querySelector('#'+id)?.value;
+ let budget=selectionV2Draft(state).budgetReference;
+ if(onboarding){const raw=val('sel2-budget');if(typeof raw!=='string'||(raw.trim()!==''&&!/^\d+$/.test(raw.trim())))return {ok:false,reason:'invalid_profile'};budget=raw.trim()===''||Number(raw)===0?null:Number(raw);}
+ const mode=val('sel2-mode'),tier=val('sel2-tier');
+ const data={version:2,meals:Number(val('sel2-meals')),cuisine:val('sel2-style'),allergen:val('sel2-allergen'),priceTier:tier,priceMode:mode==='auto'&&budget!==null?'auto':'manual',budgetReference:budget};
+ const safe=selectionV2Safety(state,data);return safe.ok?{ok:true,data}:safe;
+}
+function selectionV2BindTier(root){
+ const tier=root.querySelector('#sel2-tier'),mode=root.querySelector('#sel2-mode');
+ if(tier&&mode)tier.onchange=()=>{mode.value='manual';};
+}
+function selectionV2OnboardStep(){
+ if(S.ui.selectionOnbV2!==true){const old=Number(S.ui.onb)||0;S.ui.onb=old>0?(S.people.length?2:1):0;S.ui.selectionOnbV2=true;}
+ let n=Number(S.ui.onb)||0;if(![0,1,2,3].includes(n))n=S.people.length?2:1;
+ if(n>1&&!S.people.length)n=1;
+ if(n===3&&!selectionV2Safety(S,S.settings.selectionV2).ok)n=2;
+ S.ui.onb=n;return n;
+}
+function viewOnboardV2(){
+ onbStyle();const n=selectionV2OnboardStep(),top=k=>`<div class="onb-top"><p class="eyebrow">Шаг ${k} из 3</p><button class="btn ghost sm" id="onb-back">Назад</button></div>`,next=(id,t='Далее',disabled=false)=>`<button class="btn primary wide" id="${id}"${disabled?' disabled':''}>${t}</button>`;
+ if(n===0)return `<section class="onb"><div class="crest">${ic('leaf')}</div><p class="eyebrow">Мой рацион</p><h1 class="gt">Рацион на неделю под вашу семью</h1><p class="lead">Несколько вопросов — и всё готово к настройке недели.</p>${next('onb-start','Настроить профиль')}</section>`;
+ if(n===1)return `<section class="onb">${top(1)}<h1 class="gt">О вас</h1><p class="lead">Для расчёта индивидуальных порций.</p>${personForm(S.people[0]||{sex:'m'})}${next('onb-next')}</section>`;
+ if(n===2){const p=selectionV2Draft(S);return `<section class="onb">${top(2)}<h1 class="gt">Настройки рациона</h1>${selectionV2Form(S,{onboarding:true})}${next('onb-next','Далее',!selectionV2Safety(S,p).ok)}</section>`;}
+ if(MINI_APP)return `<section class="onb">${top(3)}<h1 class="gt">Подписка подтверждена</h1><p class="lead">Ключ вводить не нужно.</p>${next('onb-mini-start','Начать')}</section>`;
+ return `<section class="onb">${top(3)}<h1 class="gt">Ключ доступа</h1><p class="lead">Вставьте ключ из Telegram-бота.</p><label class="field col"><em>Имя для подписки · необязательно</em><input id="onb-sub-name" maxlength="80" value="${esc(S.people[0]?.name||'')}"></label><label class="field col"><input id="onb-key" type="password" autocomplete="off" placeholder="Ключ доступа" value="${esc(S.settings.accessKey||'')}"></label><p class="hint onb-err err" id="onb-kerr" hidden></p>${next('onb-keygo','Подключить')}<div class="onb-muted"><a class="btn ghost sm" href="${esc(S.settings.botUrl||'https://t.me/Moy_racionnbot')}" target="_blank" rel="noopener">Открыть Telegram-бота</a></div></section>`;
+}
+function bindOnboardV2(){
+ const n=selectionV2OnboardStep(),root=$('#view'),on=(id,f)=>{const b=root.querySelector('#'+id);if(b)b.onclick=f;},go=k=>{S.ui.onb=k;save();render();const sc=$('#scroller');if(sc)sc.scrollTop=0;};
+ const finish=()=>{if(!selectionV2Safety(S,S.settings.selectionV2).ok){go(2);return;}S.onboarded=true;delete S.ui.onb;delete S.ui.selectionOnbV2;save();render();};
+ on('onb-back',()=>go(Math.max(0,n-1)));on('onb-start',()=>go(1));
+ if(n===1)on('onb-next',()=>{if(!allowWeeklyProfileEdit648())return;const p=readPersonMerged(S.people[0]||null);if(!p)return;S.people[0]=p;go(2);});
+ if(n===2){selectionV2BindTier(root);on('onb-next',()=>{const result=selectionV2ReadForm(S,root,true);if(!result.ok){toast(selectionV2Message(result.reason));return;}if(selectionV2ActivePlan(S)){toast('Текущий рацион сохранён.');return;}const before=S.settings.selectionV2;S.settings.selectionV2=result.data;if(save()===false){if(before===undefined)delete S.settings.selectionV2;else S.settings.selectionV2=before;return;}go(3);});}
+ if(n===3&&MINI_APP)on('onb-mini-start',finish);
+ if(n===3&&!MINI_APP){const inp=root.querySelector('#onb-key'),err=root.querySelector('#onb-kerr'),btn=root.querySelector('#onb-keygo');
+  const run=async()=>{if(!inp||!btn||btn.disabled||S.ui.onb!==3||!selectionV2Safety(S,S.settings.selectionV2).ok)return;const owner=S;S.settings.accessKey=inp.value.trim();if(save()===false)return;const identity=apiIdentity();err.hidden=true;btn.disabled=true;btn.textContent='Проверяю…';
+   try{await checkKey(false);if(S!==owner||apiIdentity()!==identity||S.ui.onb!==3||!root.contains(btn))return;const display=root.querySelector('#onb-sub-name')?.value.trim();if(display)try{const p=await Server.call('/v1/key/profile',{name:display,request_id:crypto.randomUUID()});if(S===owner&&apiIdentity()===identity&&S.access)S.access.display_name=p.display_name;}catch{}if(S===owner&&apiIdentity()===identity&&S.ui.onb===3&&root.contains(btn))finish();}
+   catch(e){if(S!==owner||apiIdentity()!==identity||!root.contains(btn))return;btn.disabled=false;btn.textContent='Подключить';err.textContent=e?.message||'Не удалось проверить ключ';err.hidden=false;}
+  };if(btn)btn.onclick=run;if(inp)inp.onkeydown=e=>{if(e.key==='Enter')run();};
+ }
+}
+function selectionV2SettingsView(pg){
+ const v=$('#view'),owner=S,locked=selectionV2ActivePlan(S)||!!autoRun||!!verifiedBusy,p=selectionV2Draft(S),safe=selectionV2Safety(S,p);
+ v.innerHTML=appbar('Настройки подбора','Рацион и питание',{back:true})+selectionV2Form(S,{locked})+`<button class="btn primary wide" id="sel2-save"${locked||!safe.ok?' disabled':''}>Сохранить</button>`;
+ selectionV2BindTier(v);
+ $('#sel2-save').onclick=async()=>{if(S!==owner||S.ui.set!==pg||selectionV2ActivePlan(S)||autoRun||verifiedBusy)return;const result=selectionV2ReadForm(S,v,false);if(!result.ok){toast(selectionV2Message(result.reason));return;}
+  try{const ok=await verifiedMutation(()=>{if(S!==owner||S.ui.set!==pg||selectionV2ActivePlan(S)||!selectionV2Safety(S,result.data).ok)return false;S.settings.selectionV2=result.data;return true;});if(ok){render();toast('Настройки сохранены');}}catch(e){render();toast(e.message);}
+ };
+}
+function viewCollectV2(){
+ const profile=S.settings.selectionV2,q=selectionV2Request(S,selectionV2Estimates(S)),active=selectionV2ActivePlan(S),tier=q.ok?SEL2_TIERS.find(([k])=>k===q.request.tier)?.[1]:'';
+ $('#view').innerHTML=appbar('Ваша неделя','Подбор')+`<div class="collect-summary"><span><b>7 дней</b><small>${q.ok?q.request.meals+' приёмов в день':'Настройте рацион'}</small></span><span><b>${esc(tier||'—')}</b><small>Уровень стоимости</small></span></div>${!q.ok&&profile?'<p class="hint">'+esc(selectionV2Message(q.reason))+'</p>':''}${active?'<p class="hint">Текущий рацион сохранён. Сначала завершите его.</p>':''}<section class="collect-setup"><button class="btn ghost wide" id="c-pack-settings">Настройки подбора</button><button class="btn primary wide big" id="c-auto"${active||!!autoRun||!!verifiedBusy?' disabled':''}>Собрать неделю</button></section>`;
+ $('#c-pack-settings').onclick=()=>openSettingsPage('weekly-selection');$('#c-auto').onclick=selectionV2Collect;
+}
+async function selectionV2Collect(){
+ if(autoRun||autoCollect.pending||verifiedBusy||selectionV2ActivePlan(S))return;
+ const q=selectionV2Request(S,selectionV2Estimates(S));
+ if(!q.ok){openSettingsPage('weekly-selection');toast(selectionV2Message(q.reason));return;}
+ if(!hasAccessCredential()||!durableStateReadable||MINI_APP&&(!telegramSession||Date.parse(telegramSession.expires_at)<=Date.now()))return toast('Проверьте доступ и сохранение данных.');
+ if(typeof selectionV2Adapter?.collect!=='function')return toast('Новый подбор ещё не подключён в этой тестовой копии.');
+ autoCollect.pending=true;
+ try{return await selectionV2Adapter.collect(q.request);}catch(e){toast(e?.message||'Не удалось проверить недельную пачку.');}
+ finally{autoCollect.pending=false;}
+}
+
+function selectionV2ShoppingView(kind){
+ const v=$('#view');
+ if(typeof selectionV2Adapter?.showShopping==='function')return selectionV2Adapter.showShopping(v,kind);
+ v.innerHTML=appbar('Покупки','Список на неделю',{back:true})+'<p class="hint">Список новой недельной пачки ещё не подключён в этой тестовой копии.</p>';
+}
 function viewOnboard() {
+  if(SELECTION_V2_CANDIDATE)return viewOnboardV2();
   onbStyle();
   let n = +S.ui.onb || 0; if (n > 2 && !S.people.length) n = 2; if (n < 0 || n > 6) n = 0; S.ui.onb = n;
   const top = k => `<div class="onb-top"><p class="eyebrow">Шаг ${k} из 6</p><button class="btn ghost sm" id="onb-back">Назад</button></div>`;
@@ -2902,6 +3050,7 @@ function viewOnboard() {
   <p class="hint">Норма рассчитана по рекомендациям NASEM. Изменить данные можно в настройках.</p>${next('onb-next', 'Всё верно')}</section>`;
 }
 function bindOnboard() {
+  if(SELECTION_V2_CANDIDATE)return bindOnboardV2();
   const n = +S.ui.onb || 0, go = k => { S.ui.onb = k; save(); const before = $('#scroller'); if (before) before.scrollTop = 0; render(); const after = $('#scroller'); if (after) after.scrollTop = 0; else window.scrollTo(0, 0); }, keep = () => { const before = $('#scroller'), y = before?.scrollTop ?? window.scrollY; render(); const after = $('#scroller'); if (after) after.scrollTop = y; else window.scrollTo(0, y); }, on = (id, f) => { const e = $('#' + id); if (e) e.onclick = f; };
   on('onb-back', () => go(Math.max(0, n - 1)));
   on('onb-start', () => go(1));
@@ -3044,7 +3193,7 @@ function bindPlanDateRibbon(root,strip,off,choose,previousPosition=null,previous
 }
 function viewPlan() {
   const v = $('#view'), ti = todayIdx(), off = planDateOffset(S.ui.off||0), today=menuToday();
-  const freezerAdvice665=freezerAdviceMarkup665(off<0);
+  const freezerAdvice665=SELECTION_V2_CANDIDATE&&S.plan?.selectionVersion===2?'':freezerAdviceMarkup665(off<0);
   const oldStrip=v.querySelector('.plan-date-strip'),sameDate=oldStrip?.dataset.planToday===today;
   const previousPosition=sameDate&&oldStrip.clientWidth>0?oldStrip.scrollLeft/oldStrip.clientWidth:null;
   const activeChip=document.activeElement?.closest?.('.daychip[data-off]');
@@ -4003,6 +4152,7 @@ ${dayReference?'':`      <div class="nutrient-band" role="img" aria-label="${esc
 let autoRun = null;
 function cookingControls() { const pat=pattern(); return pat.map((m, slot) => `<div class="meal-difficulty"><span class="meal-difficulty-title">${ic(({b:'breakfast',l:'lunch',d:'dinner',s:'snack'})[m[0]])}<span>${m[1]}${m[0] === 's' && pat.filter(x => x[0] === 's').length > 1 ? ' ' + (pat.slice(0, slot + 1).filter(x => x[0] === 's').length) : ''}</span></span><div class="secgrid">${SECTIONS.map(([title], i) => `<button class="secbtn${Math.max(...secs(slot))===i ? ' on' : ''}" data-slot="${slot}" data-sec="${i}" aria-pressed="${Math.max(...secs(slot))===i}" aria-label="${m[1]}: ${title}"><b>${SEC_TIME[i][0]}</b><small>${SEC_TIME[i][1]}</small></button>`).join('')}</div></div>`).join(''); }
 function viewCollect(){
+ if(SELECTION_V2_CANDIDATE)return viewCollectV2();
  const med=Object.values(S.settings.medical).some(Boolean),busy=!!autoRun,pat=pattern(),filled=S.plan?S.plan.days.reduce((n,d)=>n+d.slots.filter(Boolean).length,0):0;
  const rolloverFailed=!busy&&weeklyRolloverDue()&&weeklyRolloverBlocked===weeklyRolloverFingerprint();
  const failed=rolloverFailed||(!busy&&S.weeklyLastConnection?.failed===true&&!!S.ui.autoResult);
@@ -4047,6 +4197,7 @@ function favoriteDishes() {
   return [...rows.values()].sort((a, b) => b.at - a.at || a.dish.name.localeCompare(b.dish.name, 'ru'));
 }
 function wishFavorites() {
+  if(SELECTION_V2_CANDIDATE)return toast('Прежние блюда сохранены отдельно от нового подбора.');
   const list = favoriteDishes();
   sheet(`<p class="eyebrow">Ваши вкусы</p><h3>Избранные блюда</h3><p class="hint">Лайки из знакомства и выбранные блюда. Сначала недавние. Нажмите на карточку, затем выберите приём и даты.</p>${list.length ? '<label class="sublabel">Поиск<input id="fav-search" placeholder="Название блюда"></label><div class="favorite-feed" id="fav-list"></div>' : '<p class="hint">Пока здесь пусто. Понравившиеся блюда из знакомства и выбранные рецепты появятся здесь.</p>'}`, b => {
     if (!list.length) return;
@@ -4077,6 +4228,7 @@ function monthlyObjective(){
  };
 }
 async function autoCollect() {
+ if(SELECTION_V2_CANDIDATE)return selectionV2Collect();
  if(V578_COLLECTION)return weeklyCollect();
   if (autoRun || autoCollect.pending || Object.values(S.settings.medical).some(Boolean)) return;
   if(monthlyMode()&&typeof RacionPackPhotos!=='undefined')requestPersistentPhotos();
@@ -4224,6 +4376,7 @@ function firstEmpty(fromDay = 0) {
 }
 
 async function startFeed(day, slot, manual, accessPending = false) {
+ if(SELECTION_V2_CANDIDATE)return toast('Настройте неделю в разделе подбора.');
  if(V578_COLLECTION){toast('Для точного учёта закупок сначала составьте неделю.');return;}
   if(!heatAvailable(S.settings.equipment)){openSettingsPage('diet');toast('Для подбора необходима плита.');return;}
   if (autoRun || Object.values(S.settings.medical).some(Boolean)) return;
@@ -5043,6 +5196,7 @@ function toggleDishLike(d){const index=S.marks.like.indexOf(d.name);if(index>=0)
 function canRemovePrice(day,slot){if(currentWeekly())return false;const sl=S.plan?.days[day]?.slots[slot];if(!sl||sl.status||sl.leftover||S.shop.bought[dayDate(day)])return false;const next=S.plan.days[day+1]?.slots[slot];return !(next?.leftover&&next.dish.id===sl.dish.id&&(next.status||S.shop.bought[dayDate(day+1)]));}
 function removePriceMeal(day,slot){if(!canRemovePrice(day,slot))return;const plan=S.plan,old=plan.days[day].slots[slot];sheet(`<h2>Убрать блюдо?</h2><p>${esc(old.dish.name)}</p><p class="hint">Блюдо исчезнет из меню и расчёта покупок. Его можно будет подобрать снова.</p><div class="actions two"><button class="btn ghost" id="price-remove-cancel">Оставить</button><button class="btn primary" id="price-remove-confirm">Убрать</button></div>`,root=>{root.querySelector('#price-remove-cancel').onclick=closeSheet;root.querySelector('#price-remove-confirm').onclick=()=>{if(S.plan!==plan||plan.days[day].slots[slot]!==old||!canRemovePrice(day,slot)){closeSheet();return;}const next=plan.days[day+1]?.slots[slot];plan.days[day].slots[slot]=null;if(next?.leftover&&next.dish.id===old.dish.id)plan.days[day+1].slots[slot]=null;S.shop.checked={};feedback(old.dish,'skip');save();closeSheet();render();};});}
 function viewPrices() {
+  if(SELECTION_V2_CANDIDATE&&S.plan?.selectionVersion===2)return selectionV2ShoppingView('prices');
   const meals=priceMeals(),store=selectedPriceStore();
   $('#view').innerHTML=`${appbar('Цены рациона',store.name+' · ориентировочно',{back:true})}<p class="hint price-intro">Цены на семью · ориентировочно</p><div class="price-meals">${meals.length?meals.map(({day,slot,sl,price})=>`<article class="price-meal"><button class="price-open" data-price-open="${day}:${slot}" aria-label="Открыть ${esc(sl.dish.name)}">${dishVisual(sl.dish,'price-photo')}<span class="price-info"><small>${esc(fmtDates([day],true))} · ${pattern()[slot][1]}</small><h2>${esc(sl.dish.name)}</h2><b>≈ ${r0(price)} ₽</b></span></button><div class="price-actions"><button class="price-side" data-price-remove="${day}:${slot}" aria-label="Убрать ${esc(sl.dish.name)} из рациона"${canRemovePrice(day,slot)?'':' disabled'}>${ic('remove')}</button><button class="btn ghost price-replace" data-price-replace="${day}:${slot}"${currentWeekly()||sl.status||sl.leftover||S.shop.bought[addDays(S.plan.start,day)]||Object.values(S.settings.medical).some(Boolean)?' disabled':''}>${currentWeekly()?'Единая неделя':sl.leftover?'Повтор блюда':S.shop.bought[addDays(S.plan.start,day)]?'Уже закуплено':'Заменить блюдо'}</button><button class="price-side price-heart" data-price-like="${day}:${slot}" aria-label="Нравится ${esc(sl.dish.name)}" aria-pressed="${S.marks.like.includes(sl.dish.name)}">${ic('heart')}</button></div></article>`).join(''):'<div class="empty"><h2>Рацион ещё не собран</h2></div>'}</div><p id="price-message" role="status" aria-live="polite"></p>`;
   document.querySelectorAll('[data-price-open]').forEach(b=>b.onclick=()=>mealPage(...b.dataset.priceOpen.split(':').map(Number)));
@@ -5090,6 +5244,7 @@ function renderWeeklyShoppingReadinessR15(v,entry){
  return true;
 }
 function viewShop(){
+  if(SELECTION_V2_CANDIDATE&&S.plan?.selectionVersion===2)return selectionV2ShoppingView('shop');
  if(renderWeeklyShoppingReadinessR15($('#view'),true))return;
  const days=S.plan?shopDays().sel:[],list=S.plan?shopList(days):[],total=list.reduce((sum,x)=>sum+(x.has?0:x.price||0),0),budget=S.collect.budget;
  if(S.theme==='garden'&&currentWeekly()&&weeklyModules&&actualRationCost()!==null){const today=shopTotals(list),week=weeklyRemainingPurchaseTotals(activeShopStore(),list),cost=actualRationCost(),cap=weeklyBudget(),over=cap>0&&cost>cap+.01;
@@ -5099,6 +5254,7 @@ function viewShop(){
  bindStore();bindFridge();$('#s-prices').onclick=()=>{S.ui.tab='prices';save();render();};$('#shop-budget').onclick=budgetPage;$('#open-shopping-list').onclick=()=>{S.ui.tab='shopping-list';save();render();};
 }
 function viewShoppingList() {
+  if(SELECTION_V2_CANDIDATE&&S.plan?.selectionVersion===2)return selectionV2ShoppingView('shopping-list');
   const v = $('#view');
   if(renderWeeklyShoppingReadinessR15(v,false))return;
   const goCollect = () => { S.ui.tab = 'collect'; save(); render(); };
@@ -5200,7 +5356,7 @@ function weekDraft(mealsOverride){
  const st=S.settings,q=st.onDemand||{};
  return {step:0, reached:0, meals:mealsOverride??mealsCount(),diet:st.diet,allergens:[...(st.allergens||[])],forbidden:[...(st.forbidden||[])],oven:(st.equipment||[]).includes('oven'),preference:compatiblePreference(st.diet,st.allergens,st.foodPreference||'balanced'),preferenceReset:!preferenceAllowed(st.diet,st.allergens,st.foodPreference||'balanced'),legacyPrice:q.price===60,budget:Math.round(weeklyBudget()),price:q.price===60?100:q.price??null,difficulty:q.difficulty??null,time:Object.fromEntries(Object.keys(ON_MEALS).map(k=>[k,q.time?.[k]??null])),density:['light','medium','dense','auto'].includes(q.densityManual)?q.densityManual:'auto'};
 }
-function weekWizardStart(){weekSettingsDraft=weeklyProfileLocked648()?null:weekDraft();openSettingsPage('weekly-selection');}
+function weekWizardStart(){if(SELECTION_V2_CANDIDATE){openSettingsPage('weekly-selection');return;}weekSettingsDraft=weeklyProfileLocked648()?null:weekDraft();openSettingsPage('weekly-selection');}
 // V640: optimistic consumed-ration budget lower bound. Passing is not a feasibility claim.
 function provenWeeklyBudgetFloor640(catalog,prices,targets,identityCatalog=RacionStockIndex.catalog){
  const finite=Number.isFinite,rows=catalog?.products,identity=identityCatalog?.products;
@@ -5313,12 +5469,14 @@ function weekWizardView(){
 }
 
 function viewSettings() {
+  if(SELECTION_V2_CANDIDATE&&['weekly-selection','diet'].includes(S.ui.set))return selectionV2SettingsView(S.ui.set);
+  if(SELECTION_V2_CANDIDATE&&S.ui.set==='tastes')S.ui.set=null;
   const st = S.settings, M = S.marks, v = $('#view');let pg=S.ui.set;if(['history','system','data'].includes(pg)){pg=pg==='data'?'privacy':null;S.ui.set=pg;}
   if (!pg||pg==='family') {
     const me = S.people[0], t = personTargets(me);
     v.innerHTML = `${appbar(pg==='family'?'Семья':'Настройки', 'Профиль и приложение', {back: true})}
     <div class="settings-people">${S.people.map((p,i)=>{const t=personTargets(p);return `<button class="profile" data-person="${esc(p.id)}"><span class="mono">${esc(p.name.slice(0,1).toUpperCase())}</span><span><b>${esc(p.name)}</b><small>${i===0?'Владелец':'Участник'} · ${r0(t.E)} ккал в день</small></span>${ic('chev')}</button>`}).join('')}</div>${S.people.length<8?'<button class="btn ghost wide" id="st-add-root"'+(weeklyProfileLocked648()?' disabled':'')+'>Добавить человека</button>':'<p class="hint">Недельный подбор — до 8 человек.</p>'}${weeklyProfileLocked648()?'<p class="hint">Изменения состава семьи доступны после завершения недели.</p>':''}
-    ${pg==='family'?'':`<nav class="rows">${SET_PAGES.map(([k, t, s]) => `<button class="row" data-set="${k}"><span class="medal">${ic(SET_IC[k])}</span><span><b>${t}</b><small>${s}</small></span>${ic('chev', 'sm')}</button>`).join('')}</nav>
+    ${pg==='family'?'':`<nav class="rows">${SET_PAGES.filter(([k])=>!SELECTION_V2_CANDIDATE||k!=='tastes').map(([k, t, s]) => `<button class="row" data-set="${k}"><span class="medal">${ic(SET_IC[k])}</span><span><b>${t}</b><small>${s}</small></span>${ic('chev', 'sm')}</button>`).join('')}</nav>
     <p class="hint center">Мой рацион · версия 0.43.78</p>`}`;
     v.querySelectorAll('[data-set]').forEach(b => b.onclick = () => { openSettingsPage(b.dataset.set); });
     v.querySelectorAll('[data-person]').forEach(b=>b.onclick=()=>editPerson(S.people.find(p=>p.id===b.dataset.person)));const add=$('#st-add-root');if(add)add.onclick=()=>editPerson(null);
@@ -5772,7 +5930,7 @@ function planShapeChanged() {
   else { if (S.plan && !S.plan.days.some(d => d.slots.some(Boolean))) S.plan = null; save(); render(); }
 }
 function openSettingsPage(page,extra={}) {
-  if(page==='weekly-selection'&&S.ui.set!=='weekly-selection'&&!weekSettingsDraft&&!weeklyProfileLocked648())weekSettingsDraft=weekDraft();
+  if(!SELECTION_V2_CANDIDATE&&page==='weekly-selection'&&S.ui.set!=='weekly-selection'&&!weekSettingsDraft&&!weeklyProfileLocked648())weekSettingsDraft=weekDraft();
   S.ui.tab='settings';S.ui.set=page;Object.assign(S.ui,extra);save();render();focusSettingsHeading();
 }
 function focusSettingsHeading(){const heading=$('#view .appbar h1')||$('#view .analytics-ring-title720')||$('#view .analytics-score-title723');if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});}}
