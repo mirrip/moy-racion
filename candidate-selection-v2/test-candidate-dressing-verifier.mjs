@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import {verifyDressingManifest} from './candidate-dressing-verifier.mjs';
+const src='SYNTHETIC_ONLY',base={id:'salad-base',title:'Fixture salad',role:'dinner',activeMinutes:10,totalMinutes:20,servingGrams:200,ingredients:[{productId:'cucumber',grams:100},{productId:'tomato',grams:100}],steps:['Fixture only'],portionScale:{min:.5,max:2},catalog:'standard',qualityReviewId:'fixture-base-review'};
+const pack={id:'pack',weekReviewId:'week-review',allergy:'none',mealsPerDay:3,days:Array.from({length:7},(_,i)=>({day:i+1,meals:[{role:'breakfast',recipeId:'breakfast'},{role:'lunch',recipeId:'lunch'},{role:'dinner',recipeId:base.id}]}))};
+const products=new Map(['cucumber','tomato','oliveoil','sunoil','sourcream'].map(id=>[id,{id,allergensComplete:true,allergenGroups:id==='sourcream'?['milk']:[]}]));
+const prepared={catalog:{version:'fixture-catalog'},index:{getPack:id=>id===pack.id?pack:null,getRecipe:id=>id===base.id?base:null,getProduct:id=>products.get(id)},selection:{ok:true,packId:pack.id,people:[{memberId:'member',days:pack.days.map(d=>({...d,meals:d.meals.map(m=>({...m,scale:1}))}))}]}};
+const refs={releaseId:'fixture-release',catalogVersion:prepared.catalog.version,catalogHash:'a'.repeat(64),recipeManifestHash:'b'.repeat(64),reviewManifestHash:'c'.repeat(64)};
+const policy={version:1,approved:true,reviewId:'policy-review',packId:pack.id,weekReviewId:pack.weekReviewId,catalogVersion:refs.catalogVersion,mode:'independent-exact-native-revalidate',slots:[{day:1,role:'dinner',baseRecipeId:base.id,groupId:'g1',allowedOptionIds:['plain','olive_oil_7']}]};
+const variant={...base,id:base.id+'--olive_oil_7',title:'Fixture salad with oil',ingredients:[...base.ingredients,{productId:'oliveoil',grams:7}],servingGrams:207,qualityReviewId:'fixture-variant-review'};
+const groups=[{id:'g1',approved:true,reviewId:'group-review',baseRecipeId:base.id,role:'dinner',recipeStem:base.id,options:[{id:'plain',recipeId:base.id,reviewId:base.qualityReviewId,approved:true},{id:'olive_oil_7',recipeId:variant.id,reviewId:variant.qualityReviewId,approved:true}]}];
+const manifest={schema:'racion-dressing-policy-manifest-v1',...refs,packId:pack.id,weekReviewId:pack.weekReviewId,policy,groups,variantRecipes:[variant]};
+const digest=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b))).map(x=>x.toString(16).padStart(2,'0')).join('');
+async function args(doc=manifest){let manifestBytes=new TextEncoder().encode(JSON.stringify(doc)),policyRef={...refs,packId:pack.id,weekReviewId:pack.weekReviewId,policyHash:await digest(manifestBytes)};return {prepared,expectedReleaseRef:refs,policyRef,manifestBytes,verifyPinnedPolicyRef:async()=>policyRef}}
+let n=0;function eq(a,b){assert.equal(a,b);n++}async function fail(code,x){await assert.rejects(verifyDressingManifest(x),e=>e.code===code);n++}
+const a=await args(),result=await verifyDressingManifest(a);eq(result.dressingGroups[0].options[0].id,'plain');eq(prepared.index.getRecipe(variant.id),null);eq(base.ingredients.length,2);eq(result.dressingVariantRecipes[0].ingredients[2].grams,7);eq(Object.isFrozen(result.dressingPolicy),true);
+const verifyArgs={policy:result.dressingPolicy,groups:result.dressingGroups,variantRecipes:result.dressingVariantRecipes,packId:pack.id,weekReviewId:pack.weekReviewId,catalogVersion:refs.catalogVersion};
+eq((await result.verifyTrustedPolicy(verifyArgs)).ok,true);eq((await result.verifyTrustedPolicy({...verifyArgs,groups:[]})).ok,false);
+await fail('dressing_policy_untrusted',{...a,verifyPinnedPolicyRef:async()=>null});await fail('dressing_digest_mismatch',{...a,manifestBytes:new TextEncoder().encode('{}')});await fail('dressing_scope_mismatch',{...a,expectedReleaseRef:{...refs,catalogHash:'d'.repeat(64)}});
+await fail('unreviewed_dressing_policy',await args({...manifest,policy:{...policy,approved:false}}));
+await fail('missing_plain_option',await args({...manifest,groups:[{...groups[0],options:[groups[0].options[1]]}]}));
+await fail('variant_ingredient_delta',await args({...manifest,variantRecipes:[{...variant,ingredients:[{productId:'cucumber',grams:110},...variant.ingredients.slice(1)],servingGrams:217}]}));
+await fail('variant_ingredient_delta',await args({...manifest,variantRecipes:[{...variant,ingredients:[...variant.ingredients,{productId:'sourcream',grams:20}],servingGrams:227}]}));
+await fail('variant_ingredient_delta',await args({...manifest,variantRecipes:[{...variant,ingredients:variant.ingredients.map(i=>i.productId==='oliveoil'?{...i,grams:14}:i),servingGrams:214}]}));
+await fail('dressing_slot_scope',await args({...manifest,policy:{...policy,slots:[{...policy.slots[0],role:'lunch'}]}}));
+await fail('unreviewed_variant',await args({...manifest,variantRecipes:[{...variant,qualityReviewId:'wrong'}]}));
+const sour={...variant,id:base.id+'--sour_cream_15_20',ingredients:[...base.ingredients,{productId:'sourcream',grams:20}],servingGrams:220};
+const milkPack={...pack,allergy:'milk'},milkPrepared={...prepared,index:{...prepared.index,getPack:()=>milkPack}};
+const milkDoc={...manifest,policy:{...policy,slots:[{...policy.slots[0],allowedOptionIds:['plain','sour_cream_15_20']}]},groups:[{...groups[0],options:[groups[0].options[0],{id:'sour_cream_15_20',recipeId:sour.id,reviewId:sour.qualityReviewId,approved:true}]}],variantRecipes:[sour]};
+await fail('variant_product_or_allergy',{...await args(milkDoc),prepared:milkPrepared});
+const highPrepared={...prepared,selection:{...prepared.selection,people:[{...prepared.selection.people[0],days:prepared.selection.people[0].days.map(d=>({...d,meals:d.meals.map(m=>({...m,scale:3}))}))}]}};
+await fail('variant_portion_scope',{...a,prepared:highPrepared});
+console.log(JSON.stringify({assertions:n,realApproval:false}));
