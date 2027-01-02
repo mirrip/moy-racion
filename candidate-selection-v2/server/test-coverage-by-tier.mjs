@@ -1,0 +1,11 @@
+import {coverageReportByTier} from './coverage-by-tier.mjs';
+import assert from 'node:assert/strict';
+const targets={economy:{classic:4,healthy:4},basic:{classic:8,healthy:8},premium:{classic:8,healthy:8},vip:{classic:4,healthy:4}};
+let n=0;const eq=(a,b)=>{assert.equal(a,b);n++};
+const empty={coverage:[],getLane:()=>[]};let r=coverageReportByTier(empty,targets);eq(r.target,480);eq(r.missingPositions,480);eq(r.rows.length,40);
+const idx={coverage:[],getLane:(tier,mealsPerDay,allergy)=>tier==='economy'&&mealsPerDay===4&&allergy==='none'?Array.from({length:6},(_,i)=>({pack:{id:'fixture-'+i,tier,mealsPerDay,allergy,style:'classic'},fingerprint:'f'+i,repeatClass:'c'+i})):[]};
+r=coverageReportByTier(idx,targets);eq(r.validatedPositions,6);eq(r.positionsWithinTarget,4);eq(r.missingPositions,476);eq(r.overTargetPositions,2);eq(r.rows.find(x=>x.tier==='economy'&&x.mealsPerDay===4&&x.allergy==='none').missing.healthy,4);
+const old=Object.fromEntries(Object.keys(targets).map(t=>[t,{classic:8,healthy:8}]));eq(coverageReportByTier(empty,old).target,640);
+assert.throws(()=>coverageReportByTier(empty,{...targets,economy:{classic:9,healthy:0}}));n++;
+assert.throws(()=>coverageReportByTier(empty,undefined));n++;
+console.log(JSON.stringify({assertions:n}));
