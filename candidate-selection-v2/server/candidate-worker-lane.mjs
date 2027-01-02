@@ -10,6 +10,7 @@ const SELECTOR=['version','meals','tier','allergen','allergenIds','style'];
 const own=(o,k)=>Object.hasOwn(o,k);
 const plain=x=>x!==null&&typeof x==='object'&&!Array.isArray(x)&&Object.getPrototypeOf(x)===Object.prototype;
 const token=(x,max=256)=>typeof x==='string'&&x.length>0&&x.length<=max;
+const hexDigest=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
 const exactHTTPSOrigin=o=>{try{return typeof o==='string'&&new URL(o).protocol==='https:'&&new URL(o).origin===o&&!o.includes('*')}catch{return false}};
 function fail(code,status){return {status,body:{ok:false,error:code}}}
 function uniqueTopLevelKeys(source){
@@ -55,7 +56,7 @@ function jsonResponse(result,origin){
 function decodeRows(rows,selector){
  if(!Array.isArray(rows)||rows.length>8||rows.length===0)throw new Error('catalog_invalid');
  const refKeys=['release_id','catalog_version','catalog_hash','recipe_manifest_hash','review_manifest_hash'],first=rows[0];
- if(!plain(first)||!refKeys.every(k=>token(first[k],512)))throw new Error('catalog_invalid');
+ if(!plain(first)||!refKeys.slice(0,2).every(k=>token(first[k],512))||!refKeys.slice(2).every(k=>hexDigest(first[k])))throw new Error('catalog_invalid');
  const packs=[],ids=new Set(),ranks=new Set(),fps=new Set(),classes=new Set(),roles=ROLES.slice(0,selector.meals);
  for(const r of rows){
   if(!plain(r)||!refKeys.every(k=>r[k]===first[k])||r.tier!==selector.tier||r.meals!==selector.meals||r.allergy!==selector.allergen||r.style!==selector.style||!Number.isInteger(r.rank)||r.rank<0||r.rank>7||ranks.has(r.rank)||!token(r.pack_id)||ids.has(r.pack_id)||!token(r.week_review_id)||!token(r.fingerprint,8192)||fps.has(r.fingerprint)||!token(r.repeat_class,8192)||classes.has(r.repeat_class))throw new Error('catalog_invalid');
