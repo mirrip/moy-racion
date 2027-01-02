@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict';
+import {makeOneWeekQualificationFixture,makeRealOneWeekProvider} from './one-week-qualification-handshake.mjs';
+import {sourceDigest} from './r3-source-provenance-adapter-r3.1.mjs';
+const a='a'.repeat(64),b='b'.repeat(64),c='c'.repeat(64),d='d'.repeat(64),e='e'.repeat(64),f='f'.repeat(64),g='1'.repeat(64),h='2'.repeat(64),i='3'.repeat(64);
+const selector={version:2,meals:3,tier:'basic',allergen:'none',allergenIds:[],style:'healthy'},release={releaseId:'fixture-release',identityVersion:'racion-ingredient-identity-v8-'+a,registryDigest:a,catalogVersion:'fixture-catalog',canonicalCatalogDigest:b,recipeManifestDigest:c,reviewDigest:d,portionPolicyDigest:e,normPolicyDigest:f,pairingManifestDigest:g,qualificationRef:'fixture-qualification',capability:'general-composition-v1',group:'none'};
+const pack={id:'fresh_fixture_pack',tier:'basic',style:'healthy',mealsPerDay:3,allergy:'none',days:Array.from({length:7},(_,j)=>({day:j+1,meals:['breakfast','lunch','dinner'].map(role=>({role,recipeId:'fresh_fixture_'+role+'_'+(j+1)}))}))};
+const fixture={schema:'racion-v8-one-week-qualification-v1',status:'prequalified_synthetic_fixture',release,selector,pack,packDigest:await sourceDigest(pack),nativeProofDigest:h,portionPolicyDigest:e,normPolicyDigest:f,declaredComplete:false,activationAllowed:false};
+const payload={ticket:'fixture-ticket',request:selector,localProfileRef:'fixture-local-reference'};
+const clone=x=>JSON.parse(JSON.stringify(x));
+async function build(opts={}){
+ const x=clone(fixture);opts.mutFixture?.(x);
+ const pin={mode:'synthetic_test_only',fixtureDigest:await sourceDigest(x),releaseDigest:await sourceDigest(x.release),qualificationRef:x.release.qualificationRef};
+ opts.mutPin?.(pin);const requestDigest=await sourceDigest(x.selector),calls={auth:0,read:0,native:0},state={current:true};
+ const proof={status:'independent_synthetic_fixture_review',pin:clone(pin),fixtureDigest:pin.fixtureDigest,nativeProofDigest:x.nativeProofDigest,declaredComplete:false,activationAllowed:false};
+ opts.mutProof?.(proof);
+ let args={fixture:x,pin,verifyPinnedFixture:async()=>proof,isCurrent:opts.isCurrent??(()=>state.current),authorizeExisting:async(arg)=>{calls.auth++;assert.deepEqual(Object.keys(arg).sort(),['releaseDigest','requestDigest','ticket']);const p={status:'synthetic_existing_auth',authorized:true,ticket:arg.ticket,requestDigest,releaseDigest:pin.releaseDigest,opaqueGrant:'fixture-grant'};opts.mutAuth?.(p,state);return p;},readLaneOnce:async(arg)=>{calls.read++;assert.deepEqual(Object.keys(arg).sort(),['opaqueGrant','releaseDigest','releaseId','selector','ticket']);assert.equal(JSON.stringify(arg).includes('localProfileRef'),false);const row={schema:'racion-v8-qualified-lane-mock-v1',releaseDigest:pin.releaseDigest,selectorDigest:requestDigest,rows:[{packId:x.pack.id,packDigest:x.packDigest,recipeManifestDigest:x.release.recipeManifestDigest,reviewDigest:x.release.reviewDigest,identityVersion:x.release.identityVersion,canonicalCatalogDigest:x.release.canonicalCatalogDigest}]};opts.mutRow?.(row,state);return row;},verifyLocalQualification:async(arg)=>{calls.native++;assert.equal(arg.localProfileRef,payload.localProfileRef);assert.equal(arg.pack.days.length,7);assert.equal(Object.isFrozen(arg.pack.days),true);const p={status:'synthetic_native_qualification',ticket:arg.ticket,localProfileRef:arg.localProfileRef,packDigest:x.packDigest,nativeProofDigest:x.nativeProofDigest,portionPolicyDigest:x.portionPolicyDigest,normPolicyDigest:x.normPolicyDigest,verified:true,activationAllowed:false,canPersist:false};opts.mutNative?.(p,state);return p;}};
+ return {calls,state,x,args,create:()=>makeOneWeekQualificationFixture(args)};
+}
+let n=0;async function setupBad(name,opts,code){const x=await build(opts);await assert.rejects(x.create(),e=>e.code===code);assert.deepEqual(x.calls,{auth:0,read:0,native:0});console.log('PASS',name);n++}
+async function qualifyBad(name,opts,code,counts,p=payload){const x=await build(opts),op=await x.create();await assert.rejects(op.qualify(p),e=>e.code===code);assert.deepEqual(x.calls,counts);console.log('PASS',name);n++}
+const x=await build(),op=await x.create(),r=await op.qualify(payload);assert.equal(r.ok,true);assert.equal(r.activationAllowed,false);assert.equal(r.canPersist,false);assert.equal(r.declaredComplete,false);assert.deepEqual(x.calls,{auth:1,read:1,native:1});n++;
+await assert.rejects(op.qualify(payload),e=>e.code==='qualification_one_shot_used');assert.deepEqual(x.calls,{auth:1,read:1,native:1});n++;
+await setupBad('actual status not fixture',{mutFixture:x=>x.status='verified'},'qualification_fixture_shape');
+await setupBad('partial cannot become complete',{mutFixture:x=>x.declaredComplete=true},'qualification_fixture_shape');
+await setupBad('pack digest wrong',{mutFixture:x=>x.pack.days[0].meals[0].recipeId='fresh_changed'},'qualification_fixture_shape');
+await setupBad('bad lane group',{mutFixture:x=>x.release.group='milk'},'qualification_fixture_shape');
+await setupBad('one meal missing',{mutFixture:x=>x.pack.days[0].meals.pop()},'qualification_fixture_shape');
+await setupBad('real pin mode forbidden',{mutPin:p=>p.mode='actual'},'qualification_pin');
+await setupBad('tampered source proof digest',{mutProof:p=>p.nativeProofDigest=i},'qualification_proof');
+await setupBad('proof cannot activate',{mutProof:p=>p.activationAllowed=true},'qualification_proof');
+await qualifyBad('wrong selector',{},'qualification_stale_or_scope',{auth:0,read:0,native:0},{...payload,request:{...selector,tier:'premium'}});
+await qualifyBad('extra request PII',{},'qualification_stale_or_scope',{auth:0,read:0,native:0},{...payload,request:{...selector,name:'fixture'}});
+await qualifyBad('stale before auth',{isCurrent:()=>false},'qualification_stale_or_scope',{auth:0,read:0,native:0});
+await qualifyBad('async current callback rejected',{isCurrent:async()=>true},'qualification_stale_or_scope',{auth:0,read:0,native:0});
+await qualifyBad('auth denied',{mutAuth:p=>p.authorized=false},'qualification_auth',{auth:1,read:0,native:0});
+await qualifyBad('auth wrong release',{mutAuth:p=>p.releaseDigest=i},'qualification_auth',{auth:1,read:0,native:0});
+await qualifyBad('stale after auth',{mutAuth:(p,s)=>s.current=false},'qualification_auth',{auth:1,read:0,native:0});
+await qualifyBad('zero rows',{mutRow:r=>r.rows=[]},'qualification_lane',{auth:1,read:1,native:0});
+await qualifyBad('two rows',{mutRow:r=>r.rows.push(clone(r.rows[0]))},'qualification_lane',{auth:1,read:1,native:0});
+await qualifyBad('wrong pack id',{mutRow:r=>r.rows[0].packId='fresh_wrong'},'qualification_lane',{auth:1,read:1,native:0});
+await qualifyBad('wrong recipe manifest',{mutRow:r=>r.rows[0].recipeManifestDigest=i},'qualification_lane',{auth:1,read:1,native:0});
+await qualifyBad('wrong identity',{mutRow:r=>r.rows[0].identityVersion='legacy'},'qualification_lane',{auth:1,read:1,native:0});
+await qualifyBad('stale after read',{mutRow:(p,s)=>s.current=false},'qualification_lane',{auth:1,read:1,native:0});
+await qualifyBad('native proof false',{mutNative:p=>p.verified=false},'qualification_native',{auth:1,read:1,native:1});
+await qualifyBad('native cannot persist',{mutNative:p=>p.canPersist=true},'qualification_native',{auth:1,read:1,native:1});
+await qualifyBad('native policy mismatch',{mutNative:p=>p.normPolicyDigest=i},'qualification_native',{auth:1,read:1,native:1});
+await qualifyBad('stale after native',{mutNative:(p,s)=>s.current=false},'qualification_native',{auth:1,read:1,native:1});
+const cc=await build(),o=await cc.create(),both=await Promise.allSettled([o.qualify(payload),o.qualify(payload)]);assert.equal(both.filter(x=>x.status==='fulfilled').length,1);assert.deepEqual(cc.calls,{auth:1,read:1,native:1});n++;
+assert.throws(makeRealOneWeekProvider,e=>e.code==='qualification_real_binding_unavailable');n++;
+console.log('PASS total',n);
