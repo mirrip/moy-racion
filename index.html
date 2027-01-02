@@ -3691,12 +3691,17 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
  pointer-events:none;
 }
 /* V728: score is the final content, with viewport-aware scroll clearance; no report surface. */
-:root #view[data-page="analytics"] .analytics-score720 .analytics-score-top720{align-items:center;}
+:root #view[data-page="analytics"] .analytics-score720 .analytics-score-top720{
+ grid-template-columns:minmax(0,min(146px,43%)) minmax(0,1fr);align-items:center;
+}
 :root #view[data-page="analytics"] .analytics-score720 .analytics-score-copy720{
  display:flex;align-items:flex-start;justify-content:center;align-self:stretch;padding:0;gap:0;min-width:0;
+ container-type:inline-size;
 }
 :root #view[data-page="analytics"] .analytics-score720 .analytics-score-copy720 h3{
- font-size:clamp(40px,11.5vw,64px);overflow-wrap:anywhere;line-height:1.13;
+ font-size:clamp(28px,9vw,64px);
+ font-size:min(clamp(40px,11.5vw,64px),20cqi);
+ overflow-wrap:normal;word-break:normal;text-align:left;line-height:1.13;
 }
 :root #view[data-page="analytics"] .analytics-score-page723 .analytics-score-title723{
  font-size:clamp(46px,12.9vw,64px);overflow-wrap:anywhere;
@@ -3704,17 +3709,6 @@ body.empty-stream, body.empty-stream #scroller, body.empty-stream #view { backgr
 :root #app:has(>#view[data-page="analytics"] .analytics-score720){
  padding-bottom:max(calc(112px + env(safe-area-inset-bottom,0px)),calc(50vh - 73px));
  padding-bottom:max(calc(112px + env(safe-area-inset-bottom,0px)),calc(50dvh - 73px));
-}
-@media(max-width:440px){
- :root #view[data-page="analytics"] .analytics-score720 .analytics-score-top720{
-  grid-template-columns:minmax(0,1fr);justify-items:center;gap:14px;
- }
- :root #view[data-page="analytics"] .analytics-score720 .analytics-score-copy720{
-  grid-row:1;align-self:auto;align-items:center;width:100%;
- }
- :root #view[data-page="analytics"] .analytics-score720 .analytics-score-copy720 h3{
-  text-align:center;
- }
 }
 /* Open detail explanation: measured spacing and readable body, no cards around the score. */
 :root #view[data-page="analytics"] .analytics-score-page723{gap:17px;}
