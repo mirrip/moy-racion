@@ -3497,6 +3497,23 @@ function selectionV2NativeClose(state,today,api){
 }
 
 /* Candidate-only integration: no provider is installed, no live endpoint. */
+/* Synthetic-only fixed-portion compile entry. Not installed as the live provider.
+   No user route invokes this; a detached source harness may enable the fixture.
+   A future real V8 provider needs a distinct reviewed native acceptance seal. */
+const SELECTION_V2_FIXED_PORTION_FIXTURE=false;
+async function selectionV2CollectFixedPortionFixture(fixtureRoute){
+ if(!SELECTION_V2_CANDIDATE||!SELECTION_V2_FIXED_PORTION_FIXTURE||!selectionV2LocalAccess()||S.ui.tab!=='collect'||S.plan||S.weeklyForecast||S.feed?.active||verifiedBusy||!Array.isArray(S.people)||S.people.length<1||S.people.length>5||fixtureRoute?.syntheticOnly!==true||fixtureRoute.activationAllowed!==false||fixtureRoute.canPersist!==false||typeof fixtureRoute.preview!=='function')return {ok:false,code:'portion_fixture_disabled_or_held'};
+ const q=selectionV2Request(S,null);if(!q.ok)return {ok:false,code:q.reason};
+ const owner=S,identity=apiIdentity(),signature=selectionV2NativeProfileSignature(S),start=menuToday(),ticket=crypto.randomUUID();
+ const deriveNativePeople=state=>state.people.map(p=>{const t=personTargets(p),m=microNorm(p,state.settings.norms);return{id:p.id,name:p.name,targets:RacionAnalytics.targets(p,t,m,state.settings.norms),limits:RacionAnalytics.limits(p,t,m,state.settings.norms)};});
+ const live=()=>S===owner&&S.ui.tab==='collect'&&apiIdentity()===identity&&selectionV2LocalAccess()&&menuToday()===start&&!S.plan&&!S.weeklyForecast&&!S.feed?.active&&!verifiedBusy&&selectionV2NativeProfileSignature(S)===signature&&JSON.stringify(selectionV2Request(S,null).request)===JSON.stringify(q.request);
+ const result=await fixtureRoute.preview({ticket,request:q.request,localState:owner,deriveNativePeople,profileSignature:selectionV2NativeProfileSignature,start,isCurrent:live});
+ if(!live()||!result?.ok||result.syntheticOnly!==true||result.activationAllowed!==false||result.canPersist!==false||Object.hasOwn(result,'plan'))return {ok:false,code:'portion_fixture_held'};
+ const mod=await import('./candidate-selection-v2/v8-fixed-portion-route-fixture-r11.mjs');
+ if(!live()||!mod.readV8PortionDraftFixture(result,'ration'))return {ok:false,code:'portion_fixture_held'};
+ // Return memory-only draft; never call verifiedMutation, selectionV2NativeAccept, save or render the real ration.
+ return result;
+}
 function selectionV2NativeInstall(provider){
  if(!SELECTION_V2_CANDIDATE||!provider||typeof provider.prepare!=='function'||typeof provider.authorize!=='function')return false;
  const access=selectionV2LocalAccess;
